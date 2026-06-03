@@ -5,3 +5,4 @@ Setup and scope
 - Use the Windows command shim in PowerShell when script policy requires it.
 - Open each relative onboarding link from the root readme.
 - Identify the source remote separately from any product fixture repository.
+- Start at the workspace root before invoking a package script.
