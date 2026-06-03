@@ -4,3 +4,4 @@ Setup and scope
 - Use the workspace lockfile for the baseline install.
 - Use the Windows command shim in PowerShell when script policy requires it.
 - Open each relative onboarding link from the root readme.
+- Identify the source remote separately from any product fixture repository.
