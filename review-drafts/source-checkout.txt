@@ -1,0 +1,4 @@
+Source checkout
+
+Setup and scope
+- Use the workspace lockfile for the baseline install.
