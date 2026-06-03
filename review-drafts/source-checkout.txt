@@ -6,3 +6,4 @@ Setup and scope
 - Open each relative onboarding link from the root readme.
 - Identify the source remote separately from any product fixture repository.
 - Start at the workspace root before invoking a package script.
+- Compare Node and pnpm versions with the repository pins.
