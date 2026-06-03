@@ -7,3 +7,4 @@ Setup and scope
 - Identify the source remote separately from any product fixture repository.
 - Start at the workspace root before invoking a package script.
 - Compare Node and pnpm versions with the repository pins.
+- Check the configured author and committer without displaying account details.
