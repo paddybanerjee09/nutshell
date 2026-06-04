@@ -4,6 +4,7 @@ Setup and scope
 Start with the checks that uncover missing prerequisites.
 
 Review sequence
+Reproduce the same sequence on a second pass.
 - Open each relative onboarding link from the root readme.
 - Check the configured author and committer without displaying account details.
 - Start at the workspace root before invoking a package script.
