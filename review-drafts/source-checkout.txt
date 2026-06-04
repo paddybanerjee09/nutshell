@@ -13,3 +13,4 @@ Reproduce the same sequence on a second pass.
 - Use the Windows command shim in PowerShell when script policy requires it.
 - Use the workspace lockfile for the baseline install.
 - Compare Node and pnpm versions with the repository pins.
+Retain the observed result alongside its revision.
