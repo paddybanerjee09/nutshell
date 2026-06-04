@@ -4,7 +4,6 @@ Setup and scope
 Start with the checks that uncover missing prerequisites.
 - Use the workspace lockfile for the baseline install.
 - Use the Windows command shim in PowerShell when script policy requires it.
-- Identify the source remote separately from any product fixture repository.
 - Compare Node and pnpm versions with the repository pins.
 - Capture branch and tracked working-tree status before the walkthrough.
 
@@ -12,3 +11,4 @@ Review sequence
 - Open each relative onboarding link from the root readme.
 - Check the configured author and committer without displaying account details.
 - Start at the workspace root before invoking a package script.
+- Identify the source remote separately from any product fixture repository.
