@@ -2,7 +2,6 @@ Source checkout
 
 Setup and scope
 Start with the checks that uncover missing prerequisites.
-- Compare Node and pnpm versions with the repository pins.
 
 Review sequence
 - Open each relative onboarding link from the root readme.
@@ -12,3 +11,4 @@ Review sequence
 - Capture branch and tracked working-tree status before the walkthrough.
 - Use the Windows command shim in PowerShell when script policy requires it.
 - Use the workspace lockfile for the baseline install.
+- Compare Node and pnpm versions with the repository pins.
