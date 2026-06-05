@@ -5,7 +5,6 @@ Start with the checks that uncover missing prerequisites.
 
 Review sequence
 Reproduce the same sequence on a second pass.
-- Open each relative onboarding link from the root readme.
 - Start at the workspace root before invoking a package script.
 - Use the workspace lockfile for the baseline install.
 Retain the observed result alongside its revision.
@@ -16,3 +15,4 @@ Failure follow-up
 - Compare Node and pnpm versions with the repository pins.
 - Capture branch and tracked working-tree status before the walkthrough.
 - Check the configured author and committer without displaying account details.
+- Open each relative onboarding link from the root readme.
