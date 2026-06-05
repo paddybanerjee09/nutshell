@@ -10,9 +10,9 @@ Reproduce the same sequence on a second pass.
 - Start at the workspace root before invoking a package script.
 - Capture branch and tracked working-tree status before the walkthrough.
 - Use the workspace lockfile for the baseline install.
-- Compare Node and pnpm versions with the repository pins.
 Retain the observed result alongside its revision.
 
 Failure follow-up
 - Identify the source remote separately from any product fixture repository.
 - Use the Windows command shim in PowerShell when script policy requires it.
+- Compare Node and pnpm versions with the repository pins.
