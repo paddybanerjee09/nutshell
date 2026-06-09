@@ -1,0 +1,4 @@
+Vault structure
+
+Setup and scope
+- Open the index before opening the current task.
