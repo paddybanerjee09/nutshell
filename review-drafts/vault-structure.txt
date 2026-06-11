@@ -6,3 +6,4 @@ Setup and scope
 
 Review sequence
 - Compare required note sections with the tracked template.
+- Keep inactive notes out of the default retrieval walkthrough.
