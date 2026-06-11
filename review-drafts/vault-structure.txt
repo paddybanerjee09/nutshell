@@ -3,4 +3,6 @@ Vault structure
 Setup and scope
 - Open the index before opening the current task.
 - Compare status labels in the index with note metadata.
+
+Review sequence
 - Compare required note sections with the tracked template.
