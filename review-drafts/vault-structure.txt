@@ -8,3 +8,4 @@ Review sequence
 - Check that each active managed Markdown path has an index row.
 - Open the index before opening the current task.
 - Read frontmatter before treating a note as active guidance.
+- Open accepted decisions only for the review area in scope.
