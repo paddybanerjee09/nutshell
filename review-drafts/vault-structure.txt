@@ -3,7 +3,6 @@ Vault structure
 Review sequence
 - Look for repeated paths that can obscure the sole index row.
 - Compare status labels in the index with note metadata.
-- Read frontmatter before treating a note as active guidance.
 - Open accepted decisions only for the review area in scope.
 
 Failure follow-up
@@ -11,3 +10,4 @@ Failure follow-up
 - Check that each active managed Markdown path has an index row.
 - Open the index before opening the current task.
 - Keep inactive notes out of the default retrieval walkthrough.
+- Read frontmatter before treating a note as active guidance.
