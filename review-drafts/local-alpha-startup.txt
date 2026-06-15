@@ -1,0 +1,4 @@
+Local alpha startup
+
+Setup and scope
+- Stop the interactive services through the existing alpha command.
