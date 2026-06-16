@@ -4,3 +4,4 @@ Setup and scope
 - Stop the interactive services through the existing alpha command.
 - Stop verification before restoring the generated fixture state.
 - Prepare the local alpha before launching the interactive processes.
+- Keep the verifier pointed at the dedicated database.
