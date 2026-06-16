@@ -5,3 +5,4 @@ Setup and scope
 - Stop verification before restoring the generated fixture state.
 - Prepare the local alpha before launching the interactive processes.
 - Keep the verifier pointed at the dedicated database.
+- Record the Webpack verifier command alongside the standard verifier.
