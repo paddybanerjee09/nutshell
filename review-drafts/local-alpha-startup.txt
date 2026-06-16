@@ -2,3 +2,4 @@ Local alpha startup
 
 Setup and scope
 - Stop the interactive services through the existing alpha command.
+- Stop verification before restoring the generated fixture state.
