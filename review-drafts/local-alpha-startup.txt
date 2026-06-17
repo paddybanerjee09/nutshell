@@ -10,3 +10,4 @@ Review sequence
 - Prepare the local alpha before launching the interactive processes.
 - Keep the verifier pointed at the dedicated database.
 - Use a seeded persona for the first sign-in check.
+- Verify that app and worker use the expected local environment.
