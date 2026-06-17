@@ -1,6 +1,7 @@
 Local alpha startup
 
 Review sequence
+Reproduce the same sequence on a second pass.
 - Confirm the local database accepts a connection before startup.
 - Prepare the local alpha before launching the interactive processes.
 - Keep the verifier pointed at the dedicated database.
