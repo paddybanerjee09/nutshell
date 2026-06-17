@@ -3,7 +3,6 @@ Local alpha startup
 Setup and scope
 - Stop the interactive services through the existing alpha command.
 - Stop verification before restoring the generated fixture state.
-- Record the Webpack verifier command alongside the standard verifier.
 
 Review sequence
 - Confirm the local database accepts a connection before startup.
@@ -11,3 +10,4 @@ Review sequence
 - Keep the verifier pointed at the dedicated database.
 - Use a seeded persona for the first sign-in check.
 - Verify that app and worker use the expected local environment.
+- Record the Webpack verifier command alongside the standard verifier.
