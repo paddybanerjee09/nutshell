@@ -7,8 +7,8 @@ Reproduce the same sequence on a second pass.
 - Keep the verifier pointed at the dedicated database.
 - Use a seeded persona for the first sign-in check.
 - Verify that app and worker use the expected local environment.
-- Record the Webpack verifier command alongside the standard verifier.
 - Stop the interactive services through the existing alpha command.
 
 Failure follow-up
 - Stop verification before restoring the generated fixture state.
+- Record the Webpack verifier command alongside the standard verifier.
