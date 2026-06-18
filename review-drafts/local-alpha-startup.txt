@@ -4,7 +4,6 @@ Review sequence
 Reproduce the same sequence on a second pass.
 - Confirm the local database accepts a connection before startup.
 - Prepare the local alpha before launching the interactive processes.
-- Use a seeded persona for the first sign-in check.
 - Verify that app and worker use the expected local environment.
 - Stop the interactive services through the existing alpha command.
 
@@ -12,3 +11,4 @@ Failure follow-up
 - Stop verification before restoring the generated fixture state.
 - Record the Webpack verifier command alongside the standard verifier.
 - Keep the verifier pointed at the dedicated database.
+- Use a seeded persona for the first sign-in check.
