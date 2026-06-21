@@ -4,6 +4,7 @@ Review sequence
 Reproduce the same sequence on a second pass.
 
 Handoff checklist
+Use the shortest repeatable sequence when reviewing the handoff.
 - Record the Webpack verifier command alongside the standard verifier.
 - Prepare the local alpha before launching the interactive processes.
 - Stop verification before restoring the generated fixture state.
