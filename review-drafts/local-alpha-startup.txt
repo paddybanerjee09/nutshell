@@ -3,7 +3,6 @@ Local alpha startup
 Review sequence
 Reproduce the same sequence on a second pass.
 - Confirm the local database accepts a connection before startup.
-- Prepare the local alpha before launching the interactive processes.
 - Verify that app and worker use the expected local environment.
 - Stop the interactive services through the existing alpha command.
 
@@ -14,3 +13,4 @@ Failure follow-up
 
 Handoff checklist
 - Record the Webpack verifier command alongside the standard verifier.
+- Prepare the local alpha before launching the interactive processes.
