@@ -9,6 +9,8 @@ Reproduce the same sequence on a second pass.
 
 Failure follow-up
 - Stop verification before restoring the generated fixture state.
-- Record the Webpack verifier command alongside the standard verifier.
 - Keep the verifier pointed at the dedicated database.
 - Use a seeded persona for the first sign-in check.
+
+Handoff checklist
+- Record the Webpack verifier command alongside the standard verifier.
