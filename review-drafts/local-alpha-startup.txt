@@ -8,9 +8,9 @@ Reproduce the same sequence on a second pass.
 
 Failure follow-up
 - Keep the verifier pointed at the dedicated database.
-- Use a seeded persona for the first sign-in check.
 
 Handoff checklist
 - Record the Webpack verifier command alongside the standard verifier.
 - Prepare the local alpha before launching the interactive processes.
 - Stop verification before restoring the generated fixture state.
+- Use a seeded persona for the first sign-in check.
