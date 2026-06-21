@@ -3,7 +3,6 @@ Local alpha startup
 Review sequence
 Reproduce the same sequence on a second pass.
 - Confirm the local database accepts a connection before startup.
-- Stop the interactive services through the existing alpha command.
 
 Handoff checklist
 - Record the Webpack verifier command alongside the standard verifier.
@@ -12,3 +11,4 @@ Handoff checklist
 - Use a seeded persona for the first sign-in check.
 - Keep the verifier pointed at the dedicated database.
 - Verify that app and worker use the expected local environment.
+- Stop the interactive services through the existing alpha command.
