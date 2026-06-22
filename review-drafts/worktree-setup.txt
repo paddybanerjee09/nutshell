@@ -5,3 +5,4 @@ Setup and scope
 - Verify that the original worktree is still on its starting branch.
 - Record the exact base revision used by the walkthrough.
 - Read the branch and working-tree status before creating an isolated checkout.
+- Compare intended paths with the index before committing.
