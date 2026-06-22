@@ -1,0 +1,4 @@
+Worktree setup
+
+Setup and scope
+- Inspect the configured hook location before committing.
