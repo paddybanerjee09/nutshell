@@ -10,3 +10,4 @@ Setup and scope
 
 Review sequence
 - Leave unrelated modifications in their original checkout.
+- Resolve the worktree path before cleaning up temporary files.
