@@ -7,3 +7,6 @@ Setup and scope
 - Read the branch and working-tree status before creating an isolated checkout.
 - Compare intended paths with the index before committing.
 - Choose a branch name that makes its purpose visible locally.
+
+Review sequence
+- Leave unrelated modifications in their original checkout.
