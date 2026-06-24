@@ -3,7 +3,6 @@ Worktree setup
 Setup and scope
 - Inspect the configured hook location before committing.
 - Verify that the original worktree is still on its starting branch.
-- Record the exact base revision used by the walkthrough.
 - Choose a branch name that makes its purpose visible locally.
 
 Review sequence
@@ -11,3 +10,4 @@ Review sequence
 - Resolve the worktree path before cleaning up temporary files.
 - Compare intended paths with the index before committing.
 - Read the branch and working-tree status before creating an isolated checkout.
+- Record the exact base revision used by the walkthrough.
