@@ -5,9 +5,9 @@ Setup and scope
 - Verify that the original worktree is still on its starting branch.
 - Record the exact base revision used by the walkthrough.
 - Read the branch and working-tree status before creating an isolated checkout.
-- Compare intended paths with the index before committing.
 - Choose a branch name that makes its purpose visible locally.
 
 Review sequence
 - Leave unrelated modifications in their original checkout.
 - Resolve the worktree path before cleaning up temporary files.
+- Compare intended paths with the index before committing.
