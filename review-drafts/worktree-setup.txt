@@ -5,7 +5,6 @@ Setup and scope
 - Verify that the original worktree is still on its starting branch.
 
 Review sequence
-- Leave unrelated modifications in their original checkout.
 - Compare intended paths with the index before committing.
 - Read the branch and working-tree status before creating an isolated checkout.
 - Record the exact base revision used by the walkthrough.
@@ -13,3 +12,4 @@ Review sequence
 
 Failure follow-up
 - Resolve the worktree path before cleaning up temporary files.
+- Leave unrelated modifications in their original checkout.
