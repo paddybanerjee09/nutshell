@@ -6,8 +6,10 @@ Setup and scope
 
 Review sequence
 - Leave unrelated modifications in their original checkout.
-- Resolve the worktree path before cleaning up temporary files.
 - Compare intended paths with the index before committing.
 - Read the branch and working-tree status before creating an isolated checkout.
 - Record the exact base revision used by the walkthrough.
 - Choose a branch name that makes its purpose visible locally.
+
+Failure follow-up
+- Resolve the worktree path before cleaning up temporary files.
