@@ -11,5 +11,7 @@ Review sequence
 
 Failure follow-up
 - Resolve the worktree path before cleaning up temporary files.
-- Leave unrelated modifications in their original checkout.
 - Choose a branch name that makes its purpose visible locally.
+
+Handoff checklist
+- Leave unrelated modifications in their original checkout.
