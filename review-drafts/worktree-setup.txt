@@ -8,10 +8,10 @@ Review sequence
 - Record the exact base revision used by the walkthrough.
 
 Failure follow-up
-- Resolve the worktree path before cleaning up temporary files.
 - Choose a branch name that makes its purpose visible locally.
 
 Handoff checklist
 - Leave unrelated modifications in their original checkout.
 - Compare intended paths with the index before committing.
 - Verify that the original worktree is still on its starting branch.
+- Resolve the worktree path before cleaning up temporary files.
