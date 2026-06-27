@@ -2,7 +2,6 @@ Worktree setup
 
 Setup and scope
 - Inspect the configured hook location before committing.
-- Verify that the original worktree is still on its starting branch.
 
 Review sequence
 - Read the branch and working-tree status before creating an isolated checkout.
@@ -15,3 +14,4 @@ Failure follow-up
 Handoff checklist
 - Leave unrelated modifications in their original checkout.
 - Compare intended paths with the index before committing.
+- Verify that the original worktree is still on its starting branch.
