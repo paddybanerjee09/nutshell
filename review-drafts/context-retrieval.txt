@@ -2,3 +2,4 @@ Context retrieval
 
 Setup and scope
 - Try a feature name and a file path as retrieval inputs.
+- Compare local and revision mode with a known changed note.
