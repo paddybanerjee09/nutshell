@@ -1,7 +1,6 @@
 Context retrieval
 
 Setup and scope
-- Try a feature name and a file path as retrieval inputs.
 - Compare local and revision mode with a known changed note.
 - Use a separate historical review for archived notes.
 - Use structured output to compare selected paths and diagnostics.
@@ -11,3 +10,4 @@ Review sequence
 - Look for a diagnostic when an indexed path is absent.
 - Capture whether selected notes fit the requested estimated-token budget.
 - Use an explicit ref when reviewing a historical tree.
+- Try a feature name and a file path as retrieval inputs.
