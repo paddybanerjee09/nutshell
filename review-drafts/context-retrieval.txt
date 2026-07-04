@@ -9,3 +9,4 @@ Setup and scope
 
 Review sequence
 - Look for a diagnostic when an indexed path is absent.
+- Capture whether selected notes fit the requested estimated-token budget.
