@@ -6,3 +6,6 @@ Setup and scope
 - Use a separate historical review for archived notes.
 - Use structured output to compare selected paths and diagnostics.
 - Check how a matching path affects the selected context.
+
+Review sequence
+- Look for a diagnostic when an indexed path is absent.
