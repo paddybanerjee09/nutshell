@@ -10,3 +10,4 @@ Reproduce the same sequence on a second pass.
 - Check how a matching path affects the selected context.
 - Use a separate historical review for archived notes.
 - Compare local and revision mode with a known changed note.
+Retain the observed result alongside its revision.
