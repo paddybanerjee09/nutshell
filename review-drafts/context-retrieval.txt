@@ -3,7 +3,6 @@ Context retrieval
 Review sequence
 Reproduce the same sequence on a second pass.
 - Look for a diagnostic when an indexed path is absent.
-- Capture whether selected notes fit the requested estimated-token budget.
 - Use an explicit ref when reviewing a historical tree.
 - Try a feature name and a file path as retrieval inputs.
 - Use structured output to compare selected paths and diagnostics.
@@ -11,3 +10,6 @@ Reproduce the same sequence on a second pass.
 - Use a separate historical review for archived notes.
 - Compare local and revision mode with a known changed note.
 Retain the observed result alongside its revision.
+
+Failure follow-up
+- Capture whether selected notes fit the requested estimated-token budget.
