@@ -2,7 +2,6 @@ Context retrieval
 
 Review sequence
 Reproduce the same sequence on a second pass.
-- Check how a matching path affects the selected context.
 - Use a separate historical review for archived notes.
 Retain the observed result alongside its revision.
 
@@ -13,3 +12,4 @@ Failure follow-up
 - Try a feature name and a file path as retrieval inputs.
 - Use an explicit ref when reviewing a historical tree.
 - Use structured output to compare selected paths and diagnostics.
+- Check how a matching path affects the selected context.
