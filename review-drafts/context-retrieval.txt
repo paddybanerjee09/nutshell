@@ -8,8 +8,8 @@ Reproduce the same sequence on a second pass.
 - Use structured output to compare selected paths and diagnostics.
 - Check how a matching path affects the selected context.
 - Use a separate historical review for archived notes.
-- Compare local and revision mode with a known changed note.
 Retain the observed result alongside its revision.
 
 Failure follow-up
 - Capture whether selected notes fit the requested estimated-token budget.
+- Compare local and revision mode with a known changed note.
