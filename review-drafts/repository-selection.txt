@@ -5,3 +5,4 @@ Setup and scope
 - Switch repositories before revisiting the workspace route.
 - Compare stable repository identity across selection and detail views.
 - Make the current connection recognizable in the selection walkthrough.
+- Use a persona with no eligible repository to review the empty state.
