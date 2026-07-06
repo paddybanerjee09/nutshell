@@ -1,0 +1,4 @@
+Repository selection
+
+Setup and scope
+- Reload the workspace and inspect the active repository.
