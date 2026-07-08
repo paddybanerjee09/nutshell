@@ -1,8 +1,5 @@
 Repository selection
 
-Setup and scope
-- Compare stable repository identity across selection and detail views.
-
 Review sequence
 - Switch repositories before revisiting the workspace route.
 - Reload the workspace and inspect the active repository.
@@ -11,3 +8,4 @@ Review sequence
 - Compare an archived repository with an active one under the same authorization.
 - Compare the selection list across authorized personas.
 - Use a persona with no eligible repository to review the empty state.
+- Compare stable repository identity across selection and detail views.
