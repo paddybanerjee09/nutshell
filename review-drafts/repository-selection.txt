@@ -1,6 +1,7 @@
 Repository selection
 
 Review sequence
+Reproduce the same sequence on a second pass.
 - Switch repositories before revisiting the workspace route.
 - Reload the workspace and inspect the active repository.
 - Make the current connection recognizable in the selection walkthrough.
