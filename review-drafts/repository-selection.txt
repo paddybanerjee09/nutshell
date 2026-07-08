@@ -10,3 +10,4 @@ Review sequence
 - Make the current connection recognizable in the selection walkthrough.
 - Open a repository available to the active fixture persona.
 - Compare an archived repository with an active one under the same authorization.
+- Compare the selection list across authorized personas.
