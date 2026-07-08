@@ -1,7 +1,6 @@
 Repository selection
 
 Setup and scope
-- Reload the workspace and inspect the active repository.
 - Compare stable repository identity across selection and detail views.
 - Make the current connection recognizable in the selection walkthrough.
 - Use a persona with no eligible repository to review the empty state.
@@ -10,3 +9,4 @@ Setup and scope
 
 Review sequence
 - Switch repositories before revisiting the workspace route.
+- Reload the workspace and inspect the active repository.
