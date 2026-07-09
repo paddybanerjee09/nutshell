@@ -2,7 +2,6 @@ Repository selection
 
 Review sequence
 Reproduce the same sequence on a second pass.
-- Switch repositories before revisiting the workspace route.
 - Reload the workspace and inspect the active repository.
 - Make the current connection recognizable in the selection walkthrough.
 - Open a repository available to the active fixture persona.
@@ -12,3 +11,4 @@ Reproduce the same sequence on a second pass.
 Failure follow-up
 - Use a persona with no eligible repository to review the empty state.
 - Compare the selection list across authorized personas.
+- Switch repositories before revisiting the workspace route.
