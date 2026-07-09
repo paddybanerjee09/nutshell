@@ -8,5 +8,7 @@ Reproduce the same sequence on a second pass.
 - Open a repository available to the active fixture persona.
 - Compare an archived repository with an active one under the same authorization.
 - Compare the selection list across authorized personas.
-- Use a persona with no eligible repository to review the empty state.
 - Compare stable repository identity across selection and detail views.
+
+Failure follow-up
+- Use a persona with no eligible repository to review the empty state.
