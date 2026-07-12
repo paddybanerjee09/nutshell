@@ -6,7 +6,6 @@ Reproduce the same sequence on a second pass.
 
 Failure follow-up
 - Use a persona with no eligible repository to review the empty state.
-- Compare the selection list across authorized personas.
 
 Handoff checklist
 - Make the current connection recognizable in the selection walkthrough.
@@ -14,3 +13,4 @@ Handoff checklist
 - Reload the workspace and inspect the active repository.
 - Open a repository available to the active fixture persona.
 - Compare an archived repository with an active one under the same authorization.
+- Compare the selection list across authorized personas.
