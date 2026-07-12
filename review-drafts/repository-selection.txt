@@ -2,7 +2,6 @@ Repository selection
 
 Review sequence
 Reproduce the same sequence on a second pass.
-- Reload the workspace and inspect the active repository.
 - Compare an archived repository with an active one under the same authorization.
 - Compare stable repository identity across selection and detail views.
 
@@ -14,3 +13,4 @@ Failure follow-up
 Handoff checklist
 - Make the current connection recognizable in the selection walkthrough.
 - Switch repositories before revisiting the workspace route.
+- Reload the workspace and inspect the active repository.
