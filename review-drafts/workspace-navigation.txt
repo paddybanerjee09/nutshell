@@ -2,3 +2,4 @@ Workspace navigation
 
 Setup and scope
 - Open the indexed workspace from the selected repository.
+- Navigate from a document view back to its repository context.
