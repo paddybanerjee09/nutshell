@@ -1,0 +1,4 @@
+Workspace navigation
+
+Setup and scope
+- Open the indexed workspace from the selected repository.
