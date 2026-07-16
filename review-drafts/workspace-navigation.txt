@@ -9,3 +9,4 @@ Review sequence
 - Open a view with no eligible records and read its guidance.
 - Open the indexed workspace from the selected repository.
 - Switch repositories and confirm displayed documents belong to the new selection.
+- Reload a repository workspace URL and inspect the selected resource.
