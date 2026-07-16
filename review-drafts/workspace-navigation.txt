@@ -1,8 +1,5 @@
 Workspace navigation
 
-Setup and scope
-- Navigate from a document view back to its repository context.
-
 Review sequence
 - Tab through the primary controls and note their focus sequence.
 - Review the workspace after narrowing the browser window.
@@ -10,3 +7,4 @@ Review sequence
 - Open the indexed workspace from the selected repository.
 - Switch repositories and confirm displayed documents belong to the new selection.
 - Reload a repository workspace URL and inspect the selected resource.
+- Navigate from a document view back to its repository context.
