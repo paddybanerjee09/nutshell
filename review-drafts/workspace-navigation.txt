@@ -4,3 +4,4 @@ Setup and scope
 - Open the indexed workspace from the selected repository.
 - Navigate from a document view back to its repository context.
 - Tab through the primary controls and note their focus sequence.
+- Switch repositories and confirm displayed documents belong to the new selection.
