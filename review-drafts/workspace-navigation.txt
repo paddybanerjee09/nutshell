@@ -7,3 +7,4 @@ Setup and scope
 
 Review sequence
 - Tab through the primary controls and note their focus sequence.
+- Review the workspace after narrowing the browser window.
