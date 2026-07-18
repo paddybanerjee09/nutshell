@@ -1,8 +1,5 @@
 Workspace navigation
 
-Review sequence
-- Reload a repository workspace URL and inspect the selected resource.
-
 Failure follow-up
 - Open a view with no eligible records and read its guidance.
 - Resize a pane and check that both adjacent panes remain usable.
@@ -11,3 +8,4 @@ Failure follow-up
 - Open the indexed workspace from the selected repository.
 - Tab through the primary controls and note their focus sequence.
 - Navigate from a document view back to its repository context.
+- Reload a repository workspace URL and inspect the selected resource.
