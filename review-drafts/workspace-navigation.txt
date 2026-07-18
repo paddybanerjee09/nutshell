@@ -10,3 +10,4 @@ Review sequence
 
 Failure follow-up
 - Open a view with no eligible records and read its guidance.
+- Resize a pane and check that both adjacent panes remain usable.
