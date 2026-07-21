@@ -5,3 +5,4 @@ Setup and scope
 - Check that a repository route independently verifies its current grant.
 - Check that the selected account has current local membership.
 - Verify the repository association belongs to an active installation.
+- Reopen a prior workspace URL after revocation and inspect the result.
