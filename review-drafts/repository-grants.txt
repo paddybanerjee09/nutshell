@@ -1,0 +1,4 @@
+Repository grants
+
+Setup and scope
+- Review whether repository metadata is withheld before access is verified.
