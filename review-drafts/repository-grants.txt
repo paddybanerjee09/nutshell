@@ -3,3 +3,4 @@ Repository grants
 Setup and scope
 - Review whether repository metadata is withheld before access is verified.
 - Check that a repository route independently verifies its current grant.
+- Check that the selected account has current local membership.
