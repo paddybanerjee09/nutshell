@@ -7,5 +7,7 @@ Setup and scope
 - Verify the repository association belongs to an active installation.
 - Reopen a prior workspace URL after revocation and inspect the result.
 - Run the authorization walkthrough from distinct signed-in browser profiles.
-- Check the user-visible response when the underlying grant is no longer valid.
 - Compare fixture reader and writer controls in the same repository.
+
+Review sequence
+- Check the user-visible response when the underlying grant is no longer valid.
