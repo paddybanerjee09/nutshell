@@ -1,7 +1,6 @@
 Repository grants
 
 Setup and scope
-- Review whether repository metadata is withheld before access is verified.
 - Check that a repository route independently verifies its current grant.
 - Check that the selected account has current local membership.
 - Verify the repository association belongs to an active installation.
@@ -11,3 +10,4 @@ Setup and scope
 
 Review sequence
 - Check the user-visible response when the underlying grant is no longer valid.
+- Review whether repository metadata is withheld before access is verified.
