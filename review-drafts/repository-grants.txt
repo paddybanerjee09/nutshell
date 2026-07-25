@@ -2,7 +2,6 @@ Repository grants
 
 Setup and scope
 - Check that a repository route independently verifies its current grant.
-- Verify the repository association belongs to an active installation.
 - Reopen a prior workspace URL after revocation and inspect the result.
 
 Review sequence
@@ -11,3 +10,4 @@ Review sequence
 - Check that the selected account has current local membership.
 - Compare fixture reader and writer controls in the same repository.
 - Run the authorization walkthrough from distinct signed-in browser profiles.
+- Verify the repository association belongs to an active installation.
