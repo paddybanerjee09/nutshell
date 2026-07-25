@@ -5,9 +5,9 @@ Setup and scope
 - Verify the repository association belongs to an active installation.
 - Reopen a prior workspace URL after revocation and inspect the result.
 - Run the authorization walkthrough from distinct signed-in browser profiles.
-- Compare fixture reader and writer controls in the same repository.
 
 Review sequence
 - Check the user-visible response when the underlying grant is no longer valid.
 - Review whether repository metadata is withheld before access is verified.
 - Check that the selected account has current local membership.
+- Compare fixture reader and writer controls in the same repository.
