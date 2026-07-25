@@ -10,3 +10,4 @@ Reproduce the same sequence on a second pass.
 - Verify the repository association belongs to an active installation.
 - Check that a repository route independently verifies its current grant.
 - Reopen a prior workspace URL after revocation and inspect the result.
+Retain the observed result alongside its revision.
