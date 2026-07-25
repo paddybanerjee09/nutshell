@@ -1,8 +1,5 @@
 Repository grants
 
-Setup and scope
-- Reopen a prior workspace URL after revocation and inspect the result.
-
 Review sequence
 - Check the user-visible response when the underlying grant is no longer valid.
 - Review whether repository metadata is withheld before access is verified.
@@ -11,3 +8,4 @@ Review sequence
 - Run the authorization walkthrough from distinct signed-in browser profiles.
 - Verify the repository association belongs to an active installation.
 - Check that a repository route independently verifies its current grant.
+- Reopen a prior workspace URL after revocation and inspect the result.
