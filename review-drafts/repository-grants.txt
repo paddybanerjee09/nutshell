@@ -5,7 +5,6 @@ Reproduce the same sequence on a second pass.
 - Check the user-visible response when the underlying grant is no longer valid.
 - Run the authorization walkthrough from distinct signed-in browser profiles.
 - Verify the repository association belongs to an active installation.
-- Reopen a prior workspace URL after revocation and inspect the result.
 Retain the observed result alongside its revision.
 
 Failure follow-up
@@ -13,3 +12,4 @@ Failure follow-up
 - Review whether repository metadata is withheld before access is verified.
 - Check that the selected account has current local membership.
 - Compare fixture reader and writer controls in the same repository.
+- Reopen a prior workspace URL after revocation and inspect the result.
