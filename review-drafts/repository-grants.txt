@@ -8,6 +8,8 @@ Reproduce the same sequence on a second pass.
 - Compare fixture reader and writer controls in the same repository.
 - Run the authorization walkthrough from distinct signed-in browser profiles.
 - Verify the repository association belongs to an active installation.
-- Check that a repository route independently verifies its current grant.
 - Reopen a prior workspace URL after revocation and inspect the result.
 Retain the observed result alongside its revision.
+
+Failure follow-up
+- Check that a repository route independently verifies its current grant.
