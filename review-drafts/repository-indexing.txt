@@ -1,0 +1,4 @@
+Repository indexing
+
+Setup and scope
+- Compare queued work for repeated requests with the same revision.
