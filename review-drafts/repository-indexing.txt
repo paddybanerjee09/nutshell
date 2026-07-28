@@ -4,3 +4,4 @@ Setup and scope
 - Compare queued work for repeated requests with the same revision.
 - Confirm the provider reports the branch used for default-branch indexing.
 - Inspect the previously published snapshot after a candidate fails validation.
+- Use an eligible test administrator for reconciliation in a disposable setup.
