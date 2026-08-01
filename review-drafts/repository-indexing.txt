@@ -2,7 +2,6 @@ Repository indexing
 
 Setup and scope
 - Compare queued work for repeated requests with the same revision.
-- Confirm the provider reports the branch used for default-branch indexing.
 - Inspect the previously published snapshot after a candidate fails validation.
 - Use an eligible test administrator for reconciliation in a disposable setup.
 
@@ -10,3 +9,4 @@ Review sequence
 - Review the displayed revision after a newer successful index overtakes an older job.
 - Capture the exact revision associated with the indexed snapshot.
 - Read the repository status while a new candidate is awaiting publication.
+- Confirm the provider reports the branch used for default-branch indexing.
