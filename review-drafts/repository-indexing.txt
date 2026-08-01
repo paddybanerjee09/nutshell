@@ -9,3 +9,4 @@ Setup and scope
 Review sequence
 - Review the displayed revision after a newer successful index overtakes an older job.
 - Capture the exact revision associated with the indexed snapshot.
+- Read the repository status while a new candidate is awaiting publication.
