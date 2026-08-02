@@ -1,7 +1,6 @@
 Repository indexing
 
 Setup and scope
-- Compare queued work for repeated requests with the same revision.
 - Inspect the previously published snapshot after a candidate fails validation.
 
 Review sequence
@@ -12,3 +11,4 @@ Review sequence
 Failure follow-up
 - Capture the exact revision associated with the indexed snapshot.
 - Use an eligible test administrator for reconciliation in a disposable setup.
+- Compare queued work for repeated requests with the same revision.
