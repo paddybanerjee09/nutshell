@@ -5,3 +5,4 @@ Setup and scope
 - Label simulated delivery observations with their fixture source.
 - Repeat the matching fixture delivery and inspect receipt reuse.
 - Use the fixture repository and persona designated by the local scenario.
+- Wait for the published snapshot to report the staged revision.
