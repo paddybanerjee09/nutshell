@@ -1,0 +1,4 @@
+GitHub fixture delivery
+
+Setup and scope
+- Submit the documented invalid fixture request and inspect its status.
