@@ -3,3 +3,4 @@ GitHub fixture delivery
 Setup and scope
 - Submit the documented invalid fixture request and inspect its status.
 - Label simulated delivery observations with their fixture source.
+- Repeat the matching fixture delivery and inspect receipt reuse.
