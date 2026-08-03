@@ -6,3 +6,4 @@ Setup and scope
 - Repeat the matching fixture delivery and inspect receipt reuse.
 - Use the fixture repository and persona designated by the local scenario.
 - Wait for the published snapshot to report the staged revision.
+- Record the fixture revision staged for the delivery walkthrough.
