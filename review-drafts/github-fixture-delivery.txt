@@ -1,6 +1,7 @@
 GitHub fixture delivery
 
 Review sequence
+Reproduce the same sequence on a second pass.
 - Use the fixture repository and persona designated by the local scenario.
 - Locate the durable receipt by its fixture delivery identity.
 - Label simulated delivery observations with their fixture source.
