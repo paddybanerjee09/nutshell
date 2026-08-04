@@ -10,3 +10,4 @@ Setup and scope
 
 Review sequence
 - Use the fixture repository and persona designated by the local scenario.
+- Locate the durable receipt by its fixture delivery identity.
