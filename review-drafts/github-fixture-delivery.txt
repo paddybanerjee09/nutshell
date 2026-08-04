@@ -2,7 +2,6 @@ GitHub fixture delivery
 
 Setup and scope
 - Submit the documented invalid fixture request and inspect its status.
-- Label simulated delivery observations with their fixture source.
 - Repeat the matching fixture delivery and inspect receipt reuse.
 - Wait for the published snapshot to report the staged revision.
 - Record the fixture revision staged for the delivery walkthrough.
@@ -11,3 +10,4 @@ Setup and scope
 Review sequence
 - Use the fixture repository and persona designated by the local scenario.
 - Locate the durable receipt by its fixture delivery identity.
+- Label simulated delivery observations with their fixture source.
