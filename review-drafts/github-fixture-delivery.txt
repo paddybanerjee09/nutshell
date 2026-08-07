@@ -4,7 +4,6 @@ Review sequence
 Reproduce the same sequence on a second pass.
 - Use the fixture repository and persona designated by the local scenario.
 - Use the local fixture sender to submit the staged delivery.
-- Record the fixture revision staged for the delivery walkthrough.
 
 Failure follow-up
 - Wait for the published snapshot to report the staged revision.
@@ -12,3 +11,4 @@ Failure follow-up
 - Label simulated delivery observations with their fixture source.
 - Locate the durable receipt by its fixture delivery identity.
 - Repeat the matching fixture delivery and inspect receipt reuse.
+- Record the fixture revision staged for the delivery walkthrough.
