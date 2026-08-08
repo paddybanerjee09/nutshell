@@ -5,7 +5,6 @@ Reproduce the same sequence on a second pass.
 - Use the local fixture sender to submit the staged delivery.
 
 Failure follow-up
-- Wait for the published snapshot to report the staged revision.
 - Submit the documented invalid fixture request and inspect its status.
 - Label simulated delivery observations with their fixture source.
 - Repeat the matching fixture delivery and inspect receipt reuse.
@@ -14,3 +13,4 @@ Failure follow-up
 
 Handoff checklist
 - Locate the durable receipt by its fixture delivery identity.
+- Wait for the published snapshot to report the staged revision.
