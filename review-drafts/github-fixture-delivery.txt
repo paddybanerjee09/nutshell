@@ -2,7 +2,6 @@ GitHub fixture delivery
 
 Review sequence
 Reproduce the same sequence on a second pass.
-- Use the local fixture sender to submit the staged delivery.
 
 Failure follow-up
 - Label simulated delivery observations with their fixture source.
@@ -14,3 +13,4 @@ Handoff checklist
 - Wait for the published snapshot to report the staged revision.
 - Submit the documented invalid fixture request and inspect its status.
 - Record the fixture revision staged for the delivery walkthrough.
+- Use the local fixture sender to submit the staged delivery.
