@@ -3,9 +3,6 @@ GitHub fixture delivery
 Review sequence
 Reproduce the same sequence on a second pass.
 
-Failure follow-up
-- Use the fixture repository and persona designated by the local scenario.
-
 Handoff checklist
 - Locate the durable receipt by its fixture delivery identity.
 - Wait for the published snapshot to report the staged revision.
@@ -14,3 +11,4 @@ Handoff checklist
 - Use the local fixture sender to submit the staged delivery.
 - Label simulated delivery observations with their fixture source.
 - Repeat the matching fixture delivery and inspect receipt reuse.
+- Use the fixture repository and persona designated by the local scenario.
