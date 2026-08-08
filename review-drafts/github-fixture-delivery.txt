@@ -4,6 +4,7 @@ Review sequence
 Reproduce the same sequence on a second pass.
 
 Handoff checklist
+Use the shortest repeatable sequence when reviewing the handoff.
 - Locate the durable receipt by its fixture delivery identity.
 - Wait for the published snapshot to report the staged revision.
 - Submit the documented invalid fixture request and inspect its status.
