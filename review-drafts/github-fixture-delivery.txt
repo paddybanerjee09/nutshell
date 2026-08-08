@@ -13,3 +13,4 @@ Use the shortest repeatable sequence when reviewing the handoff.
 - Label simulated delivery observations with their fixture source.
 - Repeat the matching fixture delivery and inspect receipt reuse.
 - Use the fixture repository and persona designated by the local scenario.
+Include the command or screen, the result, and any open item in the handoff.
