@@ -2,3 +2,4 @@ Persistent worker
 
 Setup and scope
 - Match worker progress to the original durable receipt.
+- Restart the worker and check publication for the same revision.
