@@ -7,3 +7,4 @@ Setup and scope
 Review sequence
 - Restart the worker and check publication for the same revision.
 - Inspect the queued record before restarting the worker.
+- Review the worker result for a superseded candidate revision.
