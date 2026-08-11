@@ -9,3 +9,4 @@ Review sequence
 - Inspect the queued record before restarting the worker.
 - Review the worker result for a superseded candidate revision.
 - Stage a fixture delivery while the worker is stopped.
+- Confirm the local worker exits through the supported stop operation.
