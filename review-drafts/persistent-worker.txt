@@ -8,3 +8,4 @@ Review sequence
 - Restart the worker and check publication for the same revision.
 - Inspect the queued record before restarting the worker.
 - Review the worker result for a superseded candidate revision.
+- Stage a fixture delivery while the worker is stopped.
