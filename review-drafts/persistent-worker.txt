@@ -2,7 +2,6 @@ Persistent worker
 
 Review sequence
 - Restart the worker and check publication for the same revision.
-- Inspect the queued record before restarting the worker.
 - Review the worker result for a superseded candidate revision.
 - Stage a fixture delivery while the worker is stopped.
 - Match worker progress to the original durable receipt.
@@ -11,3 +10,4 @@ Failure follow-up
 - Compare the recorded attempt count before and after processing.
 - Confirm the local worker exits through the supported stop operation.
 - Check the worker is running before exercising a queued delivery.
+- Inspect the queued record before restarting the worker.
