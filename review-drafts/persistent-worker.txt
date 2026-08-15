@@ -8,3 +8,6 @@ Review sequence
 - Confirm the local worker exits through the supported stop operation.
 - Match worker progress to the original durable receipt.
 - Check the worker is running before exercising a queued delivery.
+
+Failure follow-up
+- Compare the recorded attempt count before and after processing.
