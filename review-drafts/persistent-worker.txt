@@ -2,7 +2,6 @@ Persistent worker
 
 Review sequence
 - Restart the worker and check publication for the same revision.
-- Stage a fixture delivery while the worker is stopped.
 - Match worker progress to the original durable receipt.
 
 Failure follow-up
@@ -11,3 +10,4 @@ Failure follow-up
 - Check the worker is running before exercising a queued delivery.
 - Inspect the queued record before restarting the worker.
 - Review the worker result for a superseded candidate revision.
+- Stage a fixture delivery while the worker is stopped.
