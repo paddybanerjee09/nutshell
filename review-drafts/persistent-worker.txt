@@ -7,8 +7,8 @@ Capture the first observable failure before retrying.
 - Check the worker is running before exercising a queued delivery.
 - Inspect the queued record before restarting the worker.
 - Stage a fixture delivery while the worker is stopped.
-- Match worker progress to the original durable receipt.
 - Restart the worker and check publication for the same revision.
 
 Handoff checklist
 - Review the worker result for a superseded candidate revision.
+- Match worker progress to the original durable receipt.
