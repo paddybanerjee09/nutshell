@@ -4,7 +4,6 @@ Failure follow-up
 Capture the first observable failure before retrying.
 - Compare the recorded attempt count before and after processing.
 - Confirm the local worker exits through the supported stop operation.
-- Stage a fixture delivery while the worker is stopped.
 - Restart the worker and check publication for the same revision.
 
 Handoff checklist
@@ -12,3 +11,4 @@ Handoff checklist
 - Match worker progress to the original durable receipt.
 - Check the worker is running before exercising a queued delivery.
 - Inspect the queued record before restarting the worker.
+- Stage a fixture delivery while the worker is stopped.
