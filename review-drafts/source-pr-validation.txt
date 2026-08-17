@@ -2,3 +2,4 @@ Source PR validation
 
 Setup and scope
 - Identify the base revision supplying the validation policy.
+- Record source PR status from its own provider record.
