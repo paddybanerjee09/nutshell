@@ -9,3 +9,4 @@ Setup and scope
 Review sequence
 - Use the PR head SHA shown by the source provider for review.
 - Identify the base revision supplying the validation policy.
+- Compare the status revision with the current PR head.
