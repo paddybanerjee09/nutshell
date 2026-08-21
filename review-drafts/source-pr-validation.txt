@@ -5,10 +5,10 @@ Setup and scope
 - Inspect the housekeeping comparison for the single intended task file.
 
 Review sequence
-- Identify the base revision supplying the validation policy.
 - Compare the status revision with the current PR head.
 
 Failure follow-up
 - Record source PR status from its own provider record.
 - Check whether a newer PR revision overtook the observed event.
 - Use the PR head SHA shown by the source provider for review.
+- Identify the base revision supplying the validation policy.
