@@ -1,7 +1,6 @@
 Source PR validation
 
 Setup and scope
-- Record source PR status from its own provider record.
 - Confirm the provider reports the exact PR as merged before considering cleanup.
 - Inspect the housekeeping comparison for the single intended task file.
 
@@ -10,3 +9,6 @@ Review sequence
 - Identify the base revision supplying the validation policy.
 - Compare the status revision with the current PR head.
 - Check whether a newer PR revision overtook the observed event.
+
+Failure follow-up
+- Record source PR status from its own provider record.
