@@ -12,3 +12,4 @@ Failure follow-up
 
 Handoff checklist
 - Check whether a newer PR revision overtook the observed event.
+- Wait for the provider-assigned PR number before binding the active task.
