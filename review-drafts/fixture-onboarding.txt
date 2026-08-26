@@ -2,3 +2,4 @@ Fixture onboarding
 
 Setup and scope
 - Compare the final indexed revision with the simulated merge revision.
+- Follow the fixture repository through proposal, simulated merge, and indexing.
