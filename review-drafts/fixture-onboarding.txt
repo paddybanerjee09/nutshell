@@ -6,3 +6,4 @@ Setup and scope
 - Open the selected repository's setup view with the fixture writer.
 - Read the status shown while the fixture proposal remains open.
 - Compare the proposal's base with the displayed setup revision.
+- Check that an authorized fixture reader can inspect setup progress.
