@@ -7,3 +7,4 @@ Setup and scope
 - Read the status shown while the fixture proposal remains open.
 - Compare the proposal's base with the displayed setup revision.
 - Check that an authorized fixture reader can inspect setup progress.
+- Review whether a retried fixture delivery keeps its original identity.
