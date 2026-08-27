@@ -4,9 +4,11 @@ Setup and scope
 Start with the checks that uncover missing prerequisites.
 - Compare the final indexed revision with the simulated merge revision.
 - Follow the fixture repository through proposal, simulated merge, and indexing.
-- Open the selected repository's setup view with the fixture writer.
 - Read the status shown while the fixture proposal remains open.
 - Compare the proposal's base with the displayed setup revision.
 - Check that an authorized fixture reader can inspect setup progress.
 - Review whether a retried fixture delivery keeps its original identity.
 - Check that proposal creation is available to the designated configuration persona.
+
+Review sequence
+- Open the selected repository's setup view with the fixture writer.
