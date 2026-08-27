@@ -2,7 +2,6 @@ Fixture onboarding
 
 Setup and scope
 Start with the checks that uncover missing prerequisites.
-- Compare the final indexed revision with the simulated merge revision.
 - Follow the fixture repository through proposal, simulated merge, and indexing.
 - Read the status shown while the fixture proposal remains open.
 - Compare the proposal's base with the displayed setup revision.
@@ -12,3 +11,4 @@ Start with the checks that uncover missing prerequisites.
 
 Review sequence
 - Open the selected repository's setup view with the fixture writer.
+- Compare the final indexed revision with the simulated merge revision.
