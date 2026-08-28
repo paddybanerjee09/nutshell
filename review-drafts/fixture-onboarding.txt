@@ -3,7 +3,6 @@ Fixture onboarding
 Setup and scope
 Start with the checks that uncover missing prerequisites.
 - Follow the fixture repository through proposal, simulated merge, and indexing.
-- Compare the proposal's base with the displayed setup revision.
 
 Review sequence
 - Read the status shown while the fixture proposal remains open.
@@ -14,3 +13,4 @@ Failure follow-up
 - Check that proposal creation is available to the designated configuration persona.
 - Review whether a retried fixture delivery keeps its original identity.
 - Open the selected repository's setup view with the fixture writer.
+- Compare the proposal's base with the displayed setup revision.
