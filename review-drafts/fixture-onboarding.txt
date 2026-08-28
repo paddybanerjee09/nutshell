@@ -6,7 +6,6 @@ Start with the checks that uncover missing prerequisites.
 - Compare the proposal's base with the displayed setup revision.
 
 Review sequence
-- Open the selected repository's setup view with the fixture writer.
 - Read the status shown while the fixture proposal remains open.
 - Check that an authorized fixture reader can inspect setup progress.
 
@@ -14,3 +13,4 @@ Failure follow-up
 - Compare the final indexed revision with the simulated merge revision.
 - Check that proposal creation is available to the designated configuration persona.
 - Review whether a retried fixture delivery keeps its original identity.
+- Open the selected repository's setup view with the fixture writer.
