@@ -1,0 +1,4 @@
+Team notes
+
+Setup and scope
+- Compare edit controls between author and eligible collaborator.
