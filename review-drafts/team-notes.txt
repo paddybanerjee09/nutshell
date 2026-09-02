@@ -4,3 +4,4 @@ Setup and scope
 - Compare edit controls between author and eligible collaborator.
 - Open team notes from an authorized repository workspace.
 - Enter a short title and body with distinct values for review.
+- Validate the rendered title and body against the submitted note.
