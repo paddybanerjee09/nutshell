@@ -2,3 +2,4 @@ Team notes
 
 Setup and scope
 - Compare edit controls between author and eligible collaborator.
+- Open team notes from an authorized repository workspace.
