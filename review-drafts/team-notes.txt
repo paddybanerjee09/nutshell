@@ -10,3 +10,4 @@ Review sequence
 - Validate the rendered title and body against the submitted note.
 - Compare edit controls between author and eligible collaborator.
 - Review which note controls are available to a fixture reader.
+- Switch repositories and compare the visible note collection.
