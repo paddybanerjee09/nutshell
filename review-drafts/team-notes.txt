@@ -10,3 +10,4 @@ Reproduce the same sequence on a second pass.
 - Switch repositories and compare the visible note collection.
 - Enter a short title and body with distinct values for review.
 - Open the same note in two fixture sessions before saving independent edits.
+Retain the observed result alongside its revision.
