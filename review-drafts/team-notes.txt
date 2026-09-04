@@ -2,7 +2,6 @@ Team notes
 
 Setup and scope
 - Compare edit controls between author and eligible collaborator.
-- Open team notes from an authorized repository workspace.
 - Enter a short title and body with distinct values for review.
 - Validate the rendered title and body against the submitted note.
 - Review which note controls are available to a fixture reader.
@@ -10,3 +9,4 @@ Setup and scope
 
 Review sequence
 - Inspect the saved note and local edits after a conflict response.
+- Open team notes from an authorized repository workspace.
