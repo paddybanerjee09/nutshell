@@ -2,7 +2,6 @@ Team notes
 
 Setup and scope
 - Enter a short title and body with distinct values for review.
-- Review which note controls are available to a fixture reader.
 - Open the same note in two fixture sessions before saving independent edits.
 
 Review sequence
@@ -10,3 +9,4 @@ Review sequence
 - Open team notes from an authorized repository workspace.
 - Validate the rendered title and body against the submitted note.
 - Compare edit controls between author and eligible collaborator.
+- Review which note controls are available to a fixture reader.
