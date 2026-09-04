@@ -1,8 +1,5 @@
 Team notes
 
-Setup and scope
-- Open the same note in two fixture sessions before saving independent edits.
-
 Review sequence
 - Inspect the saved note and local edits after a conflict response.
 - Open team notes from an authorized repository workspace.
@@ -11,3 +8,4 @@ Review sequence
 - Review which note controls are available to a fixture reader.
 - Switch repositories and compare the visible note collection.
 - Enter a short title and body with distinct values for review.
+- Open the same note in two fixture sessions before saving independent edits.
