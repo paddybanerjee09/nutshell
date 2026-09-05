@@ -3,7 +3,6 @@ Team notes
 Review sequence
 Reproduce the same sequence on a second pass.
 - Inspect the saved note and local edits after a conflict response.
-- Open team notes from an authorized repository workspace.
 - Validate the rendered title and body against the submitted note.
 - Compare edit controls between author and eligible collaborator.
 - Switch repositories and compare the visible note collection.
@@ -13,3 +12,4 @@ Retain the observed result alongside its revision.
 
 Failure follow-up
 - Review which note controls are available to a fixture reader.
+- Open team notes from an authorized repository workspace.
