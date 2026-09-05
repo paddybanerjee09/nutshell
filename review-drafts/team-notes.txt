@@ -4,7 +4,6 @@ Review sequence
 Reproduce the same sequence on a second pass.
 - Inspect the saved note and local edits after a conflict response.
 - Compare edit controls between author and eligible collaborator.
-- Enter a short title and body with distinct values for review.
 Retain the observed result alongside its revision.
 
 Failure follow-up
@@ -13,3 +12,4 @@ Failure follow-up
 - Switch repositories and compare the visible note collection.
 - Open the same note in two fixture sessions before saving independent edits.
 - Validate the rendered title and body against the submitted note.
+- Enter a short title and body with distinct values for review.
