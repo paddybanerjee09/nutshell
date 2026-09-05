@@ -5,7 +5,6 @@ Reproduce the same sequence on a second pass.
 - Inspect the saved note and local edits after a conflict response.
 - Validate the rendered title and body against the submitted note.
 - Compare edit controls between author and eligible collaborator.
-- Switch repositories and compare the visible note collection.
 - Enter a short title and body with distinct values for review.
 - Open the same note in two fixture sessions before saving independent edits.
 Retain the observed result alongside its revision.
@@ -13,3 +12,4 @@ Retain the observed result alongside its revision.
 Failure follow-up
 - Review which note controls are available to a fixture reader.
 - Open team notes from an authorized repository workspace.
+- Switch repositories and compare the visible note collection.
