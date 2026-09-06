@@ -6,7 +6,6 @@ Retain the observed result alongside its revision.
 
 Failure follow-up
 Capture the first observable failure before retrying.
-- Review which note controls are available to a fixture reader.
 - Open team notes from an authorized repository workspace.
 - Switch repositories and compare the visible note collection.
 - Open the same note in two fixture sessions before saving independent edits.
@@ -16,3 +15,4 @@ Capture the first observable failure before retrying.
 Handoff checklist
 - Validate the rendered title and body against the submitted note.
 - Compare edit controls between author and eligible collaborator.
+- Review which note controls are available to a fixture reader.
