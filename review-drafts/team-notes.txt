@@ -10,7 +10,9 @@ Capture the first observable failure before retrying.
 - Open team notes from an authorized repository workspace.
 - Switch repositories and compare the visible note collection.
 - Open the same note in two fixture sessions before saving independent edits.
-- Validate the rendered title and body against the submitted note.
 - Enter a short title and body with distinct values for review.
 - Inspect the saved note and local edits after a conflict response.
 - Compare edit controls between author and eligible collaborator.
+
+Handoff checklist
+- Validate the rendered title and body against the submitted note.
