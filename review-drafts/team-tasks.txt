@@ -6,3 +6,4 @@ Setup and scope
 - Try creating and self-assigning a task from a fixture reader session.
 - Compare the displayed tasks before and after applying a status filter.
 - Save changes from two fixture sessions and review field-level recovery.
+- Check the displayed deadline from sessions with different time zones.
