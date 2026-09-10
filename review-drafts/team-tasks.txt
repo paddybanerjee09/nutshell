@@ -3,3 +3,4 @@ Team tasks
 Setup and scope
 - Edit a task field and reopen the detail panel to verify persistence.
 - Use eligible fixture members to review assignment controls.
+- Try creating and self-assigning a task from a fixture reader session.
