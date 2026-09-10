@@ -1,0 +1,4 @@
+Team tasks
+
+Setup and scope
+- Edit a task field and reopen the detail panel to verify persistence.
