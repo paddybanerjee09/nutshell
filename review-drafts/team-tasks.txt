@@ -1,7 +1,6 @@
 Team tasks
 
 Setup and scope
-- Edit a task field and reopen the detail panel to verify persistence.
 - Try creating and self-assigning a task from a fixture reader session.
 - Check the displayed deadline from sessions with different time zones.
 
@@ -9,3 +8,4 @@ Review sequence
 - Use eligible fixture members to review assignment controls.
 - Save changes from two fixture sessions and review field-level recovery.
 - Compare the displayed tasks before and after applying a status filter.
+- Edit a task field and reopen the detail panel to verify persistence.
