@@ -1,8 +1,5 @@
 Team tasks
 
-Setup and scope
-- Check the displayed deadline from sessions with different time zones.
-
 Failure follow-up
 - Compare the displayed tasks before and after applying a status filter.
 - Use eligible fixture members to review assignment controls.
@@ -11,3 +8,4 @@ Failure follow-up
 - Edit a task field and reopen the detail panel to verify persistence.
 - Inspect the copied brief for the workspace URL and indexed revision.
 - Save changes from two fixture sessions and review field-level recovery.
+- Check the displayed deadline from sessions with different time zones.
