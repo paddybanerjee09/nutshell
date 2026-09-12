@@ -11,3 +11,4 @@ Review sequence
 Failure follow-up
 - Compare the displayed tasks before and after applying a status filter.
 - Use eligible fixture members to review assignment controls.
+- Change a blocker as the assignee and refresh the task detail.
