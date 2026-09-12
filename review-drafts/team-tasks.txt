@@ -6,9 +6,9 @@ Setup and scope
 Review sequence
 - Save changes from two fixture sessions and review field-level recovery.
 - Edit a task field and reopen the detail panel to verify persistence.
-- Try creating and self-assigning a task from a fixture reader session.
 
 Failure follow-up
 - Compare the displayed tasks before and after applying a status filter.
 - Use eligible fixture members to review assignment controls.
 - Change a blocker as the assignee and refresh the task detail.
+- Try creating and self-assigning a task from a fixture reader session.
