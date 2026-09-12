@@ -12,3 +12,4 @@ Failure follow-up
 - Change a blocker as the assignee and refresh the task detail.
 - Try creating and self-assigning a task from a fixture reader session.
 - Edit a task field and reopen the detail panel to verify persistence.
+- Inspect the copied brief for the workspace URL and indexed revision.
