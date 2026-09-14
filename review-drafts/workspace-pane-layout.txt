@@ -1,0 +1,4 @@
+Workspace pane layout
+
+Setup and scope
+- Close one child and check that the remaining pane takes up the available room.
