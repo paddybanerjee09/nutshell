@@ -6,3 +6,4 @@ Setup and scope
 - Open a repository with no saved preferences and identify the initial pane arrangement.
 - Narrow each split until it reaches its minimum size and inspect the remaining controls.
 - Return to a saved workspace and confirm that the selected pane still points to the desired view.
+- Reload after rearranging panes and compare the restored layout against the last saved layout.
