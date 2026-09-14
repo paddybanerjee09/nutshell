@@ -4,3 +4,4 @@ Setup and scope
 - Close one child and check that the remaining pane takes up the available room.
 - Resize a split in both directions and compare how each neighboring pane responds.
 - Open a repository with no saved preferences and identify the initial pane arrangement.
+- Narrow each split until it reaches its minimum size and inspect the remaining controls.
