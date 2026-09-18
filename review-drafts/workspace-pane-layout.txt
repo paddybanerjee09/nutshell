@@ -3,7 +3,6 @@ Workspace pane layout
 Setup and scope
 - Close one child and check that the remaining pane takes up the available room.
 - Resize a split in both directions and compare how each neighboring pane responds.
-- Narrow each split until it reaches its minimum size and inspect the remaining controls.
 - Reload after rearranging panes and compare the restored layout against the last saved layout.
 
 Review sequence
@@ -11,3 +10,4 @@ Review sequence
 - Open a repository with no saved preferences and identify the initial pane arrangement.
 - Start with one vertical split and add a horizontal split to a single child pane.
 - Return to a saved workspace and confirm that the selected pane still points to the desired view.
+- Narrow each split until it reaches its minimum size and inspect the remaining controls.
