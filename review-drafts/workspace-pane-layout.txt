@@ -6,8 +6,8 @@ Setup and scope
 - Narrow each split until it reaches its minimum size and inspect the remaining controls.
 - Return to a saved workspace and confirm that the selected pane still points to the desired view.
 - Reload after rearranging panes and compare the restored layout against the last saved layout.
-- Start with one vertical split and add a horizontal split to a single child pane.
 
 Review sequence
 - Save distinct layouts for two sample repositories and switch between them.
 - Open a repository with no saved preferences and identify the initial pane arrangement.
+- Start with one vertical split and add a horizontal split to a single child pane.
