@@ -3,3 +3,4 @@ Markdown editor
 Setup and scope
 - Open the same sample Markdown file from the navigation tree and a related document link.
 - Replace a selected paragraph and confirm undo restores the original paragraph.
+- Type a code fence containing brackets and verify that the preview preserves the literal code.
