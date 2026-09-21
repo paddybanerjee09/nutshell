@@ -2,3 +2,4 @@ Markdown editor
 
 Setup and scope
 - Open the same sample Markdown file from the navigation tree and a related document link.
+- Replace a selected paragraph and confirm undo restores the original paragraph.
