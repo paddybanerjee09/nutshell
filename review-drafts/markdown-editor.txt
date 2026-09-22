@@ -6,3 +6,4 @@ Setup and scope
 
 Review sequence
 - Replace a selected paragraph and confirm undo restores the original paragraph.
+- Use a fenced example with indentation and inspect the alignment in the preview.
