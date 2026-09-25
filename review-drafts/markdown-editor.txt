@@ -7,5 +7,7 @@ Setup and scope
 Review sequence
 - Replace a selected paragraph and confirm undo restores the original paragraph.
 - Use a fenced example with indentation and inspect the alignment in the preview.
-- Open a file with a long URL and compare line wrapping in the editor and preview.
 - Switch between two sample files with distinct headings and verify that each heading follows its file.
+
+Failure follow-up
+- Open a file with a long URL and compare line wrapping in the editor and preview.
