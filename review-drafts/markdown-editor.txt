@@ -11,3 +11,4 @@ Review sequence
 
 Failure follow-up
 - Open a file with a long URL and compare line wrapping in the editor and preview.
+- Open an empty sample file and verify that editing can begin from the first line.
