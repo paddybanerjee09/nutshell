@@ -1,6 +1,7 @@
 Markdown editor
 
 Failure follow-up
+Capture the first observable failure before retrying.
 - Open a file with a long URL and compare line wrapping in the editor and preview.
 - Open an empty sample file and verify that editing can begin from the first line.
 - Type a code fence containing brackets and verify that the preview preserves the literal code.
