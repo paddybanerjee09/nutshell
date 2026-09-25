@@ -1,8 +1,5 @@
 Markdown editor
 
-Setup and scope
-- Open the same sample Markdown file from the navigation tree and a related document link.
-
 Review sequence
 - Replace a selected paragraph and confirm undo restores the original paragraph.
 - Use a fenced example with indentation and inspect the alignment in the preview.
@@ -13,3 +10,4 @@ Failure follow-up
 - Type a code fence containing brackets and verify that the preview preserves the literal code.
 - Switch between two sample files with distinct headings and verify that each heading follows its file.
 - Enter the editor from the keyboard and use the surrounding controls to move away again.
+- Open the same sample Markdown file from the navigation tree and a related document link.
