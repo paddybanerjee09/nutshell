@@ -2,7 +2,6 @@ Markdown editor
 
 Setup and scope
 - Open the same sample Markdown file from the navigation tree and a related document link.
-- Type a code fence containing brackets and verify that the preview preserves the literal code.
 
 Review sequence
 - Replace a selected paragraph and confirm undo restores the original paragraph.
@@ -12,3 +11,4 @@ Review sequence
 Failure follow-up
 - Open a file with a long URL and compare line wrapping in the editor and preview.
 - Open an empty sample file and verify that editing can begin from the first line.
+- Type a code fence containing brackets and verify that the preview preserves the literal code.
