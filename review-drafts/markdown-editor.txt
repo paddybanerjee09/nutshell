@@ -1,8 +1,5 @@
 Markdown editor
 
-Review sequence
-- Replace a selected paragraph and confirm undo restores the original paragraph.
-
 Failure follow-up
 - Open a file with a long URL and compare line wrapping in the editor and preview.
 - Open an empty sample file and verify that editing can begin from the first line.
@@ -11,3 +8,4 @@ Failure follow-up
 - Enter the editor from the keyboard and use the surrounding controls to move away again.
 - Open the same sample Markdown file from the navigation tree and a related document link.
 - Use a fenced example with indentation and inspect the alignment in the preview.
+- Replace a selected paragraph and confirm undo restores the original paragraph.
