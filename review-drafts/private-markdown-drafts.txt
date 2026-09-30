@@ -2,3 +2,4 @@ Private Markdown drafts
 
 Setup and scope
 - Start a draft against a known sample revision and record the source revision for comparison.
+- Reopen a saved draft and compare its document text with the last saved text.
