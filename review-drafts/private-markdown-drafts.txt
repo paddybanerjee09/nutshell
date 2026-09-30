@@ -1,0 +1,4 @@
+Private Markdown drafts
+
+Setup and scope
+- Start a draft against a known sample revision and record the source revision for comparison.
