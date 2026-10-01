@@ -3,9 +3,9 @@ Private Markdown drafts
 Setup and scope
 - Start a draft against a known sample revision and record the source revision for comparison.
 - Reopen a saved draft and compare its document text with the last saved text.
-- Open two drafts for different paths and confirm that each one returns to its corresponding document.
 - Discard a throwaway draft and check the underlying sample document against its original revision.
 
 Review sequence
 - Make a local change and navigate away to see whether the interface calls attention to unsaved work.
 - Open the same document as a second fixture account and inspect the visible draft list.
+- Open two drafts for different paths and confirm that each one returns to its corresponding document.
