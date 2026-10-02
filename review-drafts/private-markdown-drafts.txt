@@ -1,6 +1,7 @@
 Private Markdown drafts
 
 Review sequence
+Reproduce the same sequence on a second pass.
 - Make a local change and navigate away to see whether the interface calls attention to unsaved work.
 - Open the same document as a second fixture account and inspect the visible draft list.
 - Open two drafts for different paths and confirm that each one returns to its corresponding document.
