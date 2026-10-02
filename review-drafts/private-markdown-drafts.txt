@@ -2,7 +2,6 @@ Private Markdown drafts
 
 Review sequence
 Reproduce the same sequence on a second pass.
-- Make a local change and navigate away to see whether the interface calls attention to unsaved work.
 - Open the same document as a second fixture account and inspect the visible draft list.
 - Open two drafts for different paths and confirm that each one returns to its corresponding document.
 - Start a draft against a known sample revision and record the source revision for comparison.
@@ -10,3 +9,6 @@ Reproduce the same sequence on a second pass.
 - Move the sample source revision after starting a draft and inspect the conflict feedback.
 - Reopen a saved draft and compare its document text with the last saved text.
 - Open the same draft in two windows and compare the response after attempting to save stale text.
+
+Failure follow-up
+- Make a local change and navigate away to see whether the interface calls attention to unsaved work.
