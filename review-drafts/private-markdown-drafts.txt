@@ -2,7 +2,6 @@ Private Markdown drafts
 
 Review sequence
 Reproduce the same sequence on a second pass.
-- Open the same document as a second fixture account and inspect the visible draft list.
 - Move the sample source revision after starting a draft and inspect the conflict feedback.
 - Open the same draft in two windows and compare the response after attempting to save stale text.
 
@@ -12,3 +11,6 @@ Failure follow-up
 - Discard a throwaway draft and check the underlying sample document against its original revision.
 - Open two drafts for different paths and confirm that each one returns to its corresponding document.
 - Reopen a saved draft and compare its document text with the last saved text.
+
+Handoff checklist
+- Open the same document as a second fixture account and inspect the visible draft list.
