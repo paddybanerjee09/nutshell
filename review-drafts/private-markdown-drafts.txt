@@ -8,9 +8,9 @@ Reproduce the same sequence on a second pass.
 Failure follow-up
 - Make a local change and navigate away to see whether the interface calls attention to unsaved work.
 - Open two drafts for different paths and confirm that each one returns to its corresponding document.
-- Reopen a saved draft and compare its document text with the last saved text.
 
 Handoff checklist
 - Open the same document as a second fixture account and inspect the visible draft list.
 - Start a draft against a known sample revision and record the source revision for comparison.
 - Discard a throwaway draft and check the underlying sample document against its original revision.
+- Reopen a saved draft and compare its document text with the last saved text.
