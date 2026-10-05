@@ -1,0 +1,4 @@
+Change proposal review
+
+Setup and scope
+- Remove the disposable fixture proposal through its supported cleanup flow after the review.
