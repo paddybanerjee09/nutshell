@@ -4,3 +4,4 @@ Setup and scope
 - Remove the disposable fixture proposal through its supported cleanup flow after the review.
 - Open the review controls as accounts with different fixture grants and compare the available actions.
 - Use a disposable fixture branch and keep its comparison base revision available.
+- Prepare two sample file edits and verify that the preview lets reviewers inspect each file.
