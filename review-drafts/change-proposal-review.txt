@@ -8,3 +8,6 @@ Setup and scope
 - Advance the fixture target and examine the feedback on the previous comparison.
 - Write a short proposal summary and compare it with the paths and lines shown in the diff.
 - Inspect the branch labels before submitting a proposal against a disposable fixture.
+
+Review sequence
+- Preview a draft whose text equals the source and inspect the available actions.
