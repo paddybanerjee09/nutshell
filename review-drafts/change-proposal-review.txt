@@ -7,9 +7,9 @@ Setup and scope
 
 Review sequence
 - Preview a draft whose text equals the source and inspect the available actions.
-- Open the review controls as accounts with different fixture grants and compare the available actions.
 - Use a disposable fixture branch and keep its comparison base revision available.
 
 Failure follow-up
 - Write a short proposal summary and compare it with the paths and lines shown in the diff.
 - Inspect the branch labels before submitting a proposal against a disposable fixture.
+- Open the review controls as accounts with different fixture grants and compare the available actions.
