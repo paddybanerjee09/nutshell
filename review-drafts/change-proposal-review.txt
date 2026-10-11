@@ -2,7 +2,6 @@ Change proposal review
 
 Setup and scope
 - Remove the disposable fixture proposal through its supported cleanup flow after the review.
-- Prepare two sample file edits and verify that the preview lets reviewers inspect each file.
 - Advance the fixture target and examine the feedback on the previous comparison.
 
 Review sequence
@@ -13,3 +12,6 @@ Failure follow-up
 - Write a short proposal summary and compare it with the paths and lines shown in the diff.
 - Inspect the branch labels before submitting a proposal against a disposable fixture.
 - Open the review controls as accounts with different fixture grants and compare the available actions.
+
+Handoff checklist
+- Prepare two sample file edits and verify that the preview lets reviewers inspect each file.
