@@ -2,7 +2,6 @@ Change proposal review
 
 Review sequence
 - Preview a draft whose text equals the source and inspect the available actions.
-- Use a disposable fixture branch and keep its comparison base revision available.
 
 Failure follow-up
 - Write a short proposal summary and compare it with the paths and lines shown in the diff.
@@ -13,3 +12,4 @@ Handoff checklist
 - Prepare two sample file edits and verify that the preview lets reviewers inspect each file.
 - Remove the disposable fixture proposal through its supported cleanup flow after the review.
 - Advance the fixture target and examine the feedback on the previous comparison.
+- Use a disposable fixture branch and keep its comparison base revision available.
