@@ -5,7 +5,6 @@ Review sequence
 
 Failure follow-up
 - Write a short proposal summary and compare it with the paths and lines shown in the diff.
-- Inspect the branch labels before submitting a proposal against a disposable fixture.
 - Open the review controls as accounts with different fixture grants and compare the available actions.
 
 Handoff checklist
@@ -13,3 +12,4 @@ Handoff checklist
 - Remove the disposable fixture proposal through its supported cleanup flow after the review.
 - Advance the fixture target and examine the feedback on the previous comparison.
 - Use a disposable fixture branch and keep its comparison base revision available.
+- Inspect the branch labels before submitting a proposal against a disposable fixture.
