@@ -2,3 +2,4 @@ Workspace graph review
 
 Setup and scope
 - Switch between repository samples and verify that each one shows its own graph context.
+- Include one intentionally unresolved sample link and inspect the graph's presentation.
