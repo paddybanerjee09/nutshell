@@ -3,7 +3,9 @@ Workspace graph review
 Setup and scope
 - Switch between repository samples and verify that each one shows its own graph context.
 - Include one intentionally unresolved sample link and inspect the graph's presentation.
-- Prepare three sample documents with a known outbound link and a reciprocal relationship.
 - Give similarly named sample documents distinct paths and inspect how their graph labels render.
 - Follow a graph node to its document and compare the open path with the node's target.
 - Load several connected sample nodes and inspect readability during pan and zoom.
+
+Review sequence
+- Prepare three sample documents with a known outbound link and a reciprocal relationship.
