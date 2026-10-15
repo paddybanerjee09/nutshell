@@ -10,3 +10,4 @@ Review sequence
 - Load several connected sample nodes and inspect readability during pan and zoom.
 - Follow a graph node to its document and compare the open path with the node's target.
 - Add a sample document without outgoing links and check how it appears in the intended graph scope.
+- Select a document node and confirm that the associated document context is easy to identify.
