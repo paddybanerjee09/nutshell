@@ -4,10 +4,12 @@ Setup and scope
 - Include one intentionally unresolved sample link and inspect the graph's presentation.
 
 Review sequence
-- Prepare three sample documents with a known outbound link and a reciprocal relationship.
 - Switch between repository samples and verify that each one shows its own graph context.
 - Give similarly named sample documents distinct paths and inspect how their graph labels render.
 - Load several connected sample nodes and inspect readability during pan and zoom.
 - Follow a graph node to its document and compare the open path with the node's target.
 - Add a sample document without outgoing links and check how it appears in the intended graph scope.
 - Select a document node and confirm that the associated document context is easy to identify.
+
+Failure follow-up
+- Prepare three sample documents with a known outbound link and a reciprocal relationship.
