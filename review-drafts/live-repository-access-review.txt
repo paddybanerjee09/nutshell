@@ -5,3 +5,4 @@ Setup and scope
 - Record the observed access outcome and fixture identity without copying credentials or session tokens.
 - Use an account without the sample repository grant and inspect the access response.
 - Revisit an eligible repository after a session expires and follow the supported sign-in flow.
+- Inspect the expected response in a fixture whose repository grant has already been revoked.
