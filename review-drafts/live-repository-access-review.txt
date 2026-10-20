@@ -2,3 +2,4 @@ Live repository access review
 
 Setup and scope
 - Open an authorized fixture in two sessions and inspect the second session after its grant expires.
+- Record the observed access outcome and fixture identity without copying credentials or session tokens.
