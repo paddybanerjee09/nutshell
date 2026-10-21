@@ -7,3 +7,4 @@ Setup and scope
 - Revisit an eligible repository after a session expires and follow the supported sign-in flow.
 - Inspect the expected response in a fixture whose repository grant has already been revoked.
 - Compare the repository name shown in the workspace with the authorized connection details.
+- Switch between two authorized repositories with similar names and check the selected repository label.
