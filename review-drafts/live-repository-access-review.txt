@@ -4,10 +4,10 @@ Setup and scope
 - Open an authorized fixture in two sessions and inspect the second session after its grant expires.
 - Record the observed access outcome and fixture identity without copying credentials or session tokens.
 - Use an account without the sample repository grant and inspect the access response.
-- Revisit an eligible repository after a session expires and follow the supported sign-in flow.
 - Inspect the expected response in a fixture whose repository grant has already been revoked.
 - Compare the repository name shown in the workspace with the authorized connection details.
 - Switch between two authorized repositories with similar names and check the selected repository label.
 
 Review sequence
 - Choose an already authorized development repository and list the read-only checks before opening it.
+- Revisit an eligible repository after a session expires and follow the supported sign-in flow.
