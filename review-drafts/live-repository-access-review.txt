@@ -10,3 +10,4 @@ Reproduce the same sequence on a second pass.
 - Switch between two authorized repositories with similar names and check the selected repository label.
 - Inspect the expected response in a fixture whose repository grant has already been revoked.
 - Use an account without the sample repository grant and inspect the access response.
+Retain the observed result alongside its revision.
