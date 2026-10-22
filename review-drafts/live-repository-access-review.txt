@@ -3,7 +3,6 @@ Live repository access review
 Setup and scope
 - Use an account without the sample repository grant and inspect the access response.
 - Inspect the expected response in a fixture whose repository grant has already been revoked.
-- Switch between two authorized repositories with similar names and check the selected repository label.
 
 Review sequence
 - Choose an already authorized development repository and list the read-only checks before opening it.
@@ -11,3 +10,4 @@ Review sequence
 - Record the observed access outcome and fixture identity without copying credentials or session tokens.
 - Compare the repository name shown in the workspace with the authorized connection details.
 - Open an authorized fixture in two sessions and inspect the second session after its grant expires.
+- Switch between two authorized repositories with similar names and check the selected repository label.
