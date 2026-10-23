@@ -2,7 +2,6 @@ Live repository access review
 
 Review sequence
 Reproduce the same sequence on a second pass.
-- Choose an already authorized development repository and list the read-only checks before opening it.
 - Revisit an eligible repository after a session expires and follow the supported sign-in flow.
 - Record the observed access outcome and fixture identity without copying credentials or session tokens.
 - Compare the repository name shown in the workspace with the authorized connection details.
@@ -13,3 +12,4 @@ Retain the observed result alongside its revision.
 
 Failure follow-up
 - Open an authorized fixture in two sessions and inspect the second session after its grant expires.
+- Choose an already authorized development repository and list the read-only checks before opening it.
