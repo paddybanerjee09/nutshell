@@ -1,0 +1,4 @@
+GitHub App setup review
+
+Setup and scope
+- Use a disposable fixture connection to review the steps for returning to setup after expiration.
