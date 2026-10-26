@@ -6,3 +6,4 @@ Setup and scope
 - Summarize the local configuration requirements without including secrets or installation tokens.
 - List the input names needed for the rehearsal and keep their real values out of the notes.
 - Check the repository selection shown in the fixture installation details against the planned scope.
+- Label which setup steps belong to the simulated provider and which require independently authorized access.
