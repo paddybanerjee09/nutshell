@@ -4,3 +4,4 @@ Setup and scope
 - Use a disposable fixture connection to review the steps for returning to setup after expiration.
 - Identify the accounts, local settings, and fixture environment needed before rehearsing setup.
 - Summarize the local configuration requirements without including secrets or installation tokens.
+- List the input names needed for the rehearsal and keep their real values out of the notes.
