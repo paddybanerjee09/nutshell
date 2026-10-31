@@ -2,7 +2,6 @@ GitHub App setup review
 
 Setup and scope
 - Use a disposable fixture connection to review the steps for returning to setup after expiration.
-- Check the repository selection shown in the fixture installation details against the planned scope.
 
 Failure follow-up
 - List the input names needed for the rehearsal and keep their real values out of the notes.
@@ -11,3 +10,4 @@ Failure follow-up
 - Summarize the local configuration requirements without including secrets or installation tokens.
 - Omit one required value in the sample configuration and inspect the setup feedback.
 - Compare setup feedback for a ready fixture connection and an incomplete fixture connection.
+- Check the repository selection shown in the fixture installation details against the planned scope.
