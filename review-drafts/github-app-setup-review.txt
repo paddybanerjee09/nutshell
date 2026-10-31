@@ -4,7 +4,6 @@ Setup and scope
 - Use a disposable fixture connection to review the steps for returning to setup after expiration.
 - Summarize the local configuration requirements without including secrets or installation tokens.
 - Check the repository selection shown in the fixture installation details against the planned scope.
-- Label which setup steps belong to the simulated provider and which require independently authorized access.
 
 Review sequence
 - Compare setup feedback for a ready fixture connection and an incomplete fixture connection.
@@ -13,3 +12,4 @@ Review sequence
 Failure follow-up
 - List the input names needed for the rehearsal and keep their real values out of the notes.
 - Identify the accounts, local settings, and fixture environment needed before rehearsing setup.
+- Label which setup steps belong to the simulated provider and which require independently authorized access.
