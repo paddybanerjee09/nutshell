@@ -9,5 +9,7 @@ Failure follow-up
 - Label which setup steps belong to the simulated provider and which require independently authorized access.
 - Summarize the local configuration requirements without including secrets or installation tokens.
 - Omit one required value in the sample configuration and inspect the setup feedback.
-- Compare setup feedback for a ready fixture connection and an incomplete fixture connection.
 - Check the repository selection shown in the fixture installation details against the planned scope.
+
+Handoff checklist
+- Compare setup feedback for a ready fixture connection and an incomplete fixture connection.
