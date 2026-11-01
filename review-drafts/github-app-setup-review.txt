@@ -5,7 +5,6 @@ Setup and scope
 
 Failure follow-up
 - List the input names needed for the rehearsal and keep their real values out of the notes.
-- Summarize the local configuration requirements without including secrets or installation tokens.
 - Check the repository selection shown in the fixture installation details against the planned scope.
 
 Handoff checklist
@@ -13,3 +12,4 @@ Handoff checklist
 - Omit one required value in the sample configuration and inspect the setup feedback.
 - Label which setup steps belong to the simulated provider and which require independently authorized access.
 - Identify the accounts, local settings, and fixture environment needed before rehearsing setup.
+- Summarize the local configuration requirements without including secrets or installation tokens.
