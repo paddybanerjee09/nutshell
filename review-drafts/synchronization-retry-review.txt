@@ -8,3 +8,4 @@ Setup and scope
 - Introduce a recoverable fixture error, clear it, and observe the next retry.
 - Compare the final indexed revision with the revision named in the successful fixture result.
 - Use a fixture with repeated failures to inspect the feedback when retries stop.
+- Queue a repeated fixture delivery while the original is pending and compare their visible outcomes.
