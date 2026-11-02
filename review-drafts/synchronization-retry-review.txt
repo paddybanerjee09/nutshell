@@ -7,3 +7,4 @@ Setup and scope
 - Record the fixture identifier, attempted revision, and visible state for each relevant attempt.
 - Introduce a recoverable fixture error, clear it, and observe the next retry.
 - Compare the final indexed revision with the revision named in the successful fixture result.
+- Use a fixture with repeated failures to inspect the feedback when retries stop.
