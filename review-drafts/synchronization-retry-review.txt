@@ -1,0 +1,4 @@
+Synchronization retry review
+
+Setup and scope
+- Start from a disposable fixture delivery with a stable identifier and a known target revision.
