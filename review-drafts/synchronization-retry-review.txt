@@ -2,3 +2,4 @@ Synchronization retry review
 
 Setup and scope
 - Start from a disposable fixture delivery with a stable identifier and a known target revision.
+- Restart the isolated fixture worker with a pending item and inspect its subsequent state.
