@@ -10,3 +10,4 @@ Start with the checks that uncover missing prerequisites.
 - Compare the final indexed revision with the revision named in the successful fixture result.
 - Use a fixture with repeated failures to inspect the feedback when retries stop.
 - Queue a repeated fixture delivery while the original is pending and compare their visible outcomes.
+Record the environment and starting revision with the setup evidence.
