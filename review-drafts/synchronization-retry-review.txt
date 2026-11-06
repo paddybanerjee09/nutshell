@@ -6,10 +6,10 @@ Start with the checks that uncover missing prerequisites.
 - Replay an identical fixture delivery and inspect the indexed result for duplicate entries.
 - Record the fixture identifier, attempted revision, and visible state for each relevant attempt.
 - Introduce a recoverable fixture error, clear it, and observe the next retry.
-- Compare the final indexed revision with the revision named in the successful fixture result.
 Record the environment and starting revision with the setup evidence.
 
 Review sequence
 - Queue a repeated fixture delivery while the original is pending and compare their visible outcomes.
 - Use a fixture with repeated failures to inspect the feedback when retries stop.
 - Restart the isolated fixture worker with a pending item and inspect its subsequent state.
+- Compare the final indexed revision with the revision named in the successful fixture result.
