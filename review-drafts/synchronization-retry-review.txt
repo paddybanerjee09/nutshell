@@ -5,6 +5,7 @@ Start with the checks that uncover missing prerequisites.
 Record the environment and starting revision with the setup evidence.
 
 Review sequence
+Reproduce the same sequence on a second pass.
 - Queue a repeated fixture delivery while the original is pending and compare their visible outcomes.
 - Use a fixture with repeated failures to inspect the feedback when retries stop.
 - Restart the isolated fixture worker with a pending item and inspect its subsequent state.
