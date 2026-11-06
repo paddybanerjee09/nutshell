@@ -3,7 +3,6 @@ Synchronization retry review
 Setup and scope
 Start with the checks that uncover missing prerequisites.
 - Start from a disposable fixture delivery with a stable identifier and a known target revision.
-- Replay an identical fixture delivery and inspect the indexed result for duplicate entries.
 Record the environment and starting revision with the setup evidence.
 
 Review sequence
@@ -13,3 +12,4 @@ Review sequence
 - Compare the final indexed revision with the revision named in the successful fixture result.
 - Record the fixture identifier, attempted revision, and visible state for each relevant attempt.
 - Introduce a recoverable fixture error, clear it, and observe the next retry.
+- Replay an identical fixture delivery and inspect the indexed result for duplicate entries.
