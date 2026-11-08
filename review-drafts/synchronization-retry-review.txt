@@ -6,7 +6,6 @@ Record the environment and starting revision with the setup evidence.
 
 Review sequence
 Reproduce the same sequence on a second pass.
-- Replay an identical fixture delivery and inspect the indexed result for duplicate entries.
 
 Failure follow-up
 - Start from a disposable fixture delivery with a stable identifier and a known target revision.
@@ -18,3 +17,4 @@ Handoff checklist
 - Use a fixture with repeated failures to inspect the feedback when retries stop.
 - Queue a repeated fixture delivery while the original is pending and compare their visible outcomes.
 - Compare the final indexed revision with the revision named in the successful fixture result.
+- Replay an identical fixture delivery and inspect the indexed result for duplicate entries.
