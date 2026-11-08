@@ -12,9 +12,9 @@ Reproduce the same sequence on a second pass.
 Failure follow-up
 - Compare the final indexed revision with the revision named in the successful fixture result.
 - Start from a disposable fixture delivery with a stable identifier and a known target revision.
-- Use a fixture with repeated failures to inspect the feedback when retries stop.
 - Introduce a recoverable fixture error, clear it, and observe the next retry.
 - Restart the isolated fixture worker with a pending item and inspect its subsequent state.
 
 Handoff checklist
 - Record the fixture identifier, attempted revision, and visible state for each relevant attempt.
+- Use a fixture with repeated failures to inspect the feedback when retries stop.
