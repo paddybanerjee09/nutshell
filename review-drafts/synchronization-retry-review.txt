@@ -8,7 +8,6 @@ Review sequence
 Reproduce the same sequence on a second pass.
 
 Failure follow-up
-- Start from a disposable fixture delivery with a stable identifier and a known target revision.
 - Introduce a recoverable fixture error, clear it, and observe the next retry.
 - Restart the isolated fixture worker with a pending item and inspect its subsequent state.
 
@@ -18,3 +17,4 @@ Handoff checklist
 - Queue a repeated fixture delivery while the original is pending and compare their visible outcomes.
 - Compare the final indexed revision with the revision named in the successful fixture result.
 - Replay an identical fixture delivery and inspect the indexed result for duplicate entries.
+- Start from a disposable fixture delivery with a stable identifier and a known target revision.
