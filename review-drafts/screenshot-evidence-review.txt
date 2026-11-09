@@ -1,0 +1,4 @@
+Screenshot evidence review
+
+Setup and scope
+- Return to the evidence view after a reload and locate the sample attachment by its label.
