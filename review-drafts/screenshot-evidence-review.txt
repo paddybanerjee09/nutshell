@@ -5,3 +5,4 @@ Setup and scope
 - Try a sample payload outside the supported image format and inspect the message shown.
 - Remove a disposable screenshot and inspect its previous listing in the fixture.
 - Document which sample capture was used without including private images or copied access URLs.
+- Prepare a disposable capture containing only sample content for the attachment review.
