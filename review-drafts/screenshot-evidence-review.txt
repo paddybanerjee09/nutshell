@@ -2,10 +2,10 @@ Screenshot evidence review
 
 Setup and scope
 - Return to the evidence view after a reload and locate the sample attachment by its label.
-- Document which sample capture was used without including private images or copied access URLs.
 
 Review sequence
 - Compare access to the same sample capture from fixture accounts with different grants.
 - Prepare a disposable capture containing only sample content for the attachment review.
 - Try a sample payload outside the supported image format and inspect the message shown.
 - Remove a disposable screenshot and inspect its previous listing in the fixture.
+- Document which sample capture was used without including private images or copied access URLs.
