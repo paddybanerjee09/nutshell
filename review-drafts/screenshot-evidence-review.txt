@@ -6,3 +6,6 @@ Setup and scope
 - Remove a disposable screenshot and inspect its previous listing in the fixture.
 - Document which sample capture was used without including private images or copied access URLs.
 - Prepare a disposable capture containing only sample content for the attachment review.
+
+Review sequence
+- Compare access to the same sample capture from fixture accounts with different grants.
