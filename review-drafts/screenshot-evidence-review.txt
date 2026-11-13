@@ -4,7 +4,6 @@ Setup and scope
 - Return to the evidence view after a reload and locate the sample attachment by its label.
 
 Review sequence
-- Compare access to the same sample capture from fixture accounts with different grants.
 - Document which sample capture was used without including private images or copied access URLs.
 
 Failure follow-up
@@ -12,3 +11,4 @@ Failure follow-up
 - Open a wide sample screenshot and check that the preview preserves its proportions.
 - Prepare a disposable capture containing only sample content for the attachment review.
 - Remove a disposable screenshot and inspect its previous listing in the fixture.
+- Compare access to the same sample capture from fixture accounts with different grants.
