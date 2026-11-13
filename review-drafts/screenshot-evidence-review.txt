@@ -11,3 +11,4 @@ Review sequence
 
 Failure follow-up
 - Try a sample payload outside the supported image format and inspect the message shown.
+- Open a wide sample screenshot and check that the preview preserves its proportions.
