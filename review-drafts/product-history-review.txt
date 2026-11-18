@@ -5,3 +5,4 @@ Setup and scope
 - Follow an earlier history entry to its referenced sample revision and compare the document content.
 - Inspect history for a fixture item that was removed in a later revision.
 - Choose a sample relationship whose earlier and current revisions have intentionally different text.
+- Open the history view for a new sample item and inspect how the empty state is handled.
