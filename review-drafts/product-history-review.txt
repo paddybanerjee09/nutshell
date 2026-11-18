@@ -7,3 +7,4 @@ Setup and scope
 - Choose a sample relationship whose earlier and current revisions have intentionally different text.
 - Open the history view for a new sample item and inspect how the empty state is handled.
 - Prepare sample entries in a known order and compare the order presented in the history view.
+- Revisit earlier sample evidence after indexing a later revision of the same item.
