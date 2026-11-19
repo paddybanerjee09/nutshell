@@ -2,7 +2,6 @@ Product history review
 
 Setup and scope
 - Choose a sample relationship whose earlier and current revisions have intentionally different text.
-- Open the history view for a new sample item and inspect how the empty state is handled.
 
 Review sequence
 - Revisit earlier sample evidence after indexing a later revision of the same item.
@@ -10,3 +9,4 @@ Review sequence
 - Open two linked sample items and compare their visible relationship context.
 - Follow an earlier history entry to its referenced sample revision and compare the document content.
 - Prepare sample entries in a known order and compare the order presented in the history view.
+- Open the history view for a new sample item and inspect how the empty state is handled.
