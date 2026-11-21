@@ -12,3 +12,4 @@ Review sequence
 
 Failure follow-up
 - Revisit earlier sample evidence after indexing a later revision of the same item.
+- Check whether history labels identify the changed item and the applicable revision.
