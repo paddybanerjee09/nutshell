@@ -1,7 +1,6 @@
 Product history review
 
 Review sequence
-- Open two linked sample items and compare their visible relationship context.
 - Follow an earlier history entry to its referenced sample revision and compare the document content.
 - Open the history view for a new sample item and inspect how the empty state is handled.
 
@@ -11,3 +10,4 @@ Failure follow-up
 - Choose a sample relationship whose earlier and current revisions have intentionally different text.
 - Prepare sample entries in a known order and compare the order presented in the history view.
 - Inspect history for a fixture item that was removed in a later revision.
+- Open two linked sample items and compare their visible relationship context.
