@@ -1,8 +1,5 @@
 Product history review
 
-Review sequence
-- Follow an earlier history entry to its referenced sample revision and compare the document content.
-
 Failure follow-up
 - Revisit earlier sample evidence after indexing a later revision of the same item.
 - Check whether history labels identify the changed item and the applicable revision.
@@ -11,3 +8,4 @@ Failure follow-up
 - Inspect history for a fixture item that was removed in a later revision.
 - Open two linked sample items and compare their visible relationship context.
 - Open the history view for a new sample item and inspect how the empty state is handled.
+- Follow an earlier history entry to its referenced sample revision and compare the document content.
