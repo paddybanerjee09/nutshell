@@ -1,8 +1,5 @@
 Product history review
 
-Setup and scope
-- Choose a sample relationship whose earlier and current revisions have intentionally different text.
-
 Review sequence
 - Inspect history for a fixture item that was removed in a later revision.
 - Open two linked sample items and compare their visible relationship context.
@@ -13,3 +10,4 @@ Review sequence
 Failure follow-up
 - Revisit earlier sample evidence after indexing a later revision of the same item.
 - Check whether history labels identify the changed item and the applicable revision.
+- Choose a sample relationship whose earlier and current revisions have intentionally different text.
