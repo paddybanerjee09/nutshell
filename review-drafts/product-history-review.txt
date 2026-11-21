@@ -10,3 +10,4 @@ Capture the first observable failure before retrying.
 - Open two linked sample items and compare their visible relationship context.
 - Open the history view for a new sample item and inspect how the empty state is handled.
 - Follow an earlier history entry to its referenced sample revision and compare the document content.
+Retain the first failure and the result of the controlled retry.
