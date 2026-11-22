@@ -5,7 +5,6 @@ Capture the first observable failure before retrying.
 - Revisit earlier sample evidence after indexing a later revision of the same item.
 - Check whether history labels identify the changed item and the applicable revision.
 - Choose a sample relationship whose earlier and current revisions have intentionally different text.
-- Prepare sample entries in a known order and compare the order presented in the history view.
 - Inspect history for a fixture item that was removed in a later revision.
 - Follow an earlier history entry to its referenced sample revision and compare the document content.
 Retain the first failure and the result of the controlled retry.
@@ -13,3 +12,4 @@ Retain the first failure and the result of the controlled retry.
 Handoff checklist
 - Open two linked sample items and compare their visible relationship context.
 - Open the history view for a new sample item and inspect how the empty state is handled.
+- Prepare sample entries in a known order and compare the order presented in the history view.
