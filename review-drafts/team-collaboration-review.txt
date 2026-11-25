@@ -4,7 +4,7 @@ Setup and scope
 - Create a sample team note in the fixture and confirm its visibility from an authorized second account.
 - Use a date-only sample deadline and compare the value shown across two time zones.
 - Use two fixture accounts with distinct repository grants to compare their available actions.
-- Assign a disposable task to a fixture collaborator and compare the task list in both sessions.
 
 Review sequence
 - Open a sample note in both accounts and attempt a save after the other account changes it.
+- Assign a disposable task to a fixture collaborator and compare the task list in both sessions.
