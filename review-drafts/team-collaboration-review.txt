@@ -2,7 +2,6 @@ Team collaboration review
 
 Setup and scope
 - Use a date-only sample deadline and compare the value shown across two time zones.
-- Use two fixture accounts with distinct repository grants to compare their available actions.
 
 Review sequence
 - Open a sample note in both accounts and attempt a save after the other account changes it.
@@ -10,3 +9,4 @@ Review sequence
 - Create a sample team note in the fixture and confirm its visibility from an authorized second account.
 - Remove disposable collaboration examples through the fixture controls once the comparison is complete.
 - Open two fixtures and check that team tasks stay within the selected repository.
+- Use two fixture accounts with distinct repository grants to compare their available actions.
