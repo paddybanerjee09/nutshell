@@ -10,3 +10,6 @@ Review sequence
 - Remove disposable collaboration examples through the fixture controls once the comparison is complete.
 - Open two fixtures and check that team tasks stay within the selected repository.
 - Use two fixture accounts with distinct repository grants to compare their available actions.
+
+Failure follow-up
+- Attempt an unavailable collaboration action from the lower-grant sample session and inspect the feedback.
