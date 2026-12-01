@@ -2,3 +2,4 @@ Keyboard navigation review
 
 Setup and scope
 - Start at the first focusable page control and record the tab order through the workspace.
+- Open a workspace dialog using the keyboard, close it, and locate the resulting focus.
