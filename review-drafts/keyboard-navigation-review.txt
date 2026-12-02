@@ -4,3 +4,4 @@ Setup and scope
 - Start at the first focusable page control and record the tab order through the workspace.
 - Open a workspace dialog using the keyboard, close it, and locate the resulting focus.
 - Navigate to the pane controls with the keyboard and inspect the announced action labels.
+- Enter a popup from the keyboard and use Escape to review how focus is restored.
