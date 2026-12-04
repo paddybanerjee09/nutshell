@@ -12,3 +12,4 @@ Failure follow-up
 - Tab through primary controls and inspect the focus indicator against each control's background.
 - Start at the first focusable page control and record the tab order through the workspace.
 - Open a workspace dialog using the keyboard, close it, and locate the resulting focus.
+- Try the editor's documented shortcuts and check that nearby workspace actions remain accessible.
