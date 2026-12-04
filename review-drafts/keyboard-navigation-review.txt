@@ -1,7 +1,6 @@
 Keyboard navigation review
 
 Setup and scope
-- Open a workspace dialog using the keyboard, close it, and locate the resulting focus.
 - Find a sample linked document using the available text controls and compare it with the graph target.
 
 Review sequence
@@ -12,3 +11,4 @@ Review sequence
 Failure follow-up
 - Tab through primary controls and inspect the focus indicator against each control's background.
 - Start at the first focusable page control and record the tab order through the workspace.
+- Open a workspace dialog using the keyboard, close it, and locate the resulting focus.
