@@ -1,8 +1,5 @@
 Keyboard navigation review
 
-Setup and scope
-- Find a sample linked document using the available text controls and compare it with the graph target.
-
 Review sequence
 - Enter a popup from the keyboard and use Escape to review how focus is restored.
 
@@ -13,3 +10,4 @@ Failure follow-up
 - Try the editor's documented shortcuts and check that nearby workspace actions remain accessible.
 - Use Shift+Tab from the editor to review the focus order in reverse.
 - Navigate to the pane controls with the keyboard and inspect the announced action labels.
+- Find a sample linked document using the available text controls and compare it with the graph target.
