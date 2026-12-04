@@ -9,3 +9,6 @@ Review sequence
 - Navigate to the pane controls with the keyboard and inspect the announced action labels.
 - Use Shift+Tab from the editor to review the focus order in reverse.
 - Start at the first focusable page control and record the tab order through the workspace.
+
+Failure follow-up
+- Tab through primary controls and inspect the focus indicator against each control's background.
