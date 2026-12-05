@@ -7,7 +7,9 @@ Capture the first observable failure before retrying.
 - Open a workspace dialog using the keyboard, close it, and locate the resulting focus.
 - Try the editor's documented shortcuts and check that nearby workspace actions remain accessible.
 - Use Shift+Tab from the editor to review the focus order in reverse.
-- Navigate to the pane controls with the keyboard and inspect the announced action labels.
 - Find a sample linked document using the available text controls and compare it with the graph target.
 - Enter a popup from the keyboard and use Escape to review how focus is restored.
 Retain the first failure and the result of the controlled retry.
+
+Handoff checklist
+- Navigate to the pane controls with the keyboard and inspect the announced action labels.
