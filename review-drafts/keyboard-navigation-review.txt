@@ -5,6 +5,7 @@ Capture the first observable failure before retrying.
 Retain the first failure and the result of the controlled retry.
 
 Handoff checklist
+Use the shortest repeatable sequence when reviewing the handoff.
 - Navigate to the pane controls with the keyboard and inspect the announced action labels.
 - Start at the first focusable page control and record the tab order through the workspace.
 - Use Shift+Tab from the editor to review the focus order in reverse.
