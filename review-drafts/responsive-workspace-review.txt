@@ -2,3 +2,4 @@ Responsive workspace review
 
 Setup and scope
 - Open and close available narrow-viewport menus and inspect the view behind each overlay.
+- Resize a view containing nested splits and inspect the available room in each pane.
