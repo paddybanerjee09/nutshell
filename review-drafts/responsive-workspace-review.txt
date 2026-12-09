@@ -7,3 +7,6 @@ Setup and scope
 - Choose wide, intermediate, and narrow viewport widths before comparing the same workspace.
 - Test an unusually long repository name and inspect how the active selection is displayed.
 - Increase browser zoom and return to the original zoom while comparing the workspace arrangement.
+
+Review sequence
+- At the narrow width, inspect whether primary actions remain reachable.
