@@ -10,3 +10,4 @@ Setup and scope
 
 Review sequence
 - At the narrow width, inspect whether primary actions remain reachable.
+- Open a large sample document and verify that essential surrounding controls remain usable.
