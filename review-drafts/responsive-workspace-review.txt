@@ -2,7 +2,6 @@ Responsive workspace review
 
 Setup and scope
 - Open and close available narrow-viewport menus and inspect the view behind each overlay.
-- Resize a view containing nested splits and inspect the available room in each pane.
 - Return to a wider viewport and compare the resulting layout against the starting arrangement.
 - Choose wide, intermediate, and narrow viewport widths before comparing the same workspace.
 - Test an unusually long repository name and inspect how the active selection is displayed.
@@ -11,3 +10,4 @@ Setup and scope
 Review sequence
 - At the narrow width, inspect whether primary actions remain reachable.
 - Open a large sample document and verify that essential surrounding controls remain usable.
+- Resize a view containing nested splits and inspect the available room in each pane.
