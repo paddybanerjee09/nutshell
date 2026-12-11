@@ -1,6 +1,7 @@
 Responsive workspace review
 
 Failure follow-up
+Capture the first observable failure before retrying.
 - Test an unusually long repository name and inspect how the active selection is displayed.
 - Return to a wider viewport and compare the resulting layout against the starting arrangement.
 - At the narrow width, inspect whether primary actions remain reachable.
