@@ -6,10 +6,10 @@ Setup and scope
 - Increase browser zoom and return to the original zoom while comparing the workspace arrangement.
 
 Review sequence
-- At the narrow width, inspect whether primary actions remain reachable.
 - Open a large sample document and verify that essential surrounding controls remain usable.
 - Resize a view containing nested splits and inspect the available room in each pane.
 
 Failure follow-up
 - Test an unusually long repository name and inspect how the active selection is displayed.
 - Return to a wider viewport and compare the resulting layout against the starting arrangement.
+- At the narrow width, inspect whether primary actions remain reachable.
