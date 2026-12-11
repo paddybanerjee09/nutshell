@@ -1,8 +1,5 @@
 Responsive workspace review
 
-Setup and scope
-- Choose wide, intermediate, and narrow viewport widths before comparing the same workspace.
-
 Review sequence
 - Open a large sample document and verify that essential surrounding controls remain usable.
 - Resize a view containing nested splits and inspect the available room in each pane.
@@ -13,3 +10,4 @@ Failure follow-up
 - At the narrow width, inspect whether primary actions remain reachable.
 - Open and close available narrow-viewport menus and inspect the view behind each overlay.
 - Increase browser zoom and return to the original zoom while comparing the workspace arrangement.
+- Choose wide, intermediate, and narrow viewport widths before comparing the same workspace.
