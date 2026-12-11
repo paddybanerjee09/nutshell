@@ -1,7 +1,6 @@
 Responsive workspace review
 
 Setup and scope
-- Open and close available narrow-viewport menus and inspect the view behind each overlay.
 - Choose wide, intermediate, and narrow viewport widths before comparing the same workspace.
 - Increase browser zoom and return to the original zoom while comparing the workspace arrangement.
 
@@ -13,3 +12,4 @@ Failure follow-up
 - Test an unusually long repository name and inspect how the active selection is displayed.
 - Return to a wider viewport and compare the resulting layout against the starting arrangement.
 - At the narrow width, inspect whether primary actions remain reachable.
+- Open and close available narrow-viewport menus and inspect the view behind each overlay.
