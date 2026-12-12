@@ -3,7 +3,6 @@ Responsive workspace review
 Failure follow-up
 Capture the first observable failure before retrying.
 - Test an unusually long repository name and inspect how the active selection is displayed.
-- Return to a wider viewport and compare the resulting layout against the starting arrangement.
 - Open a large sample document and verify that essential surrounding controls remain usable.
 
 Handoff checklist
@@ -12,3 +11,4 @@ Handoff checklist
 - Resize a view containing nested splits and inspect the available room in each pane.
 - At the narrow width, inspect whether primary actions remain reachable.
 - Open and close available narrow-viewport menus and inspect the view behind each overlay.
+- Return to a wider viewport and compare the resulting layout against the starting arrangement.
