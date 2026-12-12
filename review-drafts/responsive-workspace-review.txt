@@ -7,8 +7,8 @@ Capture the first observable failure before retrying.
 - At the narrow width, inspect whether primary actions remain reachable.
 - Open and close available narrow-viewport menus and inspect the view behind each overlay.
 - Open a large sample document and verify that essential surrounding controls remain usable.
-- Resize a view containing nested splits and inspect the available room in each pane.
 
 Handoff checklist
 - Choose wide, intermediate, and narrow viewport widths before comparing the same workspace.
 - Increase browser zoom and return to the original zoom while comparing the workspace arrangement.
+- Resize a view containing nested splits and inspect the available room in each pane.
