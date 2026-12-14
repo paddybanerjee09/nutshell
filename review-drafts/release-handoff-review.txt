@@ -1,0 +1,4 @@
+Release handoff review
+
+Setup and scope
+- List the local dependencies a reviewer needs before starting the sample walkthrough.
