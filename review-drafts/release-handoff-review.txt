@@ -2,3 +2,4 @@ Release handoff review
 
 Setup and scope
 - List the local dependencies a reviewer needs before starting the sample walkthrough.
+- Describe where reviewers can find the applicable evidence for each verified behavior.
