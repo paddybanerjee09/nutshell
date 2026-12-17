@@ -9,3 +9,4 @@ Setup and scope
 
 Review sequence
 - Identify which disposable fixture changes need cleanup after a review session.
+- Begin the rehearsal from a clean local checkout using the documented entry point.
