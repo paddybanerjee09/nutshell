@@ -6,4 +6,6 @@ Setup and scope
 - Identify the sample repository and the fixture data needed for each demonstration step.
 - Group observed blockers under the walkthrough step where each one first appeared.
 - Provide a short product walkthrough that starts with repository selection and ends with the evidence view.
+
+Review sequence
 - Identify which disposable fixture changes need cleanup after a review session.
