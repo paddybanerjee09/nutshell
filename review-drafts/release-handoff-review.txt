@@ -2,7 +2,6 @@ Release handoff review
 
 Setup and scope
 - List the local dependencies a reviewer needs before starting the sample walkthrough.
-- Describe where reviewers can find the applicable evidence for each verified behavior.
 - Identify the sample repository and the fixture data needed for each demonstration step.
 - Group observed blockers under the walkthrough step where each one first appeared.
 - Provide a short product walkthrough that starts with repository selection and ends with the evidence view.
@@ -10,3 +9,4 @@ Setup and scope
 Review sequence
 - Identify which disposable fixture changes need cleanup after a review session.
 - Begin the rehearsal from a clean local checkout using the documented entry point.
+- Describe where reviewers can find the applicable evidence for each verified behavior.
