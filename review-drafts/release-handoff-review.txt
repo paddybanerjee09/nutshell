@@ -2,7 +2,6 @@ Release handoff review
 
 Review sequence
 - Begin the rehearsal from a clean local checkout using the documented entry point.
-- Identify the sample repository and the fixture data needed for each demonstration step.
 - Group observed blockers under the walkthrough step where each one first appeared.
 - Provide a short product walkthrough that starts with repository selection and ends with the evidence view.
 - Describe the permissions represented by the sample accounts without including credentials.
@@ -11,3 +10,4 @@ Review sequence
 Failure follow-up
 - Describe where reviewers can find the applicable evidence for each verified behavior.
 - Identify which disposable fixture changes need cleanup after a review session.
+- Identify the sample repository and the fixture data needed for each demonstration step.
