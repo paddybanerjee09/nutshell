@@ -1,8 +1,5 @@
 Release handoff review
 
-Setup and scope
-- List the local dependencies a reviewer needs before starting the sample walkthrough.
-
 Review sequence
 - Identify which disposable fixture changes need cleanup after a review session.
 - Begin the rehearsal from a clean local checkout using the documented entry point.
@@ -11,3 +8,4 @@ Review sequence
 - Group observed blockers under the walkthrough step where each one first appeared.
 - Provide a short product walkthrough that starts with repository selection and ends with the evidence view.
 - Describe the permissions represented by the sample accounts without including credentials.
+- List the local dependencies a reviewer needs before starting the sample walkthrough.
