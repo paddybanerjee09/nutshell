@@ -2,7 +2,6 @@ Release handoff review
 
 Review sequence
 - Group observed blockers under the walkthrough step where each one first appeared.
-- Describe the permissions represented by the sample accounts without including credentials.
 - List the local dependencies a reviewer needs before starting the sample walkthrough.
 
 Failure follow-up
@@ -11,3 +10,4 @@ Failure follow-up
 - Identify the sample repository and the fixture data needed for each demonstration step.
 - Provide a short product walkthrough that starts with repository selection and ends with the evidence view.
 - Begin the rehearsal from a clean local checkout using the documented entry point.
+- Describe the permissions represented by the sample accounts without including credentials.
