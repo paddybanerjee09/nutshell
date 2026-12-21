@@ -4,3 +4,4 @@ Setup and scope
 - Mark checks that still need execution and give the specific reason for each pending check.
 - Capture the minimum sample input and action needed to revisit an observed failure.
 - Arrange the review scenarios so setup checks precede actions that depend on setup.
+- Write the input, action, and observable result expected for each sample scenario.
