@@ -5,3 +5,4 @@ Setup and scope
 - Capture the minimum sample input and action needed to revisit an observed failure.
 - Arrange the review scenarios so setup checks precede actions that depend on setup.
 - Write the input, action, and observable result expected for each sample scenario.
+- Read the checklist in execution order and remove duplicate review steps with the same expected result.
