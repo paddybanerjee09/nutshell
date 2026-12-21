@@ -1,0 +1,4 @@
+Acceptance review
+
+Setup and scope
+- Mark checks that still need execution and give the specific reason for each pending check.
