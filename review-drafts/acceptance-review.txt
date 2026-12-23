@@ -10,3 +10,4 @@ Review sequence
 - Match each observed result to the exact revision used for its check.
 - Read the checklist in execution order and remove duplicate review steps with the same expected result.
 - Mark checks that still need execution and give the specific reason for each pending check.
+- Identify whether each piece of evidence came from local application behavior or the simulated provider.
