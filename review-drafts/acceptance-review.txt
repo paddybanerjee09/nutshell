@@ -3,10 +3,10 @@ Acceptance review
 Setup and scope
 - Mark checks that still need execution and give the specific reason for each pending check.
 - Capture the minimum sample input and action needed to revisit an observed failure.
-- Arrange the review scenarios so setup checks precede actions that depend on setup.
 - Write the input, action, and observable result expected for each sample scenario.
 - Read the checklist in execution order and remove duplicate review steps with the same expected result.
 - Match each observed result to the exact revision used for its check.
 
 Review sequence
 - Pair each sample requirement with the walkthrough step that exercises it.
+- Arrange the review scenarios so setup checks precede actions that depend on setup.
