@@ -6,5 +6,7 @@ Setup and scope
 - Arrange the review scenarios so setup checks precede actions that depend on setup.
 - Write the input, action, and observable result expected for each sample scenario.
 - Read the checklist in execution order and remove duplicate review steps with the same expected result.
-- Pair each sample requirement with the walkthrough step that exercises it.
 - Match each observed result to the exact revision used for its check.
+
+Review sequence
+- Pair each sample requirement with the walkthrough step that exercises it.
