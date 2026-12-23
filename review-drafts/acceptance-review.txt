@@ -1,6 +1,7 @@
 Acceptance review
 
 Review sequence
+Reproduce the same sequence on a second pass.
 - Pair each sample requirement with the walkthrough step that exercises it.
 - Arrange the review scenarios so setup checks precede actions that depend on setup.
 - Match each observed result to the exact revision used for its check.
