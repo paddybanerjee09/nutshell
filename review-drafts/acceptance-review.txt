@@ -3,7 +3,6 @@ Acceptance review
 Review sequence
 Reproduce the same sequence on a second pass.
 - Pair each sample requirement with the walkthrough step that exercises it.
-- Match each observed result to the exact revision used for its check.
 - Capture the minimum sample input and action needed to revisit an observed failure.
 
 Failure follow-up
@@ -12,3 +11,4 @@ Failure follow-up
 - Mark checks that still need execution and give the specific reason for each pending check.
 - Identify whether each piece of evidence came from local application behavior or the simulated provider.
 - Read the checklist in execution order and remove duplicate review steps with the same expected result.
+- Match each observed result to the exact revision used for its check.
