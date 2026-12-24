@@ -3,7 +3,6 @@ Acceptance review
 Review sequence
 Reproduce the same sequence on a second pass.
 - Pair each sample requirement with the walkthrough step that exercises it.
-- Arrange the review scenarios so setup checks precede actions that depend on setup.
 - Match each observed result to the exact revision used for its check.
 - Read the checklist in execution order and remove duplicate review steps with the same expected result.
 - Mark checks that still need execution and give the specific reason for each pending check.
@@ -12,3 +11,4 @@ Reproduce the same sequence on a second pass.
 
 Failure follow-up
 - Write the input, action, and observable result expected for each sample scenario.
+- Arrange the review scenarios so setup checks precede actions that depend on setup.
