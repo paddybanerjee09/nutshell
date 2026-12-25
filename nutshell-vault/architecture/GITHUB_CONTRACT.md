@@ -146,6 +146,8 @@ Submission creates/updates an idempotent branch and PR using current user author
 
 ### GitHub identities and access
 
+For the private release candidate, follow the [account and workspace decision](../decisions/2026-12-25-account-and-workspace-access.md). A linked account and current repository read access are mandatory for all workspace activity. They do not automatically enroll a user. Evaluate Nutshell membership and resource permissions independently, and additionally check provider authority for source operations. The coordinator and grant-based enrollment rules below describe the original alpha only.
+
 Use a GitHub App. Its user token is bounded by both the user's and app's access; its installation token represents the app independently. Use user tokens for user-requested branches, commits, PRs and future issue writes; use installation tokens for authorized background reads and app-owned Checks. Never retry a failed user operation with installation authority. [GH1, GH2]
 
 Use stable numeric IDs for users, repositories, organizations and installations; resolve mutable names for display. The repository's owning account can be an organization, not a single human. The installer gets no permanent ownership override. Current organization roles include Read, Triage, Moderate, Write, Maintain and Admin, with custom roles in supported plans. Preserve role labels and evaluate verified capabilities rather than a fabricated Owner/Contributor rank. [GH2, GH3, GH4]

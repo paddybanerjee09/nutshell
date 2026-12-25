@@ -1,0 +1,29 @@
+---
+id: decision-account-and-workspace-access
+date: "2026-12-25"
+status: accepted
+tags: [decision, accounts, github, permissions]
+decision_key: accounts.workspace-eligibility
+---
+
+## Context
+
+The owner selected independent email signup alongside GitHub sign-in for the private release candidate. The alpha couples GitHub identity to all live sign-ins and uses local personas during fixture testing.
+
+## Decision
+
+An email user can create a Nutshell account without linking GitHub. GitHub sign-in remains available. Linking an identity, installing the App and connecting a repository are distinct actions.
+
+Every workspace participant must have a linked GitHub identity with current read access to that repository. This includes task assignees and conversation participants. Require active Nutshell membership, permission for the action and resource, and an active installation covering the repository. GitHub write permission by itself confers no Nutshell administrative or conversation access.
+
+## Consequences
+
+An unlinked user may manage their account. An invited artist without GitHub read access cannot join the workspace, read shared tasks or converse there. Losing read access must also prevent disclosure through notifications, existing connections and asset links. Real accounts must never see or authenticate as test personas.
+
+These are release requirements. Email authentication, linking, independent roles and invitation flows still need implementation and verification. Fixture access remains limited to isolated local testing.
+
+## Affected files
+
+- [Account requirements](../../SPEC.md#11-r-08-accounts-access-and-github-integration)
+- [GitHub authority](../architecture/GITHUB_CONTRACT.md#github-identities-and-access)
+- [Account implementation context](../features/auth-permissions/CONTEXT.md)

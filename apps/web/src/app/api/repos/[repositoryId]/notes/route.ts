@@ -1,5 +1,6 @@
 import { createTeamNote, listTeamNotes } from "@nutshell/server/team-notes";
 import { noteResponse, readNoteRequest } from "./note-request";
+import { fixtureReadDenial } from "../../../fixture-read";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -7,6 +8,8 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ repositoryId: string }> };
 
 export async function GET(request: Request, { params }: RouteContext): Promise<Response> {
+  const denial = fixtureReadDenial();
+  if (denial) return denial;
   try {
     const { repositoryId } = await params;
     return noteResponse(await listTeamNotes(request.headers, repositoryId));

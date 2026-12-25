@@ -314,6 +314,8 @@ Agent-authored explanations are declarations. Keep declared, inferred, observed,
 
 ## 11. R-08: accounts, access, and GitHub integration
 
+**Private release candidate.** Support independent email signup and GitHub sign-in. Users may link GitHub after creating an account. Every workspace participant must have current GitHub read access and independent Nutshell authorization. The [approved account boundary](nutshell-vault/decisions/2026-12-25-account-and-workspace-access.md) applies to every channel, including conversations and notifications. Keep the persona adapter, demo and simulated merges confined to explicit local test and design review sessions. The original alpha access table below documents the fixture baseline.
+
 Use Better Auth database sessions and its GitHub provider with a GitHub App configuration. Configure trusted origins, state/PKCE behavior, secure deployed cookies, and encrypted OAuth token storage through supported APIs. Validate the chosen version's actual App token expiry/refresh behavior; an encrypted server token-lifecycle service may be needed. Do not rely on generic OAuth-App assumptions for GitHub App user tokens.
 
 Local synthetic personas enter through a server-controlled local identity adapter using the same session model. A browser-supplied role, repository ID, or header cannot create authority. Do not add password login or a separate insecure demo authentication system.
