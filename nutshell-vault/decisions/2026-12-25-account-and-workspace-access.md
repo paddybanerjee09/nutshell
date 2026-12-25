@@ -14,6 +14,8 @@ The owner selected independent email signup alongside GitHub sign-in for the pri
 
 An email user can create a Nutshell account without linking GitHub. GitHub sign-in remains available. Linking an identity, installing the App and connecting a repository are distinct actions.
 
+The owner approved the offline entry and connection prototype on December 25. Offer **Get started** and **Sign in**, with email or GitHub on each path. Verify a one-time email code for signup and returning email sign-in. Start new users with no repositories. Show both identities for confirmation before linking, then discover installations and confirm the selected repository. Distinguish expired codes, linked identities already in use, cancelled authorization, pending administrator approval and lost access. Review mail stays local.
+
 Every workspace participant must have a linked GitHub identity with current read access to that repository. This includes task assignees and conversation participants. Require active Nutshell membership, permission for the action and resource, and an active installation covering the repository. GitHub write permission by itself confers no Nutshell administrative or conversation access.
 
 ## Consequences

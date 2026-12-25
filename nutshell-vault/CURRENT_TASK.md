@@ -4,13 +4,13 @@ date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
 task_id: rc-entry-isolation
-task_state: in_progress
-task_revision: 166
+task_state: pr_open
+task_revision: 167
 repository_id: 1467144605
 branch: feature/rc-entry-isolation
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 33
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/33
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ The lead owns entry, API boundaries, integration and memory. Delegates cover dir
 
 ## Consequences
 
-Source preflight passed on main at idle revision 164. Seven fixture read handlers now check the mode before service access. The API and entry run passed 175 tests. Product GitHub acceptance remains unverified. Next, bind the draft PR and isolate the synthetic preview and persona chooser from ordinary builds.
+Draft [PR #33](https://github.com/paddybanerjee09/nutshell/pull/33) opened on `f5978aa` after source preflight at idle revision 164. Seven fixture read handlers now check the mode before service access. The API and entry run passed 175 tests. The owner approved the offline entry flow and email codes. Product GitHub acceptance remains unverified. Next, isolate the synthetic preview and persona chooser from ordinary builds.
 
 ## Affected files
 
