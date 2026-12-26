@@ -187,9 +187,7 @@ Subscribe to `pull_request` for the worker to publish the **Nutshell validation*
 
 ## Consequences
 
-Feature work begins only after real source PR preflight is ready. Optional live product credentials do not block that local product target, and simulated customer-repository events cannot establish real development PR completion.
-
-On resume, follow router-first order, then reconcile CURRENT_TASK with Git/service state. Keep observed application and provider verification in the acceptance ledger.
+On resume, read the router and reconcile CURRENT_TASK with Git and service state. Feature work requires real source PR preflight. Live product credentials are optional for local verification. Track simulated and live evidence separately.
 
 ## Affected files
 

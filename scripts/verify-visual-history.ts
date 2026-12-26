@@ -53,7 +53,6 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
     return JSON.parse(stdout);
   };
   const write = (file: string, content: string) => writeFileSync(join(cwd, file), content);
-  const record = (file: string, body: object) => write(file, JSON.stringify(body, null, 2) + "\n");
   const history = async (query = ""): Promise<VisualHistory> => {
     const response = await reader.request.get(api + "/history" + query);
     assert.equal(response.status(), 200);
@@ -90,13 +89,33 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
   stage("installed CLI initialization");
   await git("init", "-b", "main");
   await git("remote", "add", "origin", "https://github.com/" + name + ".git");
+  write("calendar.html", calendar(false));
+  write("reminders.js", "export const reminderHours = 4;\n");
+  await commit("Existing agenda and reminder service", "calendar.html", "reminders.js");
   await run(["init", "--write"]);
-  const entity = { schema_version: 1, lifecycle: "active", memory_paths: [note], relations: [] };
-  record(".nutshell/entities/calendar.json", { ...entity, id: "calendar", kind: "screen", title: "Calendar",
-    summary: "Weekly planning for the studio.", code_paths: ["calendar.html"], screen: { route_patterns: ["/calendar"] } });
-  record(".nutshell/entities/reminders.json", { ...entity, id: "reminders", kind: "service", title: "Reminders",
-    summary: "Schedule reminders.", code_paths: ["reminders.js"] });
-  const base = await commit("Initialize the calendar test workspace", "AGENTS.md", "SPEC.md", "README.md", ".nutshell", "nutshell-vault");
+  const setup = await commit("Initialize the calendar test workspace", "AGENTS.md", "SPEC.md", "README.md", ".nutshell", "nutshell-vault");
+  stage("survey existing implementation and map verified sources");
+  const survey = await run(["map", "--preview"]);
+  assert.equal(survey.source.head, setup);
+  assert.equal(survey.dirty, false);
+  assert.equal(survey.validation.status, "valid");
+  assert.ok(survey.candidates.some((row: { path: string; type: string }) => row.path === "calendar.html" && row.type === "route"));
+  assert.ok(survey.candidates.some((row: { path: string }) => row.path === "reminders.js"));
+  assert.equal(await git("status", "--porcelain"), "");
+  const add = ["entity", "add", "--memory", note];
+  const screen = [...add, "--id", "calendar", "--kind", "screen", "--title", "Calendar", "--code", "calendar.html",
+    "--summary", "Weekly planning for the studio.", "--route", "/calendar", "--relation", "part_of:ent_nutshell_repository"];
+  assert.equal((await run([...screen, "--preview"])).status, "preview");
+  assert.equal(await git("status", "--porcelain"), "");
+  assert.equal((await run(screen)).status, "created");
+  assert.equal((await run(screen)).status, "unchanged");
+  await run([...add, "--id", "reminders", "--kind", "service", "--title", "Reminders", "--code", "reminders.js",
+    "--summary", "Schedule reminders.", "--relation", "part_of:ent_nutshell_repository"]);
+  const base = await commit("Map existing screens and services without backdating changes", ".nutshell/entities");
+  const mapped = await run(["map"]);
+  assert.ok(mapped.candidates.find((row: { path: string }) => row.path === "calendar.html").entityIds.includes("calendar"));
+  assert.equal(mapped.entities.find((item: { id: string }) => item.id === "calendar").evidenceDeclarations, 0);
+  await run(["validate", "--base", setup, "--head", base]);
   if (workOnly) {
     stage("Index initial workspace for team checks");
     assert.equal(await publish(true), base);
@@ -136,8 +155,8 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
   try {
     for (const [index, ref] of ["agenda", "columns"].entries()) {
       stage("clean implementation and capture " + ref);
-      write("calendar.html", calendar(index === 1));
-      const source = await commit("Implement calendar " + ref, "calendar.html");
+      if (index) write("calendar.html", calendar(true));
+      const source = index ? await commit("Implement calendar " + ref, "calendar.html") : base;
       const capture = ["evidence", "capture", "--ref", ref, "--repo-id", "8123", "--repo", name,
         "--entity", "calendar", "--route", "/calendar", "--state", "Week", "--viewport", "960x540",
         "--environment", "controlled", "--target", target, "--ready", "main", "--exclude", "/login"];
@@ -186,7 +205,9 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
     "--summary", "Schedule reminders a day in advance.", "--impact", "internal",
     "--technical-summary", "Move the default reminder delay to 24 hours.", "--rationale", "Allow the team time to reschedule.",
     "--nonvisual", "Only the reminder worker changed."]);
-  await commit("Explain the reminder schedule", ".nutshell/changes/notice.json");
+  const current = await commit("Explain the reminder schedule", ".nutshell/changes/notice.json");
+  await run(["impact", "--base", base, "--head", current]);
+  await run(["validate", "--base", base, "--head", current]);
   await publish(false);
   assert.equal((await history()).entries[0]?.change.nonvisual_reason, "Only the reminder worker changed.");
   assert.equal((await history("?before=columns&entity=calendar")).entries[0]?.id, "agenda");
@@ -204,6 +225,24 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
     throw new Error("Visual workspace verification failed.");
   }
   await reader.goto(repo);
+  await owner.reload();
+  stage("inspect the repository-specific mapping request by keyboard");
+  await owner.setViewportSize({ width: 320, height: 740 });
+  await owner.locator("summary").filter({ hasText: "Map this repository with your coding agent" }).press("Enter");
+  const prompt = owner.getByRole("textbox", { name: "First mapping pass request" });
+  const text = await prompt.inputValue();
+  assert.ok(text.includes("8123") && text.includes(current) && text.includes("nutshell map --json"));
+  // Verify the copy action with a page-local sink. Never touch the system clipboard.
+  await owner.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async (value: string) => { document.documentElement.dataset.mappingCopied = value; },
+    } });
+  });
+  await button(owner, "Copy mapping request").press("Enter");
+  await owner.getByText("Mapping request copied.", { exact: true }).waitFor();
+  assert.equal(await owner.evaluate(() => document.documentElement.dataset.mappingCopied), text);
+  await checkWidth(owner);
+  await owner.setViewportSize({ width: 1440, height: 900 });
   await owner.reload();
   console.log("Passed installed CLI capture, retry, indexing, signed redelivery, Product Map preview and visual comparison.");
   return api + "/evidence/" + refs[0];

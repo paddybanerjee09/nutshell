@@ -103,6 +103,7 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   const instructions = owner.getByRole("region", { name: "Proposed text for AGENTS.md" });
   await instructions.waitFor();
   assert.match(await instructions.innerText(), /nutshell evidence capture/);
+  assert.match(await instructions.innerText(), /nutshell map --json/);
   await checkWidth(owner);
   await files.click();
   await checkWidth(owner);

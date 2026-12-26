@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: agent-mapping
-task_state: pr_open
-task_revision: 223
+task_state: ready_for_review
+task_revision: 224
 repository_id: 1467144605
 branch: feature/agent-mapping
 base_branch: main
@@ -28,7 +28,7 @@ Use the installed CLI and reviewed setup, no automatic runner or external analys
 
 ## Consequences
 
-PR #45 begins with bounded private credential and upload pages and guarded cleanup. Verify the mapping survey, entity authoring and managed instructions with a separate repository and the installed CLI.
+PR #45 adds the initial survey, entity authoring, portable mapping instructions, pending asset cleanup and installed CLI walkthrough. The optimized browser and isolated restore passed. Verify the tested head, source status and merge conditions before guarded cleanup.
 
 ## Affected files
 

@@ -52,6 +52,8 @@ Choose **Review changes** to compare all proposed files. Creating a note include
 
 ### Agent-maintained visual history
 
+On a configured repository, expand **Map this repository with your coding agent**. Copy the request into an authorized coding session in that checkout. The agent can run `nutshell map --json` to survey tracked paths and declared entities, verify matches against source and preview new mappings with `nutshell entity add`. Filename hints are tentative. The survey reads local HEAD and never starts a runner or publishes a change. Review any gaps before using the first recorded visual state as a baseline.
+
 Run `node scripts/pack-cli.ts` for a local archive and follow [private verification](nutshell-vault/workflows/LOCAL_SETUP.md#verify-private-visual-history) to install it in a separate directory. The [agent command examples](nutshell-vault/features/product-history/CONTEXT.md) cover capture, import, upload, retry and change records. The CLI runs inside an authorized coding session. An Owner can issue and revoke upload credentials. Review proposed instructions in setup before opening a pull request.
 
 Open **Product Map**, select a screen and choose **View visual timeline** to compare indexed captures. Images stay private in PostgreSQL. Git carries the metadata. An upload alone does not place an image in accepted history.
