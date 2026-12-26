@@ -10,7 +10,7 @@ const app = "https://127.0.0.1:3443";
 const viewer = "https://127.0.0.1:3444";
 const callback = app + "/api/auth/callback/github";
 
-async function controlledAuthorization(page: Page, code: "controlled" | "controlled-reader" = "controlled") {
+async function controlledAuthorization(page: Page, code: "controlled" | "controlled-reader" | "controlled-artist" = "controlled") {
   let visits = 0;
   // The underlying isolated context denies all other cross-origin requests.
   // A local HTML redirect starts a separate navigation through the same guard.
@@ -56,22 +56,28 @@ async function confirm(page: Page, label: string, expected = 200) {
   assert.deepEqual(await response.json(), { status: expected === 200 ? "ok" : "denied" });
 }
 
+async function teammate(browser: Browser, identity: "reader" | "artist") {
+  const page = await isolatedPage(browser, app);
+  const id = identity === "reader" ? "7102" : "7103";
+  const checkAuthorization = await controlledAuthorization(page, identity === "reader" ? "controlled-reader" : "controlled-artist");
+  await page.goto("/login?intent=signup");
+  await button(page, "Continue with GitHub").press("Enter");
+  await page.waitForURL(app + "/login/confirm");
+  checkAuthorization();
+  await page.getByRole("heading", { name: "Confirm GitHub sign-in" }).waitFor();
+  await page.getByText("@review-" + identity, { exact: true }).first().waitFor();
+  await page.getByText(id, { exact: true }).waitFor();
+  await button(page, "Confirm sign-in").press("Enter");
+  await page.waitForURL(app + "/app");
+  await page.getByText(id, { exact: true }).waitFor();
+  return page;
+}
+
 type VisualOptions = { directory: string; webhookKey: string; workOnly: boolean };
 async function verifyMembership(browser: Browser, owner: Page, stage: (name: string) => void,
   inbox: Page, viewerKey: string, email: string, visual?: VisualOptions) {
   stage("GitHub first reader signup");
-  const reader = await isolatedPage(browser, app);
-  const checkAuthorization = await controlledAuthorization(reader, "controlled-reader");
-  await reader.goto("/login?intent=signup");
-  await button(reader, "Continue with GitHub").press("Enter");
-  await reader.waitForURL(app + "/login/confirm");
-  checkAuthorization();
-  await reader.getByRole("heading", { name: "Confirm GitHub sign-in" }).waitFor();
-  await reader.getByText("@review-reader", { exact: true }).first().waitFor();
-  await reader.getByText("7102", { exact: true }).waitFor();
-  await button(reader, "Confirm sign-in").press("Enter");
-  await reader.waitForURL(app + "/app");
-  await reader.getByText("7102", { exact: true }).waitFor();
+  const reader = await teammate(browser, "reader");
 
   stage("reader bootstrap denial");
   await connect(reader);
@@ -147,6 +153,12 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
     await button(guest, "Sign out").click();
     await guest.waitForURL(app + "/login");
     await guest.context().close();
+
+    stage("third independent messaging account");
+    const { verifyMessaging } = await import("./verify-messaging.ts");
+    const artist = await teammate(browser, "artist");
+    await verifyMessaging(owner, reader, artist, stage);
+    await artist.context().close();
   }
 
   stage("transfer to non administrator");
@@ -201,6 +213,7 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   if (work) {
     assert.equal((await reader.request.get(app + "/api/repos/8123/history")).status(), 404);
     assert.equal((await reader.request.get(app + "/api/repos/8123/notifications")).status(), 404);
+    assert.equal((await reader.request.get(app + "/api/repos/8123/messages")).status(), 404);
     assert.equal((await reader.request.get(app + "/api/repos/8123/tasks")).status(), 404);
     assert.equal((await reader.request.get(app + "/api/repos/8123/notes")).status(), 404);
   }

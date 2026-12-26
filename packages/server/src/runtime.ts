@@ -8,7 +8,7 @@ import { betterAuth } from "better-auth";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
-import { and, asc, eq, exists, gt, ne, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, isNotNull, ne, notExists, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { z } from "zod";
@@ -371,9 +371,12 @@ function currentGitHubRepository(
       notExists(db.select({ id: account.id }).from(account).where(and(link, ne(account.id, linked.id))))));
 }
 
-async function lockCurrentGitHubRepository(tx: RepositoryTransaction, actor: RepositoryActor, association: GitHubLiveAssociation, linked: LinkedGitHubAccount) {
+async function lockCurrentGitHubRepository(tx: RepositoryTransaction, actor: RepositoryActor, association: GitHubLiveAssociation,
+  linked: LinkedGitHubAccount, messaging = false) {
   // Pin linked-account uniqueness and the active scope until the authorized action finishes.
-  await tx.select({ id: user.id }).from(user).where(eq(user.id, actor.userId)).for("update");
+  // Two people starting a DM need each other's foreign-key locks. NO KEY UPDATE
+  // allows those but still serializes with profile changes, unlink and revocation.
+  await tx.select({ id: user.id }).from(user).where(eq(user.id, actor.userId)).for(messaging ? "no key update" : "update");
   const [current] = await currentGitHubRepository(tx, actor, association, linked).for("share", {
     of: [repository, githubRepositoryAssociation, installation, membership, session, account],
   });
@@ -404,12 +407,14 @@ async function authorizeGitHubRepository(headers: Headers, repositoryId: string)
 
 type VerifiedRepository = NonNullable<Awaited<ReturnType<typeof authorizeGitHubRepository>>>;
 
-// Check another person's provider grant only for a specific requested assignment.
+// Check another person's provider grant only for a specific requested action.
 // A roster read must never refresh every member's credentials.
-async function assignmentTarget(access: VerifiedRepository, userId: string) {
+async function workspaceTarget(access: VerifiedRepository, userId: string, purpose: "assignment" | "message") {
   const { db, github, actor, association, linked } = access;
   const [current] = await currentGitHubRepository(db, actor, association, linked);
-  if (!current || !canInWorkspace(current.workspaceRole, "assign-task", { targetRole: "member" })) return;
+  if (!current || !(purpose === "message"
+    ? canInWorkspace(current.workspaceRole, "contact")
+    : canInWorkspace(current.workspaceRole, "assign-task", { targetRole: "member" }))) return;
   const [target, duplicate] = await linkedGitHubAccounts(db, userId);
   if (!target || duplicate) return;
   const [eligible] = await db.select({ id: membership.userId }).from(membership)
@@ -426,22 +431,24 @@ type WorkspaceScope = EvidenceScope & { installationId: number; verifiedTarget?:
 
 // Authorize with GitHub first, then pin the matching local facts for the entire operation.
 export async function withLiveWorkspace<T>(headers: Headers, repositoryId: string,
-  run: (scope: WorkspaceScope, head: string | null) => Promise<T>, observeHead = false, targetUserId?: string | null) {
+  run: (scope: WorkspaceScope, head: string | null) => Promise<T>, observeHead = false, targetUserId?: string | null,
+  targetPurpose: "assignment" | "message" = "assignment") {
   const access = await authorizeGitHubRepository(headers, repositoryId);
   if (!access) return null;
   const { db, actor, association, linked, identity } = access;
-  const target = targetUserId && targetUserId !== actor.userId ? await assignmentTarget(access, targetUserId) : undefined;
+  const target = targetUserId && targetUserId !== actor.userId ? await workspaceTarget(access, targetUserId, targetPurpose) : undefined;
   const head = observeHead ? await observeGitHubDefaultRevision(access) : null;
   if (observeHead && !head) return null;
   return db.transaction(async tx => {
     await tx.execute(sql`select set_config('lock_timeout', '5s', true), set_config('statement_timeout', '10s', true)`);
-    const current = await lockCurrentGitHubRepository(tx, actor, association, linked);
+    const current = await lockCurrentGitHubRepository(tx, actor, association, linked, targetPurpose === "message");
     if (!current) return null;
     let verifiedTarget: string | undefined;
     if (target) {
       const [match] = await tx.select({ id: account.userId }).from(account)
         .innerJoin(membership, and(eq(membership.userId, account.userId), eq(membership.githubId, account.accountId)))
         .where(and(eq(account.id, target.id), eq(account.userId, target.userId), eq(account.providerId, "github"),
+          targetPurpose === "message" ? and(isNotNull(account.accessToken), isNotNull(account.refreshToken)) : undefined,
           eq(account.accountId, target.accountId), eq(membership.repositoryId, association.repositoryId),
           eq(membership.active, true), ne(membership.role, "viewer"))).for("share");
       verifiedTarget = match?.id;

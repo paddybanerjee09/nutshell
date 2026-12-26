@@ -14,7 +14,7 @@ Start with a new account in private local review. The separate alpha harness is 
 | Tasks and team notes | Connected service and editor checks with local PostgreSQL and controlled GitHub roles |
 | Markdown proposals | Available in isolated alpha. Connected editing remains pending |
 | Task notifications | Repository inbox and local transactional mail capture. External delivery is disabled |
-| Repository conversations | Pending |
+| Repository conversations | Shared and private messaging on PostgreSQL with controlled GitHub identities |
 | Live provider acceptance | No authorized product repository or outbound mail target. Source-development PRs are tracked separately |
 
 ## Real accounts and local testing
@@ -35,6 +35,8 @@ Accounts persist in an isolated PostgreSQL cluster with no sample data. Open **A
 Open **Notifications** from a connected repository to follow tasks, mark updates read and adjust email or reminder preferences. [Task alerts](nutshell-vault/features/tasks-notes/CONTEXT.md) use the time zone in **Account settings**. The local viewer shows recent email in HTML and text. Anyone with the viewer key can see captured messages and sign-in codes.
 
 Open **Team tasks** in the indexed workspace. Choose **New task** to enter an assignee, calendar deadline and related product records. Owners and Managers can delegate work. Members can claim their own unassigned tasks. Select **Copy task brief** for the current version, indexed revision and a direct task link. In **Team notes**, write a shared note or checklist. Tasks and notes stay in the workspace database. They never overwrite the source vault's current task.
+
+Open **Messages** from a repository to read the shared board. Choose **New direct message** for a private chat or **New group** for an invitation-only conversation. A new group member sees messages sent after they join. Use **Mark as read** to save your place. If a send loses its connection, **Retry send** checks the original request before posting. See [conversation privacy and limits](nutshell-vault/features/messaging/CONTEXT.md).
 
 ### Agent-maintained visual history
 

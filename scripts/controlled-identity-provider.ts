@@ -14,16 +14,23 @@ const owner = { id: 8111, login: "review-org" };
 const installation = { id: 8484, app_id: 7111, account: owner, suspended_at: null, target_type: "Organization" };
 const repository = { id: 8123, node_id: "R_reviewProject", owner, name: "review-project", default_branch: "main",
   private: true, archived: false, disabled: false };
+const studio = { ...repository, id: 8321, node_id: "R_reviewStudio", name: "review-studio" };
 const path = `/repos/${owner.login}/${repository.name}`;
+const studioPath = `/repos/${owner.login}/${studio.name}`;
 const revision = "a".repeat(40);
 const tree = "b".repeat(40);
+const identities = new Map([
+  ["controlled", { id: 7101, login: "review-owner" }],
+  ["controlled-reader", { id: 7102, login: "review-reader" }],
+  ["controlled-artist", { id: 7103, login: "review-artist" }],
+]);
 
 globalThis.fetch = async (input, init) => {
   const request = new Request(input, init);
   if (request.url === "https://github.com/login/oauth/access_token" && request.method === "POST") {
     const params = new URLSearchParams(await request.text());
     const code = params.get("code");
-    if ((code === "controlled" || code === "controlled-reader") && params.get("client_id") === "Iv1.controlled" &&
+    if (code && identities.has(code) && params.get("client_id") === "Iv1.controlled" &&
         params.get("redirect_uri") === "https://127.0.0.1:3443/api/auth/callback/github" && params.has("code_verifier")) {
       return Response.json({ access_token: "ghu_" + code, refresh_token: "ghr_" + code, token_type: "bearer",
         expires_in: 3600, refresh_token_expires_in: 86400 });
@@ -36,10 +43,19 @@ globalThis.fetch = async (input, init) => {
     if (request.method === "GET" && pathname === "/app") return Response.json({ id: 7111, slug: "nutshell-review" });
     if (request.method === "POST" && pathname === "/app/installations/8484/access_tokens") {
       const { repository_ids, permissions } = await request.json() as { repository_ids: number[]; permissions: Record<string, string> };
-      if (repository_ids.length !== 1 || repository_ids[0] !== repository.id || Object.keys(permissions).length !== 1 ||
+      const selected = repository_ids[0];
+      if (repository_ids.length !== 1 || (selected !== repository.id && selected !== studio.id) || Object.keys(permissions).length !== 1 ||
           (permissions.metadata !== "read" && permissions.contents !== "read")) throw new Error("Unexpected installation scope.");
-      return Response.json({ token: "ghs_controlled_installation", repositories: [{ id: repository.id }], permissions,
+      const token = selected === studio.id ? "ghs_controlled_studio" : "ghs_controlled_installation";
+      return Response.json({ token, repositories: [{ id: selected }], permissions,
         expires_at: new Date(Date.now() + 3_600_000).toISOString() }, { status: 201 });
+    }
+  }
+  // The second repository is tested without indexing. Keep the first tree isolated.
+  if (request.method === "GET" && auth === "Bearer ghs_controlled_studio") {
+    if (pathname === studioPath || pathname === "/repositories/" + studio.id) return Response.json(studio);
+    if (pathname === studioPath + "/git/ref/heads/main") {
+      return Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: "c".repeat(40) } });
     }
   }
   if (request.method === "GET" && auth === "Bearer ghs_controlled_installation") {
@@ -54,18 +70,24 @@ globalThis.fetch = async (input, init) => {
     if (pathname === path + "/git/commits/" + revision) return Response.json({ sha: revision, tree: { sha: tree } });
     if (pathname === path + "/git/trees/" + tree) return Response.json({ sha: tree, truncated: false, tree: [] });
   }
-  const admin = auth === "Bearer ghu_controlled";
-  if (request.method === "GET" && (admin || auth === "Bearer ghu_controlled-reader")) {
-    const actor = admin ? { id: 7101, login: "review-owner" } : { id: 7102, login: "review-reader" };
-    const accessible = { ...repository, permissions: { pull: true, push: admin, admin } };
+  const prefix = "Bearer ghu_";
+  const actor = auth?.startsWith(prefix) ? identities.get(auth.slice(prefix.length)) : undefined;
+  if (request.method === "GET" && actor) {
+    const repositories = (actor.id === 7101 ? [repository] : [repository, studio]).map(repo => {
+      const admin = repo.id === studio.id ? actor.id === 7103 : actor.id === 7101;
+      return { ...repo, permissions: { pull: true, push: admin, admin } };
+    });
     if (pathname === "/user") return Response.json(actor);
     if (pathname === "/user/installations") return Response.json({ installations: [installation] });
-    if (pathname === "/user/installations/8484/repositories") return Response.json({ repositories: [accessible] });
-    if (pathname === path) return Response.json(accessible);
-    if (pathname === path + "/pulls") return Response.json([]);
-    if (pathname === path + "/collaborators/" + actor.login + "/permission") {
-      const role = admin ? "admin" : "read";
-      return Response.json({ user: actor, role_name: role, permission: role });
+    if (pathname === "/user/installations/8484/repositories") return Response.json({ repositories });
+    for (const repo of repositories) {
+      const base = "/repos/" + owner.login + "/" + repo.name;
+      if (pathname === base) return Response.json(repo);
+      if (pathname === base + "/pulls") return Response.json([]);
+      if (pathname === base + "/collaborators/" + actor.login + "/permission") {
+        const role = repo.permissions.admin ? "admin" : "read";
+        return Response.json({ user: actor, role_name: role, permission: role });
+      }
     }
   }
   throw new Error("Unexpected request during isolated verification.");

@@ -1,4 +1,5 @@
 import { loadConfig } from "@nutshell/server/config";
+import { workspaceRequestSchema } from "@nutshell/core/workspace-access";
 import { readBoundedBody } from "./request-body";
 
 export const visualHeaders = {
@@ -17,6 +18,18 @@ export function linkedOrigin() {
 
 export function privateJson(value: unknown) {
   return value == null ? privateFailure() : Response.json(value, { headers: { ...visualHeaders, "X-Nutshell-Provider": "github" } });
+}
+
+export function collaborationDenial(request: Request, repositoryId: string, write = false) {
+  const origin = linkedOrigin();
+  if (!origin || !workspaceRequestSchema.shape.repositoryId.safeParse(repositoryId).success) return privateFailure();
+  const from = request.headers.get("origin");
+  const site = request.headers.get("sec-fetch-site");
+  if ((request.headers.get("host") ?? new URL(request.url).host) !== new URL(origin).host ||
+      ((write || from !== null) && from !== origin) ||
+      (site && site !== "same-origin" && (write || site !== "none")) ||
+      (write && !/^[A-Za-z0-9_-]{43}$/u.test(request.headers.get("x-nutshell-session") ?? ""))) return privateFailure(403);
+  return null;
 }
 
 export async function readVisualBody(request: Request, maxBytes: number) {
