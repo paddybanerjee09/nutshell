@@ -1,16 +1,18 @@
 "use client";
 
 import { parseFrontmatter } from "@nutshell/core/frontmatter";
-import type { FixtureProductHistory } from "@nutshell/server/fixture-history";
+import type { VisualEntry } from "@nutshell/core/visual-history";
 import { useEffect, useMemo, useState } from "react";
 import type { WorkspaceData } from "./workspace-data";
-import { historyEndpoint, useWorkspaceHistory } from "./workspace-history";
+import { historyEndpoint, useWorkspaceHistory, type ProductHistory } from "./workspace-history";
+import { githubRepositoryUrl } from "./visual-state";
+import { CommitLink, VisualComparison } from "./workspace-visuals";
 import { documentResolver } from "./workspace-markdown";
 import { WorkspaceReadMarkdown } from "./workspace-read-markdown";
 import { WorkspaceDeclaredScreenshots } from "./workspace-screenshot-evidence";
 import "./workspace-history-panel.css";
 
-type Entry = FixtureProductHistory["entries"][number];
+type Entry = ProductHistory["entries"][number];
 type CurrentEntity = Extract<WorkspaceData["items"][number], { kind: "entity" }>;
 type OriginalNote = { path: string; markdown: string; sourceRevision: string };
 export type HistoryFocus = { entityId?: string; changeId?: string; path?: string };
@@ -91,17 +93,22 @@ function OriginalNoteView({ repositoryId, changeId, sourceRevision, relatedPaths
   </section>;
 }
 
-function ChangeDetails({ entry, entries, current, repositoryId, onSelect, onOpenEntity, path, setPath }: {
+function ChangeDetails({ entry, entries, current, repositoryId, repositoryName, entityId, truncated, onSelect, onOpenEntity, path, setPath }: {
   entry: Entry;
   entries: Entry[];
   current: ReadonlyMap<string, CurrentEntity>;
   repositoryId: string;
+  repositoryName: string;
+  entityId: string;
+  truncated: boolean;
   onSelect: (id: string) => void;
   onOpenEntity: (id: string) => void;
   path: string | null;
   setPath: (path: string | null) => void;
 }) {
   const { change } = entry;
+  const live = "visuals" in entry;
+  const github = live && githubRepositoryUrl(repositoryName);
   const relations = [
     { action: "Reverses", id: change.reverses_change_id }, { action: "Corrects", id: change.corrects_change_id },
     ...entries.flatMap((related) => {
@@ -114,11 +121,22 @@ function ChangeDetails({ entry, entries, current, repositoryId, onSelect, onOpen
   return <section className="workspace-history-change" aria-label="Selected change">
     <h2>{change.summary}</h2>
     <div className="workspace-history-provenance">
-      <span>Fixture observation</span><span>Deployment unknown</span>
-      {entry.observation === "baseline" && <span>Previously indexed baseline</span>}
+      <span>{live ? "Indexed from GitHub" : "Fixture observation"}</span><span>Deployment unknown</span>
+      {!live && entry.observation === "baseline" && <span>Previously indexed baseline</span>}
     </div>
+    {live && <>
+      <p>{change.rationale}</p>
+      <VisualComparison key={entityId} source={{ repositoryId, repositoryName }} entry={entry}
+        entries={entries.filter((candidate): candidate is VisualEntry => "visuals" in candidate)}
+        entityId={entityId} truncated={truncated} onSelect={onSelect} />
+    </>}
     <dl className="workspace-history-facts">
-      <dt>Source revision</dt><dd><code>{entry.sourceRevision}</code></dd>
+      {live ? <><dt>Indexed revision</dt><dd><CommitLink repositoryName={repositoryName} revision={entry.sourceRevision} /></dd></>
+        : <><dt>Source revision</dt><dd><code>{entry.sourceRevision}</code></dd></>}
+      {github && change.pull_request_numbers?.length ? <><dt>Declared pull requests</dt><dd>
+        {change.pull_request_numbers.map(number => <a key={number} href={github + "/pull/" + number}
+          target="_blank" rel="noopener noreferrer">#{number} </a>)}
+      </dd></> : null}
       <dt>Observed at</dt><dd><time dateTime={entry.observedAt}>{entry.observedAt}</time></dd>
       <dt>Change type</dt><dd>{kindTitle(change.change_type)}</dd>
       <dt>Declared impact</dt><dd>{impactText[change.product_impact]}</dd>
@@ -142,7 +160,7 @@ function ChangeDetails({ entry, entries, current, repositoryId, onSelect, onOpen
     <details className="workspace-history-rationale">
       <summary>Technical rationale</summary>
       <dl className="workspace-history-facts">
-        <dt>Declared rationale</dt><dd>{change.rationale}</dd>
+        {!live && <><dt>Declared rationale</dt><dd>{change.rationale}</dd></>}
         <dt>Technical summary</dt><dd>{change.technical_summary}</dd>
       </dl>
     </details>
@@ -165,21 +183,22 @@ function ChangeDetails({ entry, entries, current, repositoryId, onSelect, onOpen
         onOpen={setPath} onClose={() => setPath(null)} />}
     </section>}
     {path && !change.memory_paths.includes(path) && <p role="status">Original note unavailable</p>}
-    <WorkspaceDeclaredScreenshots repositoryId={repositoryId} change={change} />
+    {!live && <WorkspaceDeclaredScreenshots repositoryId={repositoryId} change={change} />}
   </section>;
 }
 
 export function WorkspaceHistoryPanel({ data, focus, onOpenEntity }: { data: WorkspaceData; focus?: HistoryFocus; onOpenEntity: (id: string) => void }) {
-  const history = useWorkspaceHistory();
-  const resource = history?.resource;
   const [group, setGroup] = useState<"entity" | "kind">("entity");
   const [entityId, setEntityId] = useState(focus?.entityId ?? "");
+  const history = useWorkspaceHistory(entityId);
+  const resource = history?.resource;
   const [selectedId, setSelectedId] = useState<string | null>(focus?.changeId ?? null);
   const [path, setPath] = useState<string | null>(focus?.path ?? null);
 
   const current = useMemo(() => new Map(data.items.flatMap((item) => item.kind === "entity" ? [[item.entity.id, item] as const] : [])), [data.items]);
   const entries = resource?.state === "ready" ? resource.data.entries : [];
   const entities = new Map<string, string>();
+  if (data.provider === "github") for (const [id, item] of current) entities.set(id, item.title);
   for (const entry of entries) {
     for (const entity of entry.entities) if (!entities.has(entity.id)) entities.set(entity.id, current.get(entity.id)?.title ?? entity.title);
   }
@@ -201,7 +220,11 @@ export function WorkspaceHistoryPanel({ data, focus, onOpenEntity }: { data: Wor
     </header>
     {(!resource || resource.state === "loading") && <p className="workspace-history-message" role="status">Loading product history…</p>}
     {resource?.state === "unavailable" && <div className="workspace-history-message">
-      <p role="status">Product history unavailable</p><button type="button" onClick={() => void history?.load(true)}>Retry history</button>
+      <p role="status">Product history unavailable</p><button type="button" onClick={() => void history?.load("refresh")}>Retry history</button>
+    </div>}
+    {resource?.state === "outdated" && <div className="workspace-history-message">
+      <p role="status">The index changed. Reload the workspace to see the latest history.</p>
+      <button type="button" onClick={() => window.location.reload()}>Reload workspace</button>
     </div>}
     {resource?.state === "ready" && <>
       <div className="workspace-history-filters" role="group" aria-label="History filters">
@@ -211,7 +234,12 @@ export function WorkspaceHistoryPanel({ data, focus, onOpenEntity }: { data: Wor
         <select aria-label="History entity" value={entityId} onChange={(event) => { setEntityId(event.currentTarget.value); setSelectedId(null); setPath(null); }}>
           <option value="">All entities</option>{Array.from(entities, ([id, title]) => <option key={id} value={id}>{title}</option>)}
         </select>
-        {resource.data.truncated && <span>Showing the latest {entries.length} events</span>}
+        {resource.data.truncated && <span role="status">Showing the latest {entries.length} events</span>}
+        {resource.data.truncated && data.provider === "github" && <button type="button" className="setup-button"
+          disabled={resource.paging === "loading"} onClick={() => void history?.load("earlier")}>
+          {resource.paging === "loading" ? "Loading earlier changes…" : "Load earlier changes"}
+        </button>}
+        {resource.paging === "unavailable" && <span role="alert">Earlier changes unavailable. Try again.</span>}
       </div>
       <div className="workspace-history-main">
         <nav className="workspace-history-list" aria-label="History events">
@@ -226,6 +254,8 @@ export function WorkspaceHistoryPanel({ data, focus, onOpenEntity }: { data: Wor
           {groups.size === 0 && <p>No indexed changes {entityId ? "for this entity" : "in this repository"}.</p>}
         </nav>
         {selected ? <ChangeDetails key={selected.id} entry={selected} entries={entries} current={current} repositoryId={data.repositoryId}
+          entityId={entityId} repositoryName={"repositoryName" in resource.data ? resource.data.repositoryName : data.repositoryName}
+          truncated={resource.data.truncated}
           onSelect={select} onOpenEntity={onOpenEntity} path={path} setPath={setPath} />
           : selectedId && path && focus?.changeId === selectedId && focus.path === path
             ? <OriginalNoteView key={selectedId + "\0" + path} repositoryId={data.repositoryId} changeId={selectedId}

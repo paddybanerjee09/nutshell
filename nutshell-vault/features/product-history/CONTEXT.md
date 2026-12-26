@@ -39,6 +39,10 @@ Fresh user-visible records without evidence or a meaningful nonvisual explanatio
 
 ## Consequences
 
+Select a Product Map node on the canvas or keyboard list to inspect its latest change. Choose a state and open **View visual timeline** to compare the selected view with an earlier matching capture. The [visuals panel](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-visuals.tsx) distinguishes a first appearance, incomplete history, missing bytes, unverified evidence and stale images. An unavailable latest image leaves a gap. It never promotes an earlier capture. Enlarge either image or inspect the agent, source revision and original notes. The Memory Graph keeps its separate navigation and data.
+
+Owners manage upload credentials on the repository overview. Store the one-time value privately. Revoke a credential to end uploads or discard a pending image to withdraw a preview. Never put secrets or personal data in a capture.
+
 Use an existing coding session to review impact and capture controlled visual states. Only an explicitly named local target is allowed. Agent credentials live outside Git in the upload process environment. A local name under the worktree Git directory identifies a queued capture and its receipt. Retry the same name after a transient upload failure. Use a new name for a new capture. A changed checkout, remote mismatch or damaged image cannot supply a fresh reference.
 
 For a private calendar repository, from its root with the installed binary on PATH, use the following command shapes. Replace the repository identity and names with the matching connected project. Supply `NUTSHELL_ORIGIN` and `NUTSHELL_AGENT_TOKEN` to the upload process from private local settings. Never put a token in the command, working tree or a prompt.

@@ -6,6 +6,9 @@ import type { WorkspaceData } from "./workspace-data";
 import { WorkspaceGraph } from "./workspace-graph";
 import { buildWorkspaceGraph, selectWorkspaceGraph, workspaceGraphLimits } from "./workspace-graph-model";
 import type { GraphMode } from "./workspace-graph-model";
+import { MapVisual } from "./workspace-visuals";
+import { useWorkspaceHistory } from "./workspace-history";
+import { latestVisualCounts, visualCountText } from "./visual-state";
 import "./workspace-graph-panel.css";
 
 export const graphTitles: Record<GraphMode, string> = { memory: "Memory Graph", product: "Product Map" };
@@ -14,11 +17,12 @@ function displayName(value: string) {
   return value.replaceAll("_", " ").replace(/^\p{L}/u, (letter) => letter.toUpperCase());
 }
 
-export function WorkspaceGraphPanel({ data, mode, active, onOpen }: {
+export function WorkspaceGraphPanel({ data, mode, active, onOpen, onOpenHistory }: {
   data: WorkspaceData;
   mode: GraphMode;
   active: boolean;
   onOpen: (id: string) => void;
+  onOpenHistory?: (entityId: string, changeId?: string) => void;
 }) {
   const titleId = useId();
   const list = useRef<HTMLUListElement>(null);
@@ -46,6 +50,16 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen }: {
   const subject = mode === "memory" ? "notes" : "product records";
   const relationship = mode === "memory" ? "note links" : "declared relationships";
   const filtered = Boolean(query.trim() || kind || group || lifecycle || focusId);
+  const history = useWorkspaceHistory(undefined, mode === "product" && data.provider === "github");
+  const resource = history?.resource;
+  const historyData = resource?.state === "ready" && "repositoryName" in resource.data ? resource.data : null;
+  const counts = useMemo(() => {
+    if (!historyData) return undefined;
+    const values = latestVisualCounts(historyData.entries);
+    const byNode = new Map<string, number>();
+    for (const [id, count] of values) byNode.set("entity:" + id, count);
+    return byNode;
+  }, [historyData]);
 
   function moveListFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const count = visible.nodes.length;
@@ -95,6 +109,7 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen }: {
       </div>
       <div className="workspace-graph-scope" role="group" aria-label="Visible graph scope">
         <span>{visible.nodes.length} of {visible.totalNodes} {subject} · {visible.edges.length} of {visible.totalEdges} {relationship}</span>
+        {historyData && <span>Image icons mark visual states{historyData.truncated ? " in the loaded history" : ""}. Select a record to inspect it.</span>}
         {focusId && <>
           <span>Neighborhood of {graph.nodes.find((node) => node.id === focusId)?.title ?? "selected item"}</span>
           <select aria-label="Neighborhood depth" value={depth} onChange={(event) => setDepth(Number(event.currentTarget.value))}>
@@ -117,7 +132,7 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen }: {
           setDisplay("list");
           listButton.current?.focus();
         }}>
-          <WorkspaceGraph nodes={visible.nodes} edges={visible.edges} selectedId={selected?.id ?? null}
+          <WorkspaceGraph nodes={visible.nodes} edges={visible.edges} visualCounts={counts} selectedId={selected?.id ?? null}
             onSelect={setSelectedId} active={active && display === "graph"} />
         </div>
         {display === "list" && <ul className="workspace-graph-nodes" aria-label="Graph nodes" ref={list}>
@@ -127,7 +142,9 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen }: {
                 aria-pressed={selected?.id === node.id} tabIndex={listEntrance === node.id ? 0 : -1}
                 onClick={() => setSelectedId(node.id)} onKeyDown={(event) => moveListFocus(event, index)}>
                 <span>{node.title}</span>
-                <small>{mode === "memory" ? node.path : node.kindLabel ?? displayName(node.kind)}</small>
+                <small>{mode === "memory" ? node.path : node.kindLabel ?? displayName(node.kind)}
+                  {counts?.has(node.id) && " · " + visualCountText(counts.get(node.id)!)}
+                </small>
               </button>
             </li>
           ))}
@@ -136,6 +153,9 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen }: {
           {selected ? <>
             <h2>{selected.title}</h2>
             {selected.summary && <p>{selected.summary}</p>}
+            {mode === "product" && data.provider === "github" && onOpenHistory && <MapVisual key={selected.id} repositoryId={data.repositoryId}
+              entityId={selected.id.slice("entity:".length)} fetchEntity={Boolean(historyData?.truncated && !counts?.has(selected.id))}
+              onOpenHistory={onOpenHistory} />}
             <dl>
               {selected.path && <><dt>Path</dt><dd><code>{selected.path}</code></dd></>}
               {mode === "product" && <><dt>Kind</dt><dd>{selected.kindLabel ?? displayName(selected.kind)}</dd></>}

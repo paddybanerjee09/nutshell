@@ -124,13 +124,14 @@ type WorkspaceShellProps = { data: WorkspaceData; initialHistory?: HistoryFocus 
 export function WorkspaceShell(props: WorkspaceShellProps) {
   const { data } = props;
   const shell = <WorkspaceShellLayout {...props} />;
-  if (data.provider !== "fixture") return shell;
+  if (data.provider === "demo") return shell;
+  const history = <WorkspaceHistoryProvider repositoryId={data.repositoryId} revision={data.revision} live={data.provider === "github"}
+    snapshotKey={`${data.revision}:${data.status}:${data.headRevision ?? ""}`}>{shell}</WorkspaceHistoryProvider>;
+  if (data.provider === "github") return history;
   return <WorkspaceDraftProvider repositoryId={data.repositoryId} canEdit={data.canEdit}>
     <WorkspaceTasksProvider repositoryId={data.repositoryId}>
       <WorkspaceTeamNotesProvider repositoryId={data.repositoryId}>
-        <WorkspaceHistoryProvider repositoryId={data.repositoryId} snapshotKey={`${data.revision}:${data.status}:${data.headRevision ?? ""}`}>
-          {shell}
-        </WorkspaceHistoryProvider>
+        {history}
       </WorkspaceTeamNotesProvider>
     </WorkspaceTasksProvider>
   </WorkspaceDraftProvider>;
@@ -140,9 +141,10 @@ function WorkspaceShellLayout({ data, initialHistory }: WorkspaceShellProps) {
   const drafts = useWorkspaceDrafts();
   const newPathsReady = drafts?.newPathsReady ?? true;
   const fixture = data.provider === "fixture";
+  const hasHistory = data.provider !== "demo";
   const canCreateNote = fixture && data.canEdit && data.status === "current";
-  const availableTabs = useMemo(() => workspaceTabs.filter((tab) => tab.kind === "graph" ||
-    (fixture && (tab.kind !== "new-note" || canCreateNote))), [fixture, canCreateNote]);
+  const availableTabs = useMemo(() => workspaceTabs.filter((tab) => tab.kind === "graph" || (hasHistory && tab.kind === "history") ||
+    (fixture && (tab.kind !== "new-note" || canCreateNote))), [fixture, canCreateNote, hasHistory]);
   const availableById = useMemo(() => new Map<string, (typeof workspaceTabs)[number]>(
     availableTabs.map((tab) => [tab.id, tab])), [availableTabs]);
   const restoreKey = JSON.stringify([data.layoutKey, initialHistory ?? null]);
@@ -524,6 +526,7 @@ function WorkspaceShellLayout({ data, initialHistory }: WorkspaceShellProps) {
               onCreated={(path) => openCreatedNote(path, node.id)} />
             : workspaceTab?.kind === "tasks" ? <WorkspaceTaskPanel data={data} onOpen={(id) => openItem(id, node.id)} />
             : workspaceTab?.kind === "graph" ? <WorkspaceGraphPanel key={workspaceTab.id} data={data} mode={workspaceTab.mode}
+              onOpenHistory={(entityId, changeId) => openEntityHistory(node.id, entityId, changeId)}
               active={node.id === activePane.id} onOpen={(id) => openItem(id, node.id)} /> : <WorkspaceContent
             item={item}
             items={data.items}
@@ -531,7 +534,7 @@ function WorkspaceShellLayout({ data, initialHistory }: WorkspaceShellProps) {
             indexedRevision={data.revision}
             onModeChange={(mode) => { if (item) setDocumentMode(node.id, item.id, mode); }}
             onOpen={(id) => openItem(id, node.id)}
-            onOpenHistory={fixture ? (entityId, changeId) => openEntityHistory(node.id, entityId, changeId) : undefined}
+            onOpenHistory={hasHistory ? (entityId, changeId) => openEntityHistory(node.id, entityId, changeId) : undefined}
           />}
         </div>
       </section>

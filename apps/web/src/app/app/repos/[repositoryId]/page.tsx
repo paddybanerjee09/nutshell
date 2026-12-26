@@ -12,6 +12,7 @@ import { WorkspacePeople } from "../../workspace-access";
 import { RefreshWorkspaceAccess } from "../../refresh-workspace-access";
 import { GitHubIndexRequest } from "./github-index-request";
 import { GitHubSetup } from "./github-setup";
+import { AgentCredentials } from "./agent-credentials";
 
 export const metadata: Metadata = { title: "Repository" };
 export const dynamic = "force-dynamic";
@@ -56,6 +57,8 @@ export default async function RepositoryPage({ params }: { params: Promise<{ rep
         {canConfigure && snapshot?.status !== "current" && <GitHubIndexRequest repositoryId={repository.id} />}
       </section>
       <WorkspacePeople repositoryId={repository.id} repositoryName={repository.name} access={access} admin={admin} />
+      {access.role === "owner" && <AgentCredentials key={access.githubId + ":" + repository.id}
+        repositoryId={repository.id} repositoryName={repository.name} />}
     </>;
   } else if (process.env.NUTSHELL_WEB_TARGET !== "live") {
     const { RepositorySetup } = await import("./setup-panel");

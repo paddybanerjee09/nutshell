@@ -1,0 +1,74 @@
+.evidence-preview { min-inline-size: 0; }
+.evidence-thumbnail {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  min-block-size: 64px;
+  padding: 0;
+  border: var(--ns-border-width) solid var(--ns-border-alt);
+  border-radius: var(--ns-radius-button);
+  background: var(--ns-chrome-alt);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.evidence-thumbnail:disabled { cursor: wait; }
+.evidence-thumbnail:hover { border-color: var(--ns-icon); }
+.evidence-thumbnail img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  max-block-size: 220px;
+  object-fit: contain;
+}
+.evidence-thumbnail span { position: absolute; background: var(--ns-chrome); padding: 4px; }
+.evidence-thumbnail svg {
+  position: absolute;
+  inset-inline-end: 4px;
+  inset-block-end: 4px;
+  padding: 3px;
+  box-sizing: content-box;
+  background-color: var(--ns-chrome);
+  color: var(--ns-icon);
+  border-radius: var(--ns-radius-button);
+}
+.evidence-thumbnail:hover svg { color: var(--ns-text); }
+.evidence-dialog {
+  inline-size: calc(100vw - 32px);
+  max-inline-size: none;
+  max-block-size: calc(100dvh - 32px);
+  padding: 0;
+  overflow-wrap: anywhere;
+  border: var(--ns-border-width) solid var(--ns-border-alt);
+  border-radius: var(--ns-radius-modal);
+  background: var(--ns-canvas);
+  color: var(--ns-text);
+}
+.evidence-dialog::backdrop { background: rgb(22 22 22 / 85%); }
+.evidence-dialog header {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px;
+  align-items: center;
+  background: var(--ns-chrome-alt);
+  border-block-end: var(--ns-border-width) solid var(--ns-border-alt);
+}
+.evidence-dialog strong { flex: 1 1 200px; min-inline-size: 0; }
+.evidence-dialog button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 44px;
+  padding-inline: 10px;
+  border: var(--ns-border-width) solid var(--ns-border-alt);
+  border-radius: var(--ns-radius-button);
+  background: var(--ns-hover);
+}
+.evidence-dialog button:hover { background: var(--ns-selection); }
+.evidence-dialog [role="region"] {
+  overflow: auto;
+  max-block-size: max(120px, calc(100dvh - 156px));
+}
+.evidence-dialog img { display: block; margin-inline: auto; }
+.evidence-dialog [data-natural="false"] img { inline-size: 100%; block-size: max(120px, calc(100dvh - 156px)); object-fit: contain; }
