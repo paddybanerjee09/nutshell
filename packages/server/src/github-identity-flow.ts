@@ -6,12 +6,14 @@ import { z } from "zod";
 import { createGitHubAppOAuthClient, validGitHubAppToken, type GitHubAppOAuthTokens } from "./github-app-auth.ts";
 import { isConfiguredSecret, type GitHubAppSettings } from "./github-app-settings.ts";
 import { createGitHubAppTransport } from "./github-app-transport.ts";
-import { session, verification } from "./schema.ts";
+import { account, session, verification } from "./schema.ts";
 
 type Actor = { userId: string; sessionId: string } | null;
 type Options = { origin: string; app: GitHubAppSettings; authSecret: string; db: NodePgDatabase; fetch?: typeof fetch };
 type Callback = { status: "ready" | "denied" | "unavailable"; cookie: string };
-type Identity = { githubId: string; login: string; tokens: GitHubAppOAuthTokens };
+export type ConfirmedGitHubIdentity = {
+  githubId: string; login: string; tokens: GitHubAppOAuthTokens; expectedAccountRowId: string | null;
+};
 
 const cookieName = "__Host-nutshell-github";
 const namespace = "github-identity:";
@@ -25,9 +27,10 @@ const unavailable: Callback = { status: "unavailable", cookie: clearIdentityCook
 const profile = z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   login: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/u) });
 const timestamp = z.iso.datetime().transform((value) => new Date(value));
+const expectedAccountRowId = z.string().min(1).nullable();
 const stored = z.discriminatedUnion("phase", [
-  z.strictObject({ phase: z.literal("authorize"), verifier: z.string().regex(nonceFormat) }),
-  z.strictObject({ phase: z.literal("confirm"), profile, confirmation: z.string().regex(nonceFormat),
+  z.strictObject({ phase: z.literal("authorize"), expectedAccountRowId, verifier: z.string().regex(nonceFormat) }),
+  z.strictObject({ phase: z.literal("confirm"), expectedAccountRowId, profile, confirmation: z.string().regex(nonceFormat),
     tokens: z.strictObject({
       accessToken: z.string().refine((value) => validGitHubAppToken(value, "access")),
       refreshToken: z.string().refine((value) => validGitHubAppToken(value, "refresh")),
@@ -59,6 +62,15 @@ export function createGitHubIdentityFlow({ origin, app, authSecret, db, fetch: r
     return namespace + digest(JSON.stringify([origin, app.appId, app.clientId, actor?.userId, actor?.sessionId, browser, state]));
   }
 
+  // A linked sign-in must never become a first link after an unlink in another tab.
+  // A replacement binding has a new row ID even if the provider ID is unchanged.
+  async function linkedRow(actor: Actor) {
+    if (!actor) return null;
+    const [row] = await db.select({ id: account.id }).from(account)
+      .where(and(eq(account.userId, actor.userId), eq(account.providerId, "github")));
+    return row?.id ?? null;
+  }
+
   async function save(id: string, data: z.infer<typeof stored>, seconds: number) {
     const expires = Math.min(Date.now() + seconds * 1000,
       data.phase === "confirm" ? data.tokens.accessTokenExpiresAt.getTime() : Infinity);
@@ -85,6 +97,7 @@ export function createGitHubIdentityFlow({ origin, app, authSecret, db, fetch: r
     if (!row) return null;
     const clear = await symmetricDecrypt({ key: authSecret, data: row.value });
     const payload = z.strictObject({ id: z.literal(id), expires: z.number().int(), data: stored }).parse(JSON.parse(clear));
+    if (payload.data.expectedAccountRowId !== await linkedRow(actor)) return null;
     return payload.expires > Date.now() ? { ...payload.data, expires: payload.expires } : null;
   }
 
@@ -98,7 +111,7 @@ export function createGitHubIdentityFlow({ origin, app, authSecret, db, fetch: r
       const browser = nonce();
       const verifier = nonce();
       await db.delete(verification).where(and(like(verification.id, namespace + "%"), lte(verification.expiresAt, sql`clock_timestamp()`)));
-      await save(binding(actor, browser, state), { phase: "authorize", verifier }, 600);
+      await save(binding(actor, browser, state), { phase: "authorize", expectedAccountRowId: await linkedRow(actor), verifier }, 600);
       const authorization = new URL("https://github.com/login/oauth/authorize");
       authorization.search = new URLSearchParams({ client_id: app.clientId, redirect_uri: redirect, state,
         code_challenge: digest(verifier), code_challenge_method: "S256" }).toString();
@@ -123,7 +136,8 @@ export function createGitHubIdentityFlow({ origin, app, authSecret, db, fetch: r
         const browser = nonce();
         const identity = await identify(tokens);
         if (pending.expires <= Date.now()) return unavailable;
-        await save(binding(actor, browser), { phase: "confirm", profile: identity, confirmation: nonce(), tokens }, 300);
+        await save(binding(actor, browser), { phase: "confirm", expectedAccountRowId: pending.expectedAccountRowId,
+          profile: identity, confirmation: nonce(), tokens }, 300);
         return { status: "ready", cookie: cookie(browser, 300) };
       } catch { return unavailable; }
     },
@@ -140,7 +154,7 @@ export function createGitHubIdentityFlow({ origin, app, authSecret, db, fetch: r
       if (nonceFormat.test(confirmation)) await read(actor, headers, confirmation);
     },
 
-    async consume(headers: Headers, actor: Actor, confirmation: string): Promise<Identity | null> {
+    async consume(headers: Headers, actor: Actor, confirmation: string): Promise<ConfirmedGitHubIdentity | null> {
       if (!nonceFormat.test(confirmation)) return null;
       try {
         const pending = await read(actor, headers, confirmation);
@@ -148,7 +162,7 @@ export function createGitHubIdentityFlow({ origin, app, authSecret, db, fetch: r
         // Revocation or rename after preview requires a new approval.
         const { id, login } = await identify(pending.tokens);
         if (id !== pending.profile.id || login !== pending.profile.login || pending.expires <= Date.now()) return null;
-        return { githubId: String(id), login, tokens: pending.tokens };
+        return { githubId: String(id), login, tokens: pending.tokens, expectedAccountRowId: pending.expectedAccountRowId };
       } catch { return null; }
     },
   };

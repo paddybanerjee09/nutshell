@@ -28,7 +28,11 @@ afterEach(() => {
 function controlled() {
   const rows = new Map<string, { identifier: string; value: string; expires: number }>();
   const session = { active: true };
+  const link = { rowId: null as string | null };
   const query = vi.fn(async ({ text }: { text: string }, [id, identifier, value, expires]: string[]) => {
+    if (text.includes('from "auth_account"')) {
+      return { rows: id === actor.userId && identifier === "github" && link.rowId ? [[link.rowId]] : [] };
+    }
     if (text.startsWith("insert")) {
       rows.set(id!, { identifier: identifier!, value: value!, expires: Date.parse(expires!) });
       return { rows: [] };
@@ -70,7 +74,7 @@ function controlled() {
     expect(preview).toBeTruthy();
     return { headers, confirmation: preview!.confirmation };
   }
-  return { flow, start, approved, provider, rows, session, db };
+  return { flow, start, approved, provider, rows, session, link, db };
 }
 
 test.each([actor, null])("uses S256 and rotates to a private preview for %j", async (who) => {
@@ -110,7 +114,7 @@ test.each([actor, null])("uses S256 and rotates to a private preview for %j", as
     expect(JSON.stringify([...rows])).not.toContain(privateValue);
   }
   const results = await Promise.all([flow.consume(rotated, who, confirmation), flow.consume(rotated, who, confirmation)]);
-  expect(results.filter(Boolean)).toEqual([{ githubId: "18052", login: profile.login, tokens: {
+  expect(results.filter(Boolean)).toEqual([{ githubId: "18052", login: profile.login, expectedAccountRowId: null, tokens: {
     accessToken: grant.access_token, refreshToken: grant.refresh_token, tokenType: "bearer", scopes: [],
     accessTokenExpiresAt: expect.any(Date), refreshTokenExpiresAt: expect.any(Date),
   } }]);
@@ -118,6 +122,33 @@ test.each([actor, null])("uses S256 and rotates to a private preview for %j", as
   expect(rows.size).toBe(0);
   expect(provider.mock.calls.map(([input]) => String(input))).toEqual(["https://github.com/login/oauth/access_token",
     "https://api.github.com/user", "https://api.github.com/user"]);
+});
+
+test("binds authorization and confirmation to the original GitHub link without exposing its row ID", async () => {
+  const { start, approved, flow, link, provider, rows } = controlled();
+  link.rowId = "original-private-row";
+  const attempt = await start();
+  link.rowId = null;
+  expect((await flow.callback(attempt.callback, attempt.headers, actor)).status).toBe("unavailable");
+  expect(provider).not.toHaveBeenCalled();
+
+  const unlinked = await approved();
+  link.rowId = "original-private-row";
+  expect(await flow.consume(unlinked.headers, actor, unlinked.confirmation)).toBeNull();
+  const original = await approved();
+  expect(JSON.stringify([...rows])).not.toContain(link.rowId);
+  expect(JSON.stringify(await flow.preview(original.headers, actor))).not.toContain(link.rowId);
+  expect(await flow.consume(original.headers, actor, original.confirmation)).toMatchObject({ expectedAccountRowId: link.rowId });
+
+  for (const replacement of [null, "relinked-row"]) {
+    link.rowId = "original-private-row";
+    const { headers, confirmation } = await approved();
+    provider.mockClear();
+    link.rowId = replacement;
+    expect(await flow.preview(headers, actor)).toBeNull();
+    expect(await flow.consume(headers, actor, confirmation)).toBeNull();
+    expect(provider).not.toHaveBeenCalled();
+  }
 });
 
 test("binds state to the exact callback, browser and current session before any exchange", async () => {

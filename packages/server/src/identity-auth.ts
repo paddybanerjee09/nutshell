@@ -40,8 +40,9 @@ export function identityConfirmation(db: NodePgDatabase, flow: Flow): BetterAuth
         const session = await ctx.context.internalAdapter.createSession(user.id);
         if (!session) return ctx.json({ status: "unavailable" });
         try {
-          if (!await bindGitHubProof(db, { userId: user.id, sessionId: session.id }, identity.githubId)) throw new Error();
-          if (current) await ctx.context.internalAdapter.deleteSession(current.session.token);
+          const bound = await bindGitHubProof(db, { userId: user.id, sessionId: session.id }, identity.githubId,
+            { accountRowId: result.accountRowId, previous: actor });
+          if (!bound) throw new Error();
           await setSessionCookie(ctx, { user, session });
           return ctx.json({ status: "ready" });
         } catch {

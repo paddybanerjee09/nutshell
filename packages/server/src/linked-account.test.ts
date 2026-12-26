@@ -5,12 +5,13 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { requireLocalDatabaseUrl } from "./config.ts";
+import { bindGitHubProof, hasGitHubProof } from "./github-session-proof.ts";
 import { confirmGitHubIdentity } from "./linked-account.ts";
 import { account, session, user } from "./schema.ts";
 
 const key = randomBytes(32).toString("base64url");
 function identity(githubId: string, login = "controlled-user") {
-  return { githubId, login, tokens: {
+  return { githubId, login, expectedAccountRowId: null, tokens: {
     accessToken: "ghu_" + randomUUID(), refreshToken: "ghr_" + randomUUID(),
     accessTokenExpiresAt: new Date(Date.now() + 3_600_000), refreshTokenExpiresAt: new Date(Date.now() + 7_200_000),
     tokenType: "bearer" as const, scopes: [],
@@ -44,7 +45,7 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("confirmed GitHub bindings 
     pool = new pg.Pool({ connectionString, options: "-c search_path=" + schema, connectionTimeoutMillis: 10_000 });
     await pool.query("CREATE SCHEMA " + schema);
     created = true;
-    for (const table of ["auth_user", "auth_account", "auth_session"]) {
+    for (const table of ["auth_user", "auth_account", "auth_session", "github_session_proof"]) {
       await pool.query("CREATE TABLE " + table + " (LIKE public." + table + " INCLUDING ALL)");
     }
     db = drizzle(pool);
@@ -58,29 +59,78 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("confirmed GitHub bindings 
     }
   });
 
-  async function emailActor() {
-    const actor = { userId: randomUUID(), sessionId: randomUUID() };
-    await db.insert(user).values({ id: actor.userId, name: "Member", email: actor.userId + "@example.test", emailVerified: true });
+  async function newSession(userId: string) {
+    const actor = { userId, sessionId: randomUUID() };
     await db.insert(session).values({ id: actor.sessionId, userId: actor.userId, token: randomUUID(), expiresAt: new Date(Date.now() + 60_000) });
     return actor;
   }
 
+  async function emailActor() {
+    const userId = randomUUID();
+    await db.insert(user).values({ id: userId, name: "Member", email: userId + "@example.test", emailVerified: true });
+    return newSession(userId);
+  }
+
   it("links once, encrypts reauthorized tokens, and refuses both transfers and replacement", async () => {
     const owner = await emailActor();
-    const ready = { status: "ready", userId: owner.userId };
-    expect(await confirmGitHubIdentity(db, owner, identity("128"), key)).toEqual(ready);
-    const current = identity("128", "new-handle");
+    const ready = await confirmGitHubIdentity(db, owner, identity("128"), key);
+    if (ready.status !== "ready") throw new Error("Missing confirmed GitHub link.");
+    expect(ready.userId).toBe(owner.userId);
+    const current = { ...identity("128", "new-handle"), expectedAccountRowId: ready.accountRowId };
     expect(await confirmGitHubIdentity(db, owner, current, key)).toEqual(ready);
     expect(await confirmGitHubIdentity(db, await emailActor(), identity("128"), key)).toEqual({ status: "conflict" });
     expect(await confirmGitHubIdentity(db, owner, identity("129"), key)).toEqual({ status: "conflict" });
     const rows = await db.select().from(account).where(eq(account.userId, owner.userId));
     expect(rows).toHaveLength(1);
     const stored = rows[0]!;
-    expect(stored).toMatchObject({ accountId: "128", providerId: "github", accessTokenExpiresAt: current.tokens.accessTokenExpiresAt,
+    expect(stored).toMatchObject({ id: ready.accountRowId, accountId: "128", providerId: "github", accessTokenExpiresAt: current.tokens.accessTokenExpiresAt,
       refreshTokenExpiresAt: current.tokens.refreshTokenExpiresAt });
     expect(await symmetricDecrypt({ key, data: stored.accessToken! })).toBe(current.tokens.accessToken);
     expect(await symmetricDecrypt({ key, data: stored.refreshToken! })).toBe(current.tokens.refreshToken);
     expect(await confirmGitHubIdentity(db, null, identity("128", "renamed"), key)).toEqual(ready);
+  });
+
+  it("rejects changes between preview, provider verification and proof even after relinking the same ID", async () => {
+    const actor = await emailActor();
+    const githubId = "315";
+    const first = await confirmGitHubIdentity(db, actor, identity(githubId), key);
+    if (first.status !== "ready") throw new Error("Missing initial GitHub link.");
+    const pending = { ...identity(githubId), expectedAccountRowId: first.accountRowId };
+    const unavailable = { status: "unavailable" };
+    expect(await confirmGitHubIdentity(db, actor, identity(githubId), key)).toEqual(unavailable);
+    await db.delete(account).where(eq(account.id, first.accountRowId));
+    expect(await confirmGitHubIdentity(db, actor, pending, key)).toEqual(unavailable);
+    const fresh = identity(githubId);
+    const second = await confirmGitHubIdentity(db, actor, fresh, key);
+    if (second.status !== "ready") throw new Error("Missing replacement GitHub link.");
+    expect(second.accountRowId).not.toBe(first.accountRowId);
+    expect(await confirmGitHubIdentity(db, actor, pending, key)).toEqual(unavailable);
+    const [stored] = await db.select().from(account).where(eq(account.id, second.accountRowId));
+    expect(await symmetricDecrypt({ key, data: stored!.accessToken! })).toBe(fresh.tokens.accessToken);
+    const next = await newSession(actor.userId);
+    expect(await bindGitHubProof(db, next, githubId, { previous: actor, accountRowId: first.accountRowId })).toBe(false);
+    expect(await hasGitHubProof(db, next)).toBe(false);
+    expect(await bindGitHubProof(db, next, githubId, { previous: actor, accountRowId: second.accountRowId })).toBe(true);
+  });
+
+  it("never grants proof from a revoked session or consumes the same initiating session twice", async () => {
+    const previous = await emailActor();
+    const githubId = "316";
+    const confirmed = await confirmGitHubIdentity(db, previous, identity(githubId), key);
+    if (confirmed.status !== "ready") throw new Error("Missing confirmed GitHub link.");
+    const { accountRowId } = confirmed;
+    await db.delete(session).where(eq(session.id, previous.sessionId));
+    const next = await newSession(previous.userId);
+    expect(await bindGitHubProof(db, next, githubId, { previous, accountRowId })).toBe(false);
+    expect(await hasGitHubProof(db, next)).toBe(false);
+
+    const current = await newSession(previous.userId);
+    const rotation = { previous: current, accountRowId };
+    const successors = [next, await newSession(previous.userId)];
+    const granted = await Promise.all(successors.map(actor => bindGitHubProof(db, actor, githubId, rotation)));
+    expect(granted.filter(Boolean)).toHaveLength(1);
+    expect(await Promise.all(successors.map(actor => hasGitHubProof(db, actor)))).toEqual(granted);
+    expect(await db.select().from(session).where(eq(session.id, current.sessionId))).toHaveLength(0);
   });
 
   it("uses stable IDs even across handle changes and refuses a reserved alias collision", async () => {
