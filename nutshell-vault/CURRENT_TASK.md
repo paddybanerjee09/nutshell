@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: workspace-work-search
-task_state: in_progress
-task_revision: 246
+task_state: pr_open
+task_revision: 247
 repository_id: 1467144605
 branch: feature/workspace-work-search
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 50
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/50
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Search and filter within the authorized connection on the server. Use bounded pa
 
 ## Consequences
 
-Verified PR #49 merge and one-file cleanup on main, authentication, empty open PR list and branch push preflight. Verify queries, roles, filters, deep links, recovery and private browser behavior. Keep Nutshell undeployed. Open a draft after the first verified slice.
+Draft PR #50 contains the shared input rules. Three validation tests and vault checks passed. Next verify database access and paging, integrate the panels and run the isolated browser journey. No public deployment or genuine provider activation.
 
 ## Affected files
 
