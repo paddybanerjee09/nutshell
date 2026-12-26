@@ -10,6 +10,7 @@ import { GitHubConnections } from "./github-connections";
 import { SignOut } from "./sign-out";
 import { WorkspaceInvitations } from "./workspace-access";
 import { RefreshWorkspaceAccess } from "./refresh-workspace-access";
+import { AccountHeader } from "./account/account-header";
 
 export const metadata: Metadata = { title: "Repositories" };
 export const dynamic = "force-dynamic";
@@ -24,6 +25,7 @@ export default async function RepositorySelection({ searchParams }: { searchPara
   const mode = entryMode();
   if (mode === "unavailable") redirect("/login");
   const account = accountEntry();
+  const navigation = account.email ? <AccountHeader /> : <SiteHeader><SignOut /></SiteHeader>;
   const request = await headers();
   const failure = account.github ? githubFailure((await searchParams)?.github) : null;
   let githubId: string | null = null;
@@ -34,7 +36,7 @@ export default async function RepositorySelection({ searchParams }: { searchPara
     if (!linked || !verified) {
       return (
         <>
-          <SiteHeader><SignOut /></SiteHeader>
+          {navigation}
           <main className="content-shell" id="content" tabIndex={-1}>
             <h1>{linked ? "Confirm your GitHub identity" : "No repositories yet"}</h1>
             <p className="lede" style={{ overflowWrap: "anywhere" }}>Signed in as <bdi>{identity.email ?? identity.name}</bdi>.</p>
@@ -60,7 +62,7 @@ export default async function RepositorySelection({ searchParams }: { searchPara
 
   return (
     <>
-      <SiteHeader><SignOut /></SiteHeader>
+      {navigation}
       <main className="content-shell" id="content" tabIndex={-1}>
         <h1>Repositories</h1>
         {githubId && <p>Your GitHub user ID · <strong>{githubId}</strong></p>}

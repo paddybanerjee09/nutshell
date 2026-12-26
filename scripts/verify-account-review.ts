@@ -85,6 +85,24 @@ export async function verifyAccountReview(viewerKey: string): Promise<void> {
 
         stage = journey + " fixture denial";
         await verifyFixtureDenial(page);
+        stage = journey + " account settings";
+        await page.getByRole("link", { name: "Account settings" }).press("Enter");
+        await page.getByRole("heading", { name: "Account settings" }).waitFor();
+        await page.getByText("GitHub connections are off for this installation.").waitFor();
+        const profile = page.getByLabel("Display name");
+        const zone = page.getByLabel("Time zone");
+        if (signup) {
+          const save = page.getByRole("button", { name: "Save profile", disabled: false });
+          await save.waitFor();
+          await profile.fill("Private reviewer");
+          await zone.selectOption("Europe/London");
+          await save.press("Enter");
+          await page.getByText("Profile saved.", { exact: true }).waitFor();
+        } else {
+          assert.equal(await profile.inputValue(), "Private reviewer");
+          assert.equal(await zone.inputValue(), "Europe/London");
+        }
+        await checkWidth(page);
         stage = journey + " sign-out";
         await page.getByRole("button", { name: "Sign out" }).click();
         await page.waitForURL(app + "/login");

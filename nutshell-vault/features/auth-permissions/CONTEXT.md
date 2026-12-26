@@ -1,6 +1,6 @@
 ---
 id: feature-auth-permissions
-date: "2026-12-25"
+date: "2026-12-26"
 status: active
 tags: [feature, auth, permissions, isolation]
 ---
@@ -11,11 +11,17 @@ The local login creates standard Better Auth database sessions for three fixture
 
 ## Decision
 
+[Account controls](../../../packages/core/src/account-controls.ts) separate profile edits, session revocation, email enrollment and unlinking. [Migration 0019](../../../packages/server/migrations/0019_account_controls.sql) stores a time zone preference and one verification challenge per account. The challenge is tied to its requesting session and expires within five minutes. Removing the session removes its challenge. Internal GitHub addresses cannot receive a code.
+
+[Account settings](../../../packages/server/src/account-controls.ts) return browser family, UTC timestamps and opaque references specific to the requesting session for at most 50 active sessions. A user may sign out one other session or all others. Unlink requires an independently verified login, proof of the same GitHub identity, an unchanged workspace count and no active ownership. Unlinking ends the other sessions, withdraws pending offers, audits each departure and removes local GitHub credentials. It leaves the GitHub App installed.
+
 The [session proof](../../../packages/server/src/github-session-proof.ts) ties a new session to an exact GitHub account row and numeric ID. A second session of the same user does not inherit proof. The [migration](../../../packages/server/migrations/0015_github_session_proof.sql) enforces one GitHub identity per user and one owner per identity. Resolve pre-existing duplicates with the owner before migration. Never silently delete or transfer a binding. GitHub-first internal identifiers under `github.nutshell.invalid` are ineligible for OTP.
 
-The [pending GitHub identity](../../../packages/server/src/github-identity-flow.ts) uses one-use database records, PKCE and a separate browser cookie. Requests expire after ten minutes and previews after five. Confirmation re-reads the numeric ID and handle with the same grant. [Account binding](../../../packages/server/src/linked-account.ts) serializes competing claims and checks the initiating session again. Provider tokens remain encrypted in pending and confirmed records.
+The [pending GitHub identity](../../../packages/server/src/github-identity-flow.ts) uses one-use database records, PKCE and a separate browser cookie. Requests expire after ten minutes and previews after five. The encrypted request and confirmation retain the expected GitHub account row or its absence. A replaced link or a pending record from an earlier build requires restarting sign-in. Confirmation re-reads the numeric ID and handle with the same grant. [Account binding](../../../packages/server/src/linked-account.ts) serializes competing claims and checks the initiating session again. Provider tokens remain encrypted in pending and confirmed records.
 
 The [private release account decision](../../decisions/2026-12-25-account-and-workspace-access.md) separates signup from access to repositories. The [workspace policy](../../../packages/core/src/workspace-access.ts) accepts only fixed roles and strict commands. Check membership and current repository access first. Derive resource ownership, group participation and assignee eligibility from trusted records.
+
+The [settings endpoint](../../../apps/web/src/app/api/account/route.ts) checks the origin and the initiating session reference before a write. [First-email verification](../../../packages/server/src/account-email.ts) requires proof of the current GitHub identity, a new address and the original session. One challenge allows three attempts, with a minute between sends. Sign-in and enrollment codes have separate purposes. An existing address never moves between accounts.
 
 The [local mail viewer](../../../packages/server/src/review-mail.ts) accepts codes with a separate internal key over certificate-pinned HTTPS. A local viewer key opens the HTML and text messages in memory for five minutes. Anyone holding this key can impersonate a review user. Never use captured mail as evidence of external mailbox control or a GitHub identity.
 
@@ -25,9 +31,9 @@ The [fixture read guard](../../../apps/web/src/app/api/fixture-read.ts) rejects 
 
 Email review uses the Better Auth email OTP plugin with an explicit route allowlist, origin and size limits, hashed codes, three attempts and a five-minute expiry. Only the HttpOnly cookie carries the session token to the browser. A delivery error invalidates the code. Per-process throttling resets on restart. Review requires a dedicated local database and loopback TLS. The default email-only configuration rejects GitHub credentials.
 
-Explicit linked review also requires full App settings. The [confirmation endpoint](../../../packages/server/src/identity-auth.ts) rotates the session and binds provider proof only after consent. A stale confirmation must not clear a newer cookie. Every linked review repository request checks this proof before provider operations. Discovery and linking do not create membership. Live provider consent and external mailbox ownership are unverified.
+Explicit linked review also requires full App settings. The [confirmation endpoint](../../../packages/server/src/identity-auth.ts) rotates the session and binds provider proof only after consent. It locks the user and checks the exact account plus the initiating session before granting proof and consuming that prior session together. A stale confirmation must not clear a newer cookie. Every linked review repository request checks this proof before provider operations. Discovery and linking do not create membership. Live provider consent and external mailbox ownership are unverified.
 
-[Migration 0016](../../../packages/server/migrations/0016_workspace_access.sql) binds existing live memberships to matching linked GitHub IDs as Viewers. Unbound rows cannot authorize live requests. A unique index limits a repository to one active Owner. The [membership service](../../../packages/server/src/workspace-membership.ts) locks the current installation, repository, epoch, session and identity, consumes offers once and commits an audit record in the same transaction. Ownership changes cancel older invitations. Membership removal requires a fresh invitation to return.
+[Migration 0016](../../../packages/server/migrations/0016_workspace_access.sql) binds existing live memberships to matching linked GitHub IDs as Viewers. Unbound rows cannot authorize live requests. A unique index limits a repository to one active Owner. The [membership service](../../../packages/server/src/workspace-membership.ts) locks the current installation, repository, epoch, session and identity, consumes offers once and commits an audit record in the same transaction. Creating an offer locks and rechecks the exact recipient account row that passed provider eligibility. Do not issue an offer for an incompatible prior identity. Ownership changes cancel older invitations. Membership removal requires a fresh invitation to return.
 
 Follow [R-08 accounts and access](../../../SPEC.md#11-r-08-accounts-access-and-github-integration) and [R-11 security](../../../SPEC.md#14-r-11-security-and-correctness-constraints). Local personas must exercise real centralized authorization; live GitHub acceptance remains separate.
 
@@ -56,6 +62,8 @@ An explicit connection revalidates current user access before any local write. T
 An Owner can invite a linked GitHub ID after a current read check. A recipient sees only their own pending offers after a fresh provider check. Acceptance checks the same identity and current access again. Transfer requires an existing teammate with current administrator and write permission, checked on offer and acceptance. The former Owner becomes Manager. No invitation grants permission to open workspace data before acceptance.
 
 ## Consequences
+
+In the real-account [settings page](../../../apps/web/src/app/app/account/page.tsx), set a display name and IANA time zone, review session creation and expiry in UTC, verify an address or review GitHub unlinking. A new email session requires fresh GitHub sign-in to see the connection or use a workspace. Confirming a destructive action always shows its impact first.
 
 In email review, Get started and Sign in both request codes. A new address creates an account on successful verification. The repository page shows the session address and an empty state with sign-out. Requesting another code replaces the previous message. GitHub-only configurations keep the existing OAuth flow.
 

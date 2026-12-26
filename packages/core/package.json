@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./account-controls": "./src/account-controls.ts",
     "./agent-source": "./src/agent-source.ts",
     "./visual-history": "./src/visual-history.ts",
     "./change-validation": "./src/repository-change-validation.ts",

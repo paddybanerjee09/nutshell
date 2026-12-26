@@ -6,6 +6,7 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { changeControls } from "./account-controls.ts";
 import { requireLocalDatabaseUrl } from "./config.ts";
 import type { GitHubLiveAssociation } from "./github-live-access.ts";
 import { bindGitHubProof } from "./github-session-proof.ts";
@@ -17,11 +18,13 @@ import {
   applyWorkspaceCommand, listPendingInvites, readPendingInvite, readWorkspaceAccess, type WorkspaceActor,
 } from "./workspace-membership.ts";
 
-it("rejects owner injection and malformed identities before any database operation", async () => {
+it("rejects owner injection, malformed identities and missing verified recipients before any database operation", async () => {
   const db = drizzle.mock();
   const transaction = vi.spyOn(db, "transaction");
   for (const command of [
     { action: "invite", githubId: "22", role: "owner" },
+    { action: "invite", githubId: "22", role: "member" },
+    { action: "transfer", githubId: "22" },
     { action: "role", githubId: "22", role: "owner" },
     { action: "remove", githubId: "022" },
     { action: "accept", id: randomUUID(), role: "manager" },
@@ -94,12 +97,12 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("workspace access in Postgr
     return actor;
   }
 
-  async function command(actor: WorkspaceActor, input: WorkspaceCommand) {
-    return (await applyWorkspaceCommand(db, actor, input)).status;
+  async function command(actor: WorkspaceActor, input: WorkspaceCommand, target?: Pick<WorkspaceActor, "userId" | "accountRowId">) {
+    return (await applyWorkspaceCommand(db, actor, input, target)).status;
   }
 
   async function invite(owner: WorkspaceActor, recipient: WorkspaceActor, role: InviteRole = "member") {
-    expect(await command(owner, { action: "invite", role, githubId: recipient.githubId })).toBe("ok");
+    expect(await command(owner, { action: "invite", role, githubId: recipient.githubId }, recipient)).toBe("ok");
     const [offer] = await listPendingInvites(db, recipient.githubId);
     expect(offer).toMatchObject({ githubId: recipient.githubId, repositoryId: owner.association.repositoryId, role });
     return offer!;
@@ -123,7 +126,7 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("workspace access in Postgr
     const other = await participant(scope, "manager");
     const offer = await invite(owner, recipient, "manager");
     expect(Math.abs(Date.parse(offer.expiresAt) - Date.now() - 7 * 86_400_000)).toBeLessThan(10_000);
-    expect(await command(owner, { action: "invite", role: "viewer", githubId: recipient.githubId })).toBe("conflict");
+    expect(await command(owner, { action: "invite", role: "viewer", githubId: recipient.githubId }, recipient)).toBe("conflict");
     expect(await readWorkspaceAccess(db, recipient)).toBeNull();
     expect(await readPendingInvite(db, recipient, offer.id)).toMatchObject({ id: offer.id, role: "manager" });
     expect(await readPendingInvite(db, other, offer.id)).toBeNull();
@@ -142,6 +145,42 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("workspace access in Postgr
       { action: "invite", actorGithubId: owner.githubId, targetGithubId: recipient.githubId, role: "manager" },
       { action: "accept", actorGithubId: recipient.githubId, role: "manager" },
     ]);
+  });
+
+  it("cannot leave a pending invitation after unlink or reuse a stale provider check after relinking", async () => {
+    const scope = await connection();
+    const owner = await participant(scope, "owner");
+    const recipient = await participant(scope);
+    const { userId, githubId } = recipient;
+    const invite = { action: "invite", role: "member", githubId } as const;
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, userId));
+    const [invited, unlinked] = await Promise.all([
+      command(owner, invite, recipient),
+      changeControls(db, recipient, randomBytes(32).toString("base64url"), { action: "unlink", githubId, leaveCount: 0 }),
+    ]);
+    expect(unlinked).toBe("ok");
+    expect(["ok", "denied"]).toContain(invited);
+    const pending = () => db.select().from(workspaceOffer).where(eq(workspaceOffer.githubId, githubId));
+    expect(await pending()).toHaveLength(0);
+    expect(await command(owner, invite, recipient)).toBe("denied");
+    const accountRowId = randomUUID();
+    await db.insert(account).values({ id: accountRowId, providerId: "github", accountId: githubId,
+      userId, accessToken: randomUUID(), refreshToken: randomUUID() });
+    expect(await command(owner, invite, recipient)).toBe("denied");
+    expect(await command(owner, invite, { userId: owner.userId, accountRowId })).toBe("denied");
+    expect(await pending()).toHaveLength(0);
+    expect(await command(owner, invite, { userId, accountRowId })).toBe("ok");
+  });
+
+  it("declines an invitation for an inactive member linked under a different GitHub ID", async () => {
+    const scope = await connection();
+    const owner = await participant(scope, "owner");
+    const recipient = await participant(scope);
+    await db.insert(membership).values({ repositoryId: scope.repositoryId, userId: recipient.userId,
+      githubId: String(nextId++), role: "member", active: false });
+    expect(await command(owner, { action: "invite", role: "member", githubId: recipient.githubId }, recipient)).toBe("denied");
+    expect(await listPendingInvites(db, recipient.githubId)).toEqual([]);
+    expect(await db.select().from(workspaceAudit).where(eq(workspaceAudit.repositoryId, scope.repositoryId))).toEqual([]);
   });
 
   it("enforces revocation, decline and expiration without enrolling the recipient", async () => {
@@ -207,7 +246,7 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("workspace access in Postgr
     expect(await command(owner, { action: "role", githubId, role: "viewer" })).toBe("ok");
     expect((await readWorkspaceAccess(db, recipient))?.role).toBe("viewer");
     expect(await command(recipient, { action: "role", githubId, role: "manager" })).toBe("denied");
-    expect(await command(owner, { action: "transfer", githubId })).toBe("ok");
+    expect(await command(owner, { action: "transfer", githubId }, recipient)).toBe("ok");
     const transfer = (await readWorkspaceAccess(db, recipient))!.transfer!;
     expect(await command(owner, { action: "remove", githubId })).toBe("ok");
     expect(await readWorkspaceAccess(db, recipient)).toBeNull();
@@ -225,14 +264,14 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("workspace access in Postgr
     const manager = await participant(scope, "manager");
     const outsider = await participant(scope);
     await expect(db.update(membership).set({ role: "owner" }).where(eq(membership.userId, recipient.userId))).rejects.toThrow();
-    expect(await command(owner, { action: "transfer", githubId: outsider.githubId })).toBe("conflict");
+    expect(await command(owner, { action: "transfer", githubId: outsider.githubId }, outsider)).toBe("conflict");
     const invitation = await invite(owner, outsider);
     const transfer = { action: "transfer", githubId: recipient.githubId } as const;
-    expect(await command(owner, transfer)).toBe("ok");
+    expect(await command(owner, transfer, recipient)).toBe("ok");
     const cancelled = (await readWorkspaceAccess(db, owner))!.transfer!;
     expect(await command(owner, { action: "cancel-transfer", id: cancelled.id })).toBe("ok");
-    expect(await command(owner, transfer)).toBe("ok");
-    expect(await command(owner, { action: "transfer", githubId: manager.githubId })).toBe("conflict");
+    expect(await command(owner, transfer, recipient)).toBe("ok");
+    expect(await command(owner, { action: "transfer", githubId: manager.githubId }, manager)).toBe("conflict");
     const pending = (await readWorkspaceAccess(db, recipient))!.transfer!;
     expect((await readWorkspaceAccess(db, manager))?.transfer).toBeNull();
     expect(await listPendingInvites(db, recipient.githubId)).toEqual([]);
@@ -254,7 +293,7 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("workspace access in Postgr
     const scope = await connection();
     const owner = await participant(scope, "owner");
     const recipient = { ...await participant(scope, "member"), admin: true };
-    expect(await command(owner, { action: "transfer", githubId: recipient.githubId })).toBe("ok");
+    expect(await command(owner, { action: "transfer", githubId: recipient.githubId }, recipient)).toBe("ok");
     const pending = (await readWorkspaceAccess(db, recipient))!.transfer!;
     const accept = { action: "accept-transfer", id: pending.id } as const;
     await db.transaction(async tx => {

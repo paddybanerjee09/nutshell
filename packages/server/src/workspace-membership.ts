@@ -25,6 +25,8 @@ export type WorkspaceActor = {
   association: GitHubLiveAssociation;
 };
 
+type VerifiedRecipient = Pick<WorkspaceActor, "userId" | "accountRowId">;
+
 function offerScope({ association }: WorkspaceActor) {
   return and(eq(workspaceOffer.repositoryId, association.repositoryId), eq(workspaceOffer.connectionEpoch, association.connectionEpoch));
 }
@@ -40,11 +42,21 @@ function currentIssuer() {
 
 // Serialize changes on the repository, including for recipients who have no membership row yet.
 // Match the lock order of connection, account revocation and installation revocation.
-async function lockScope(tx: Transaction, actor: WorkspaceActor, write: boolean) {
+async function lockScope(tx: Transaction, actor: WorkspaceActor, write: boolean,
+  recipient?: VerifiedRecipient & { githubId: string }) {
   const { repositoryId, installationId, connectionEpoch, ownerId, repositoryNodeId } = actor.association;
   await tx.execute(sql`select set_config('lock_timeout', '4s', true), set_config('statement_timeout', '5s', true)`);
   const [person] = await tx.select({ id: user.id }).from(user).where(eq(user.id, actor.userId)).for("share");
   if (!person) return false;
+  if (recipient) {
+    // Unlink locks the GitHub account before repositories and deletes its
+    // offers. A later relink must never inherit an in-flight invitation.
+    const [binding] = await tx.select({ id: account.id }).from(account)
+      .where(and(eq(account.id, recipient.accountRowId), eq(account.userId, recipient.userId),
+        eq(account.providerId, "github"), eq(account.accountId, recipient.githubId),
+        isNotNull(account.accessToken), isNotNull(account.refreshToken))).for("share");
+    if (!binding) return false;
+  }
   const [installed] = await tx.select({ id: installation.id }).from(installation)
     .where(and(eq(installation.id, installationId), eq(installation.active, true))).for("share");
   if (!installed) return false;
@@ -142,15 +154,24 @@ async function cancelOffers(tx: Transaction, actor: WorkspaceActor, target?: str
 }
 
 async function manageMember(tx: Transaction, actor: WorkspaceActor,
-  command: Extract<WorkspaceCommand, { githubId: string }>): Promise<WorkspaceResult> {
+  command: Extract<WorkspaceCommand, { githubId: string }>, recipient?: VerifiedRecipient): Promise<WorkspaceResult> {
   const { repositoryId, connectionEpoch } = actor.association;
   const { action, githubId } = command;
   if (githubId === actor.githubId) return { status: "denied" };
   const target = activeMember(repositoryId, githubId);
-  const [member] = await tx.select({ role: membership.role }).from(membership).where(target).for("update");
+  const [member] = await tx.select({ role: membership.role, userId: membership.userId })
+    .from(membership).where(target).for("update");
   if (member?.role === "owner") return { status: "denied" };
   if (action === "invite" || action === "transfer") {
+    if (!recipient) return { status: "denied" };
     if (action === "invite" ? Boolean(member) : !member) return { status: "conflict" };
+    if (action === "invite") {
+      // Acceptance can only reactivate the original identity. Do not issue
+      // an unusable offer or expose the recipient's former GitHub ID.
+      const [previous] = await tx.select({ githubId: membership.githubId }).from(membership)
+        .where(and(eq(membership.repositoryId, repositoryId), eq(membership.userId, recipient.userId))).for("update");
+      if (previous && previous.githubId !== githubId) return { status: "denied" };
+    } else if (member?.userId !== recipient.userId) return { status: "denied" };
     const role = action === "invite" ? command.role : "owner";
     await tx.delete(workspaceOffer).where(and(offerScope(actor), lte(workspaceOffer.expiresAt, sql`clock_timestamp()`)));
     const [offer] = await tx.insert(workspaceOffer)
@@ -203,17 +224,23 @@ async function resolveOffer(tx: Transaction, actor: WorkspaceActor, role: Worksp
   return { status: "ok" };
 }
 
-export async function applyWorkspaceCommand(db: NodePgDatabase, actor: WorkspaceActor, command: WorkspaceCommand): Promise<WorkspaceResult> {
+export async function applyWorkspaceCommand(db: NodePgDatabase, actor: WorkspaceActor, command: WorkspaceCommand,
+  recipient?: VerifiedRecipient): Promise<WorkspaceResult> {
   const parsed = workspaceCommandSchema.safeParse(command);
   if (!parsed.success) return { status: "denied" };
+  const { action } = parsed.data;
+  let target: (VerifiedRecipient & { githubId: string }) | undefined;
+  if (action === "invite" || action === "transfer") {
+    if (!recipient?.userId || !recipient.accountRowId) return { status: "denied" };
+    target = { ...recipient, githubId: parsed.data.githubId };
+  }
   try {
     return await db.transaction(async (tx): Promise<WorkspaceResult> => {
-      if (!await lockScope(tx, actor, true)) return { status: "denied" };
+      if (!await lockScope(tx, actor, true, target)) return { status: "denied" };
       const role = await actorRole(tx, actor);
-      const { action } = parsed.data;
       if (action !== "accept" && action !== "decline" && action !== "accept-transfer"
         && (!role || !canInWorkspace(role, "manage-access"))) return { status: "denied" };
-      return "id" in parsed.data ? resolveOffer(tx, actor, role, parsed.data) : manageMember(tx, actor, parsed.data);
+      return "id" in parsed.data ? resolveOffer(tx, actor, role, parsed.data) : manageMember(tx, actor, parsed.data, target);
     });
   } catch {
     return { status: "unavailable" };

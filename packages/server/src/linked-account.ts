@@ -2,15 +2,15 @@ import { randomUUID } from "node:crypto";
 import { symmetricEncrypt } from "better-auth/crypto";
 import { and, eq, gt, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { validGitHubAppToken, type GitHubAppOAuthTokens } from "./github-app-auth.ts";
+import { validGitHubAppToken } from "./github-app-auth.ts";
+import type { ConfirmedGitHubIdentity } from "./github-identity-flow.ts";
 import { account, session, user } from "./schema.ts";
 
 type Actor = { userId: string; sessionId: string };
-type Identity = { githubId: string; login: string; tokens: GitHubAppOAuthTokens };
-type Confirmation = { status: "ready"; userId: string } | { status: "conflict" | "unavailable" };
+type Confirmation = { status: "ready"; userId: string; accountRowId: string } | { status: "conflict" | "unavailable" };
 class BindingConflict extends Error {}
 
-export async function confirmGitHubIdentity(db: NodePgDatabase, actor: Actor | null, identity: Identity,
+export async function confirmGitHubIdentity(db: NodePgDatabase, actor: Actor | null, identity: ConfirmedGitHubIdentity,
   key: Parameters<typeof symmetricEncrypt>[0]["key"]): Promise<Confirmation> {
   try {
     const { githubId, login, tokens } = identity;
@@ -51,9 +51,11 @@ export async function confirmGitHubIdentity(db: NodePgDatabase, actor: Actor | n
           if (!current) return { status: "unavailable" };
         }
         if (duplicate || (bound && (bound.userId !== userId || bound.githubId !== githubId))) return { status: "conflict" };
+        // A concurrent unlink or replacement can complete during provider verification.
+        if (actor && (bound?.id ?? null) !== identity.expectedAccountRowId) return { status: "unavailable" };
         if (bound) {
           await tx.update(account).set(credentials).where(eq(account.id, bound.id));
-          return { status: "ready", userId };
+          return { status: "ready", userId, accountRowId: bound.id };
         }
         if (known || !actor || !owner.verified) return { status: "unavailable" };
       } else {
@@ -67,7 +69,7 @@ export async function confirmGitHubIdentity(db: NodePgDatabase, actor: Actor | n
         id: randomUUID(), userId, providerId: "github", accountId: githubId, ...credentials,
       }).onConflictDoNothing().returning({ id: account.id });
       if (!linked) throw new BindingConflict(); // Roll back any newly inserted user as well.
-      return { status: "ready", userId };
+      return { status: "ready", userId, accountRowId: linked.id };
     });
   } catch (error) {
     return { status: error instanceof BindingConflict ? "conflict" : "unavailable" };

@@ -3,6 +3,7 @@ import { verifyConnectedWork, verifyReadOnlyWork } from "./verify-connected-work
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "playwright";
 import { checkWidth, isolatedPage, readCode } from "./verify-account-review.ts";
+import { verifyAccountControls } from "./verify-account-controls.ts";
 
 const app = "https://127.0.0.1:3443";
 const viewer = "https://127.0.0.1:3444";
@@ -55,7 +56,8 @@ async function confirm(page: Page, label: string, expected = 200) {
 }
 
 type VisualOptions = { directory: string; webhookKey: string; workOnly: boolean };
-async function verifyMembership(browser: Browser, owner: Page, stage: (name: string) => void, visual?: VisualOptions) {
+async function verifyMembership(browser: Browser, owner: Page, stage: (name: string) => void,
+  inbox: Page, viewerKey: string, visual?: VisualOptions) {
   stage("GitHub first reader signup");
   const reader = await isolatedPage(browser, app);
   const checkAuthorization = await controlledAuthorization(reader, "controlled-reader");
@@ -192,6 +194,7 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   await connect(reader);
   await reader.getByRole("alert").filter({ hasText: "ask the Owner" }).waitFor();
   await checkWidth(reader);
+  await verifyAccountControls(browser, owner, reader, inbox, viewerKey, stage);
   await button(reader, "Sign out").click();
   await reader.waitForURL(app + "/login");
   await reader.context().close();
@@ -248,7 +251,7 @@ export async function verifyLinkedBrowser(viewerKey: string, visual?: VisualOpti
         await page.getByText("No repositories are available yet.", { exact: true }).waitFor();
         await button("Find GitHub repositories").waitFor();
         await checkWidth(page);
-        if (!signup) await verifyMembership(browser, page, name => { stage = name; }, visual);
+        if (!signup) await verifyMembership(browser, page, name => { stage = name; }, inbox, viewerKey, visual);
         stage = journey + " sign-out";
         await button("Sign out").click();
         await page.waitForURL(app + "/login");
