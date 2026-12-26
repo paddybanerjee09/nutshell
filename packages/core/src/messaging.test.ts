@@ -20,7 +20,9 @@ it("requires a room and positive bounded position for earlier history", () => {
 
 it("requires a client send ID and bounded plain text, with no client authorship or access flags", () => {
   expect(boardCommandSchema.parse(send)).toEqual(send);
+  expect(boardCommandSchema.safeParse({ ...send, body: "Label\tvalue" }).success).toBe(true);
   for (const changes of [{ body: " " }, { body: "a".repeat(4001) }, { body: "a\u0000" }, { body: "x\u202ey" },
+    { body: "a\rb" }, { body: "a\u0085b" },
     { nonce: "" }, { authorId: "someone" }, { lead: true }, { userId: "target" }, { attachment: "file" }]) {
     expect(boardCommandSchema.safeParse({ ...send, ...changes }).success).toBe(false);
   }

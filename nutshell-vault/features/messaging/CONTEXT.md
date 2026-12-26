@@ -11,7 +11,7 @@ Every connected repository needs a shared conversation, direct messages and invi
 
 ## Decision
 
-Use chronological plain-text conversations. Shared board history is available to current readers. Viewers can read the board. Contributors can post and contact active contributors. An Owner or Manager can remove a board post. Private conversations require participation regardless of role.
+Use chronological plain-text conversations. Allow tabs and newlines. Reject other control characters and bidirectional overrides in message text. Shared board history is available to current readers. Viewers can read the board. Contributors can post and contact active contributors. An Owner or Manager can remove a board post. Private conversations require participation regardless of role.
 
 [Migration 0021](../../../packages/server/migrations/0021_repository_messaging.sql) provisions one board per connected repository epoch, including existing connections. A pair can have only one open direct conversation in that scope. Each room has a sequence counter, author-scoped send IDs for retries and versioned messages. Keep read progress separate from message edits.
 

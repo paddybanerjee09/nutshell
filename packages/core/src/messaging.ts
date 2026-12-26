@@ -6,7 +6,7 @@ const roomId = z.uuid();
 const userId = z.string().min(1).max(128).regex(/^[^\p{C}\s]+$/u);
 const sequence = z.int().positive().max(2_147_483_647);
 const content = z.string().trim().min(1).max(4000)
-  .refine(value => value.isWellFormed() && !/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(value));
+  .refine(value => value.isWellFormed() && !/(?![\t\n])[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(value));
 const name = z.string().trim().min(1).max(64).refine(value => value.isWellFormed() && !/[\p{Cc}\p{Cf}]/u.test(value));
 export const boardQuerySchema = z.strictObject({ room: roomId.optional(), before: z.string().regex(/^[1-9]\d{0,9}$/u)
   .transform(Number).pipe(z.int().positive().max(2_147_483_648)).optional() }).refine(value => !value.before || value.room);
