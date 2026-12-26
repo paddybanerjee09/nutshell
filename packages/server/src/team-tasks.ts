@@ -1,16 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type { RepositoryProjection } from "@nutshell/core/snapshot";
+import { teamTaskIdSchema, teamTaskSearchSchema, type TeamTaskSearch } from "@nutshell/core/team-search";
 import { canInWorkspace, type WorkspaceRole } from "@nutshell/core/workspace-access";
-import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { fixturePolicyVersion, fixtureSchemaVersion } from "./fixture-sync.ts";
 import {
   account, fixtureSnapshot, fixtureState, githubIndexState, githubSnapshot, membership, providerGrant, teamTask, teamTaskStatuses, user,
 } from "./schema.ts";
 import { withTeamAccess, type TeamScope } from "./team-access.ts";
+import { containsText, teamPage } from "./team-page.ts";
 import { recordTaskEvents } from "./task-events.ts";
 
-export { teamTaskStatuses };
+export { teamTaskIdSchema, teamTaskStatuses };
 export const teamTaskLimits = { title: 160, description: 4000, blocker: 1000, references: 32 } as const;
 const maximumVersion = 2_147_483_647;
 const listLimit = 200;
@@ -25,7 +27,6 @@ function uniqueRefs<Value extends string | number>(entry: z.ZodType<Value>) {
 
 const repositoryNumber = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const taskVersion = z.number().int().positive().max(maximumVersion);
-export const teamTaskIdSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u, "Use a valid task ID.");
 
 export const createTeamTaskSchema = z.strictObject({
   title: taskText(teamTaskLimits.title).refine((title) => title.trim().length > 0, "Enter a task title."),
@@ -64,6 +65,7 @@ export type TeamTaskList = {
   entities: TeamTaskEntity[];
   sourceRevision: string | null;
   truncated: boolean;
+  nextCursor?: string;
 };
 export type TeamTaskConflict = {
   status: "conflict";
@@ -199,19 +201,47 @@ function blockerError({ status, blocker }: MutableTask) {
 
 export async function listTeamTasks(headers: Headers, repositoryId: string, focusTaskId?: string): Promise<TeamTaskList | ErrorResult> {
   if (focusTaskId !== undefined && !teamTaskIdSchema.safeParse(focusTaskId).success) return reject("invalid", "Use a valid task ID.");
+  return readTasks(headers, repositoryId, { focusTaskId }, false);
+}
+
+export async function searchTeamTasks(headers: Headers, repositoryId: string, input: unknown): Promise<TeamTaskList | ErrorResult> {
+  const parsed = teamTaskSearchSchema.safeParse(input);
+  if (!parsed.success) return reject("invalid", "Check the task search and filters.");
+  return readTasks(headers, repositoryId, parsed.data, true);
+}
+
+function taskFilters({ q, status, assignee, deadline, today }: TeamTaskSearch) {
+  const date = teamTask.deadline;
+  return and(
+    q ? or(containsText(teamTask.title, q), containsText(teamTask.description, q), containsText(teamTask.blocker, q)) : undefined,
+    status ? eq(teamTask.status, status) : undefined,
+    assignee === "unassigned" ? isNull(teamTask.assigneeId) : assignee ? eq(teamTask.assigneeId, assignee) : undefined,
+    deadline === "none" ? isNull(date) : undefined,
+    deadline === "today" && today ? eq(date, today) : undefined,
+    deadline === "overdue" && today ? and(lt(date, today), ne(teamTask.status, "done")) : undefined,
+    deadline === "upcoming" && today ? and(gt(date, today), ne(teamTask.status, "done")) : undefined,
+  );
+}
+
+async function readTasks(headers: Headers, repositoryId: string, query: TeamTaskSearch, sessionBound: boolean) {
   return await withTeamAccess<TeamTaskList | ErrorResult>(headers, repositoryId, async (scope) => {
     if (scope.role && !canInWorkspace(scope.role, "read-shared")) return unavailableRepository();
-    const order = [desc(teamTask.updatedAt), asc(teamTask.id)];
-    if (focusTaskId) order.unshift(desc(eq(teamTask.id, focusTaskId)));
-    const rows = await scope.tx.select().from(teamTask).where(scopeFilter(scope))
-      .orderBy(...order).limit(listLimit + 1);
+    const page = await teamPage(scope, teamTask, query, listLimit);
+    if (!page) return reject("invalid", "The task list changed. Refresh tasks and try again.");
+    const { focusTaskId, cursor } = query;
+    // Fetch a deep link separately so the normal page can use the scope index
+    // instead of sorting the whole connection to move one row to the front.
+    const pin = focusTaskId && !cursor ? await scope.tx.select().from(teamTask).where(scopeFilter(scope, focusTaskId)) : [];
+    const rows = await scope.tx.select().from(teamTask).where(and(scopeFilter(scope), taskFilters(query), page.after,
+      focusTaskId ? ne(teamTask.id, focusTaskId) : undefined)).orderBy(...page.order).limit(listLimit + 1 - pin.length);
+    rows.unshift(...pin);
     const members = scope.role ? await workspaceMembers(scope).orderBy(asc(membership.githubId))
       : await fixtureMembers(scope).orderBy(asc(user.name), asc(user.id));
     const entities = await readPublishedEntities(scope);
     return { status: "ready", tasks: rows.slice(0, listLimit).map(serializeTask), members, viewerId: scope.userId,
       canManage: scope.canWrite, ...(scope.role && { workspaceRole: scope.role, sessionRef: scope.sessionRef }),
-      truncated: rows.length > listLimit, ...entities };
-  }, undefined, "read") ?? unavailableRepository();
+      ...page.metadata(rows), ...entities };
+  }, undefined, sessionBound ? "write" : "read") ?? unavailableRepository();
 }
 
 export async function createTeamTask(headers: Headers, repositoryId: string, input: unknown): Promise<CreateResult> {

@@ -3,6 +3,8 @@ import * as draft from "./repos/[repositoryId]/draft/route";
 import * as proposal from "./repos/[repositoryId]/draft-proposal/route";
 import * as history from "./repos/[repositoryId]/history/route";
 import * as memory from "./repos/[repositoryId]/history/[changeId]/route";
+import * as noteSearch from "./repos/[repositoryId]/notes/search/route";
+import * as taskSearch from "./repos/[repositoryId]/tasks/search/route";
 import * as notes from "./repos/[repositoryId]/notes/route";
 import * as note from "./repos/[repositoryId]/notes/[noteId]/route";
 import * as screenshots from "./repos/[repositoryId]/screenshots/route";
@@ -31,11 +33,11 @@ vi.mock("@nutshell/server/fixture-history", () => ({
 vi.mock("@nutshell/server/screenshot-assets", () => ({ readScreenshotAsset: fixture, uploadScreenshotAsset: fixture }));
 vi.mock("@nutshell/server/team-tasks", async (original) => ({
   ...await original<typeof import("@nutshell/server/team-tasks")>(),
-  listTeamTasks: fixture, createTeamTask: fixture, updateTeamTask: fixture, deleteTeamTask: fixture,
+  listTeamTasks: fixture, searchTeamTasks: fixture, createTeamTask: fixture, updateTeamTask: fixture, deleteTeamTask: fixture,
 }));
 vi.mock("@nutshell/server/team-notes", async (original) => ({
   ...await original<typeof import("@nutshell/server/team-notes")>(),
-  listTeamNotes: fixture, createTeamNote: fixture, updateTeamNote: fixture, deleteTeamNote: fixture,
+  listTeamNotes: fixture, searchTeamNotes: fixture, createTeamNote: fixture, updateTeamNote: fixture, deleteTeamNote: fixture,
 }));
 
 const origin = "https://localhost:3000";
@@ -64,10 +66,12 @@ const routes: Route[] = [
   ["GET", "screenshots/" + params.assetId, metadata.GET],
   ["GET", "screenshots/" + params.assetId + "/image", image.GET],
   ["GET", "tasks", tasks.GET],
+  ["POST", "tasks/search", taskSearch.POST, { q: "schedule" }],
   ["POST", "tasks", tasks.POST, { title: "Review calendar" }],
   ["PATCH", "tasks/" + params.taskId, task.PATCH, { version: 1, changes: { title: "Calendar" } }],
   ["DELETE", "tasks/" + params.taskId, task.DELETE, { version: 1 }],
   ["GET", "notes", notes.GET],
+  ["POST", "notes/search", noteSearch.POST, { q: "schedule" }],
   ["POST", "notes", notes.POST, { title: "Calendar" }],
   ["PATCH", "notes/" + params.noteId, note.PATCH, { version: 1, changes: { title: "Calendar" } }],
   ["DELETE", "notes/" + params.noteId, note.DELETE, { version: 1 }],

@@ -11,6 +11,10 @@ Connected repositories and the isolated alpha store tasks and structured team no
 
 ## Decision
 
+[Search](../../../apps/web/src/app/api/team-request.ts) sends private terms in same-origin POST bodies to the tasks and notes search endpoints. Every page rechecks access. Connected pages also require the loaded workspace session. Task matching includes title, description and blocker. Note matching uses the title and visible text within each paragraph, heading or code block, including link labels. Hidden URLs and document structure are excluded. Matching uses literal substrings, with case folding from PostgreSQL. Queries can scan the authorized connection.
+
+[Continuation tokens](../../../packages/server/src/team-page.ts) bind the viewer, connection, collection, filters and any linked task to a versioned boundary row. Changed or deleted boundaries require a refresh. A deep-linked task appears once, even when its ordinary position is past the first 200. Each page reflects committed changes at read time. Refresh to see records that moved to a newer page.
+
 The [shared search contract](../../../packages/core/src/team-search.ts) limits a literal query to 128 characters. Relative deadline filters take the viewer's calendar date. Only unfiltered continuation pages accept a linked task ID. The connection and viewer come from access checks, never the filter body. The database schema mirrors the existing connection indexes in migration 0018, ordered by modification time descending then ID ascending.
 
 [Migration 0020](../../../packages/server/migrations/0020_task_notifications.sql) separates notification history by connection and recipient. The same record tracks read state and email delivery independently. Resolve titles at read time. Store no email address or task text in the queue. A schedule revision changes on reassignment, deadline changes and reopening, keeping reminders stable through ordinary edits. Membership loss hides prior notices and cancels pending mail, including after a later rejoin.

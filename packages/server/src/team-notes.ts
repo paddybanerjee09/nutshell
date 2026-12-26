@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { teamNoteContentSchema } from "@nutshell/core/team-note-content";
+import { teamNoteSearchSchema, type TeamNoteSearch } from "@nutshell/core/team-search";
 import { canInWorkspace, type WorkspaceRole } from "@nutshell/core/workspace-access";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { teamNote } from "./schema.ts";
 import { withTeamAccess, type TeamScope } from "./team-access.ts";
+import { containsText, teamPage } from "./team-page.ts";
 
 export const teamNoteTitleLimit = 160;
 const maximumVersion = 2_147_483_647;
@@ -30,6 +32,7 @@ export type TeamNote = Omit<StoredTeamNote, "repositoryId" | "connectionEpoch" |
 export type TeamNoteList = {
   status: "ready"; notes: TeamNote[]; viewerId: string; canManage: boolean; workspaceRole?: WorkspaceRole; truncated: boolean;
   sessionRef?: string;
+  nextCursor?: string;
 };
 export type TeamNoteConflict = {
   status: "conflict";
@@ -76,14 +79,39 @@ function mayChange(scope: TeamScope, note: StoredTeamNote, action: "edit-note" |
 }
 
 export async function listTeamNotes(headers: Headers, repositoryId: string): Promise<TeamNoteList | ErrorResult> {
+  return readNotes(headers, repositoryId, {}, false);
+}
+
+export async function searchTeamNotes(headers: Headers, repositoryId: string, input: unknown): Promise<TeamNoteList | ErrorResult> {
+  const parsed = teamNoteSearchSchema.safeParse(input);
+  if (!parsed.success) return reject("invalid", "Check the note search.");
+  return readNotes(headers, repositoryId, parsed.data, true);
+}
+
+function matchesNote(q: string) {
+  // Join adjacent inline text, including the labels of links. Keep paragraphs
+  // separate and leave URLs, editor attributes and node names out of search.
+  const blockText = sql`(
+    select string_agg(coalesce(part.item->>'text', chr(10)), '' order by part.ord)
+    from jsonb_array_elements(block.node->'content') with ordinality as part(item, ord)
+  )`;
+  return or(containsText(teamNote.title, q), sql`exists (
+    select 1 from jsonb_path_query(${teamNote.content}, 'strict $.doc.**') as block(node)
+    where block.node->>'type' in ('paragraph', 'heading', 'codeBlock') and ${containsText(blockText, q)}
+  )`);
+}
+
+async function readNotes(headers: Headers, repositoryId: string, query: TeamNoteSearch, sessionBound: boolean) {
   return await withTeamAccess<TeamNoteList | ErrorResult>(headers, repositoryId, async (scope) => {
     if (scope.role && !canInWorkspace(scope.role, "read-shared")) return unavailableRepository();
-    const rows = await scope.tx.select().from(teamNote).where(noteScope(scope))
-      .orderBy(desc(teamNote.updatedAt), asc(teamNote.id)).limit(listLimit + 1);
+    const page = await teamPage(scope, teamNote, query, listLimit);
+    if (!page) return reject("invalid", "The note list changed. Refresh notes and try again.");
+    const rows = await scope.tx.select().from(teamNote).where(and(noteScope(scope), page.after, query.q ? matchesNote(query.q) : undefined))
+      .orderBy(...page.order).limit(listLimit + 1);
     return { status: "ready", notes: rows.slice(0, listLimit).map(serializeNote), viewerId: scope.userId,
       canManage: scope.canWrite, ...(scope.role && { workspaceRole: scope.role, sessionRef: scope.sessionRef }),
-      truncated: rows.length > listLimit };
-  }, undefined, "read") ?? unavailableRepository();
+      ...page.metadata(rows) };
+  }, undefined, sessionBound ? "write" : "read") ?? unavailableRepository();
 }
 
 export async function createTeamNote(headers: Headers, repositoryId: string, input: unknown): Promise<CreateResult> {

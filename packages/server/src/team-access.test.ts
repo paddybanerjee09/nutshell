@@ -2,8 +2,8 @@ import { emptyTeamNoteContent } from "@nutshell/core/team-note-content";
 import { describe, expect, it, vi } from "vitest";
 import { workspaceReference } from "./account-controls.ts";
 import { withTeamAccess } from "./team-access.ts";
-import { createTeamNote, deleteTeamNote, updateTeamNote } from "./team-notes.ts";
-import { createTeamTask, deleteTeamTask, updateTeamTask } from "./team-tasks.ts";
+import { createTeamNote, deleteTeamNote, searchTeamNotes, updateTeamNote } from "./team-notes.ts";
+import { createTeamTask, deleteTeamTask, searchTeamTasks, updateTeamTask } from "./team-tasks.ts";
 
 const locked = vi.hoisted(() => ({
   userId: "u1", sessionId: "s1", role: "owner", repositoryId: 71, connectionEpoch: 3,
@@ -40,6 +40,7 @@ describe("connected task and note access", () => {
       if (ref) headers.set("x-nutshell-session", ref);
       const edit = { version: 1, changes: { title: "Changed" } };
       const result = await Promise.all([
+        searchTeamTasks(headers, repo, { status: "todo" }), searchTeamNotes(headers, repo, { q: "private" }),
         createTeamTask(headers, repo, { title: "Task" }), createTeamNote(headers, repo, { title: "Note", content: emptyTeamNoteContent }),
         updateTeamTask(headers, repo, id, edit), updateTeamNote(headers, repo, id, edit),
         deleteTeamTask(headers, repo, id, { version: 1 }), deleteTeamNote(headers, repo, id, { version: 1 }),

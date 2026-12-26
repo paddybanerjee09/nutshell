@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "./config.ts";
 import { closeRuntime, getAuth, getSession } from "./runtime.ts";
 import { migrateAndSeed } from "./setup.ts";
-import { createTeamNote, deleteTeamNote, listTeamNotes, updateTeamNote } from "./team-notes.ts";
+import { createTeamNote, deleteTeamNote, listTeamNotes, searchTeamNotes, updateTeamNote } from "./team-notes.ts";
 
 const repositoryId = 1001;
 const repositoryKey = String(repositoryId);
@@ -122,5 +122,45 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("PostgreSQL structured team
     expect(await deleteTeamNote(reader, repositoryKey, own.note.id, { version: 3 })).toEqual({ status: "deleted", id: own.note.id });
     expect(await listTeamNotes(reader, repositoryKey)).toMatchObject({ notes: expect.not.arrayContaining([expect.objectContaining({ id: own.note.id })]) });
     expect((await db.query("SELECT head_revision, indexed_revision FROM fixture_state WHERE repository_id = $1", [repositoryId])).rows).toEqual(sourceBefore);
+  });
+
+  it("finds nested visible text past the first page without matching link targets or joining paragraphs", async () => {
+    const reader = await login("reader");
+    const ids = Array.from({ length: 53 }, () => randomUUID()).sort();
+    notes.push(...ids);
+    const batch = title + " batch";
+    const document: TeamNoteContent = { schemaVersion: 1, doc: { type: "doc", content: [
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Compass" }] },
+      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [
+        { type: "text", text: "Travel" },
+        { type: "text", text: "ogue 80%_done", marks: [{ type: "link", attrs: { href: "https://example.test/hidden-route" } }] },
+        { type: "hardBreak" }, { type: "text", text: "New line" },
+      ] }] }] },
+    ] } };
+    await db.query(`INSERT INTO team_note (id, repository_id, connection_epoch, creator_id, title, content, updated_at)
+      SELECT id, $1, CASE WHEN n = 53 THEN 1 ELSE 0 END, 'local-reader', $3,
+        CASE WHEN n >= 52 THEN $4::jsonb ELSE $5::jsonb END, '2040-01-01 00:00:00.000987+00'
+      FROM unnest($2::uuid[]) WITH ORDINALITY AS seed(id, n)`,
+    [repositoryId, ids, batch, document, paragraph("Travelogue 800done")]);
+
+    const first = await listTeamNotes(reader, repositoryKey);
+    if (first.status !== "ready" || !first.nextCursor) throw new Error("Missing note continuation.");
+    expect(first.notes.map(note => note.id)).toEqual(ids.slice(0, 50));
+    const cursor = first.nextCursor;
+    const rest = await searchTeamNotes(reader, repositoryKey, { cursor });
+    if (rest.status !== "ready") throw new Error("Missing older notes.");
+    expect(rest.notes.filter(note => note.title === batch).map(note => note.id)).toEqual(ids.slice(50, 52));
+    for (const q of ["  TRAVELOGUE 80%_done  ", "compass"]) {
+      expect(await searchTeamNotes(reader, repositoryKey, { q })).toMatchObject({ status: "ready", truncated: false, notes: [{ id: ids[51] }] });
+    }
+    for (const q of ["hidden-route", "CompassTravel", "doneNew line", "bulletList"]) {
+      expect(await searchTeamNotes(reader, repositoryKey, { q })).toMatchObject({ status: "ready", notes: [] });
+    }
+    expect(await searchTeamNotes(reader, repositoryKey, { q: batch })).toMatchObject({ status: "ready", truncated: true });
+    expect(await searchTeamNotes(reader, repositoryKey, { cursor, q: batch })).toMatchObject({ status: "invalid" });
+    expect(await searchTeamNotes(reader, repositoryKey, { cursor: cursor.slice(1) })).toMatchObject({ status: "invalid" });
+    expect(await searchTeamNotes(await login("other"), repositoryKey, { cursor })).toMatchObject({ status: "unavailable" });
+    await db.query("DELETE FROM team_note WHERE id = $1", [ids[49]]);
+    expect(await searchTeamNotes(reader, repositoryKey, { cursor })).toMatchObject({ status: "invalid" });
   });
 });
