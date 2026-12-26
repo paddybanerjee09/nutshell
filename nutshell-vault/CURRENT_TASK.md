@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: product-experience
-task_state: in_progress
-task_revision: 262
+task_state: pr_open
+task_revision: 263
 repository_id: 1467144605
 branch: feature/product-experience
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 53
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/53
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Lead owns shared system, landing page, account experience, branding, docs and in
 
 ## Consequences
 
-Source access and branch preflight passed. Open the feature PR, verify changes locally and record the tested head. Keep the app undeployed.
+Source access and branch preflight passed. PR #53 is open. Verify changes locally and record the tested head. Keep the app undeployed.
 
 ## Affected files
 

@@ -59,7 +59,7 @@ function ConfirmRemoval({ review, onConfirm, onClose }: { review: Review; onConf
       : "This private image will be removed. Any pending change that refers to it will lose its preview."}</p>
     <div className="agent-actions">
       <button className="quiet-button" type="button" onClick={() => dialog.current?.close()}>Go back</button>
-      <button className="setup-button" type="button" onClick={() => { dialog.current?.close(); onConfirm(); }}>{label}</button>
+      <button className="setup-button destructive" type="button" onClick={() => { dialog.current?.close(); onConfirm(); }}>{label}</button>
     </div>
   </dialog>;
 }
@@ -150,7 +150,7 @@ export function AgentCredentials({ repositoryId, repositoryName, sessionRef }: {
     void load({ action: "issue", name: name.trim(), days: Number(days) });
   }
 
-  return <section className="repository-setup agent-access" aria-labelledby={title}>
+  return <section className="repository-setup agent-access" id="agent-credentials" tabIndex={-1} aria-labelledby={title}>
     <h2 id={title}>Agent credentials</h2>
     <p>Give a coding agent permission to upload private screenshots for <bdi>{repositoryName}</bdi> only. The token cannot change files or publish history.</p>
     <p>Repository ID <code>{repositoryId}</code> · Accepted changes appear after indexing.</p>
@@ -164,7 +164,7 @@ export function AgentCredentials({ repositoryId, repositoryName, sessionRef }: {
     {inventory === "unavailable" && <p role="alert">Agent credentials and pending uploads are unavailable. Check Owner access and try again.</p>}
     {busy && <p role="status">Checking agent access…</p>}
     {inventory && inventory !== "unavailable" && <div aria-busy={busy}>
-      {!inventory.agents.length && <p>No agent credentials yet.</p>}
+      {!inventory.agents.length && <p className="repository-hint">No agent credentials yet.</p>}
       {inventory.agents.map(agent => {
         const expired = Date.parse(agent.expiresAt) <= Date.now();
         return <div key={agent.id} className="agent-row">
@@ -174,7 +174,7 @@ export function AgentCredentials({ repositoryId, repositoryName, sessionRef }: {
               {new Date(agent.expiresAt).toLocaleString()}
             </time>}</p>
           </div>
-          {!agent.revoked && !expired && <button className="quiet-button" type="button" disabled={busy}
+          {!agent.revoked && !expired && <button className="quiet-button destructive" type="button" disabled={busy}
             onClick={() => setReview({ command: { action: "revoke", id: agent.id }, subject: agent.name + " · " + agent.id })}>
             Revoke<span className="sr-only"> {agent.name}</span>
           </button>}
@@ -195,7 +195,7 @@ export function AgentCredentials({ repositoryId, repositoryName, sessionRef }: {
               onClick={() => setPreview(preview === item.asset_id ? "" : item.asset_id)}>
               {preview === item.asset_id ? "Hide preview" : "Preview"}<span className="sr-only"> {item.state}</span>
             </button>
-            <button className="quiet-button" type="button" disabled={busy}
+            <button className="quiet-button destructive" type="button" disabled={busy}
               onClick={() => setReview({ command: { action: "discard", assetId: item.asset_id },
                 subject: item.entity_id + " · " + item.state + " · " + item.source_revision })}>
               Discard<span className="sr-only"> {item.state}</span>

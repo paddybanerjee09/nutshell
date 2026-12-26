@@ -75,7 +75,7 @@ export function ConnectionReview({ repositoryName, selection, cancel, failed }: 
     {pending && <p role="status">{disconnect ? "Disconnecting repository…" : "Reconnecting repository…"}</p>}
     <div className="access-actions">
       <button className="quiet-button" type="button" onClick={close} disabled={pending}>Cancel</button>
-      <button className="setup-button" type="button" onClick={() => void confirm()} disabled={pending}>
+      <button className={disconnect ? "setup-button destructive" : "setup-button"} type="button" onClick={() => void confirm()} disabled={pending}>
         {disconnect ? "Confirm disconnection" : "Confirm reconnection"}
       </button>
     </div>
@@ -90,7 +90,7 @@ export function RepositoryConnection({ repositoryId, repositoryName, confirmatio
   const hydrated = useHydrated();
   const heading = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  return <section className="workspace-access repository-setup" aria-labelledby={heading}>
+  return <section id="repository-connection" tabIndex={-1} className="workspace-access repository-setup" aria-labelledby={heading}>
     <h2 id={heading}>Repository connection</h2>
     <p>Disconnecting ends access for everyone in this workspace. Your repository and GitHub App installation stay in place.</p>
     {error ? <>
@@ -98,7 +98,7 @@ export function RepositoryConnection({ repositoryId, repositoryName, confirmatio
       {(error === "unconfirmed" || error === "conflict") &&
         <a className="back-link" href={"/app/repos/" + encodeURIComponent(repositoryId)}>Review connection again</a>}
       <a className="back-link" href="/app">Check repositories</a>
-    </> : <button type="button" className="setup-button" ref={trigger} aria-haspopup="dialog" disabled={!hydrated}
+    </> : <button type="button" className="setup-button destructive" ref={trigger} aria-haspopup="dialog" disabled={!hydrated}
       onClick={() => setReview(true)}>Disconnect repository</button>}
     {review && <ConnectionReview repositoryName={repositoryName}
       selection={{ repositoryId, sessionRef: confirmation.sessionRef, action: { action: "disconnect", connectionEpoch: confirmation.connectionEpoch } }}

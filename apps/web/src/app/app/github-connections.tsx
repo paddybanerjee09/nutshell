@@ -1,5 +1,6 @@
 "use client";
 
+import { ExternalLink, FolderSearch, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
@@ -89,13 +90,14 @@ export function GitHubConnections() {
 
   return <section className="github-connections workspace-access" aria-labelledby={titleId} aria-busy={pending !== null}>
     <h2 id={titleId}>Connect GitHub repository</h2>
-    <p>The first GitHub administrator to connect a repository becomes its Nutshell Owner. To join an existing workspace, ask its Owner for an invitation.</p>
+    <p>Choose a repository where the Nutshell GitHub App is installed. The first GitHub administrator to connect it becomes its Nutshell Owner.</p>
     <div className="github-connection-actions">
-      <button type="button" className="quiet-button" onClick={() => void findRepositories()} disabled={busy}>
+      <button type="button" className={data ? "quiet-button" : "setup-button"} onClick={() => void findRepositories()} disabled={busy}>
+        {data ? <RefreshCw aria-hidden /> : <FolderSearch aria-hidden />}
         {pending === "list" ? "Finding GitHub repositories…" : error ? "Retry GitHub discovery"
           : data ? "Refresh GitHub repositories" : "Find GitHub repositories"}
       </button>
-      {data && <a className="back-link" href={data.installationUrl}>Install Nutshell on GitHub</a>}
+      {data && <a className="back-link" href={data.installationUrl}>Install Nutshell on GitHub <ExternalLink aria-hidden /></a>}
     </div>
     {data && <>
       {data.candidates.length ? <form onSubmit={event => void connect(event)}>

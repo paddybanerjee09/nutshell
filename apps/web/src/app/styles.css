@@ -108,16 +108,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
   overflow-wrap: anywhere;
 }
 
-.persona-list, .repository-list {
+.persona-list {
   margin: 24px 0 0;
   padding: 0;
   list-style: none;
   border-top: var(--ns-border-width) solid var(--ns-border-alt);
 }
 
-.persona-list li, .repository-list li { border-bottom: var(--ns-border-width) solid var(--ns-border-alt); }
+.persona-list li { border-bottom: var(--ns-border-width) solid var(--ns-border-alt); }
 
-.persona-choice, .repository-list a {
+.persona-choice {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -134,32 +134,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
   overflow-wrap: anywhere;
 }
 
-.persona-choice:hover, .repository-list a:hover, .quiet-button:hover { background: var(--ns-hover); }
+.persona-choice:hover, .quiet-button:hover { background: var(--ns-hover); }
 
-.persona-name, .repository-list small {
+.persona-name {
   color: var(--ns-muted);
   font-size: var(--ns-font-size-ui-dense);
 }
 
-.repository-list a { flex-direction: column; }
-.repository-list span { font-weight: 600; }
-
-.github-connections { margin-block-start: 24px; padding-block-start: 16px; border-top: 1px solid var(--ns-border); }
-.github-connections h2 { margin-block: 0 12px; font-size: 18px; }
-.github-connection-actions, .github-connections form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 12px; }
-.github-connections form { margin-block-start: 12px; }
-.github-connections label { display: grid; gap: 4px; max-width: 100%; font-size: 13px; }
-.github-connections select {
-  min-height: 32px;
-  width: 100%;
-  padding: 4px 8px;
-  background: var(--ns-canvas);
-  color: var(--ns-text);
-  border: 1px solid var(--ns-field-border);
-  border-radius: 4px;
-  font: inherit;
-}
-.github-connections .back-link { margin: 0; }
 .back-link { margin-bottom: 12px; }
 
 .repository-setup {

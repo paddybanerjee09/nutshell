@@ -16,7 +16,7 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
 export function BrandArtwork({ className }: { className?: string }) {
   return (
     <span className={`artwork-tile ${className ?? ""}`}>
-      <Image src={artwork} alt="" unoptimized loading="eager" />
+      <Image src={artwork} alt="" width={192} height={192} unoptimized loading="eager" />
     </span>
   );
 }
