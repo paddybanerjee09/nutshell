@@ -4,7 +4,7 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { expect, test } from "vitest";
-import { readControls, changeControls } from "./account-controls.ts";
+import { readControls, changeControls, matchesAccountSession } from "./account-controls.ts";
 import { requireLocalDatabaseUrl } from "./config.ts";
 import { account, githubSessionProof, membership, session, user } from "./schema.ts";
 
@@ -41,6 +41,10 @@ test.skipIf(process.env.NUTSHELL_VERIFY !== "1")("account changes require the cu
     expect(await read()).toMatchObject({ linked: true, githubId: null, unlinkBlock: "sign-in", leaveCount: 0 });
     await db.insert(githubSessionProof).values({ sessionId: actor.sessionId, accountRowId, githubId });
     const profile = await read();
+    const currentRef = profile!.sessions[0]!.ref;
+    expect(matchesAccountSession(secret, actor, currentRef)).toBe(true);
+    for (const stale of [other, outsider]) expect(matchesAccountSession(secret, stale, currentRef)).toBe(false);
+    expect(matchesAccountSession(secret, actor, null)).toBe(false);
     expect(profile).toMatchObject({ email: null, githubId, unlinkBlock: "email", sessions: [
       { current: true, browser: "Firefox" }, { current: false },
     ] });

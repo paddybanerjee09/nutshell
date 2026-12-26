@@ -1,4 +1,5 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { accountCommandSchema, type AccountResult } from "@nutshell/core/account-controls";
 import type { RepositoryProjection } from "@nutshell/core/snapshot";
 import {
   canInWorkspace, workspaceRequestSchema, type WorkspaceAccess, type WorkspaceCommand, type WorkspaceInvite, type WorkspaceResult,
@@ -12,6 +13,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { z } from "zod";
 import { loadConfig } from "./config.ts";
+import { changeControls, matchesAccountSession, readControls } from "./account-controls.ts";
+import { accountEmail } from "./account-email.ts";
 import { findAgentOwner, uploadAgentEvidence, type EvidenceScope } from "./agent-evidence.ts";
 import { createEmailAuthOptions } from "./email-auth.ts";
 import { createGitHubIdentityFlow } from "./github-identity-flow.ts";
@@ -131,6 +134,45 @@ export function getAuth() {
 
 export async function getSession(headers: Headers) {
   return getAuth().api.getSession({ headers });
+}
+
+export async function getAccountControls(headers: Headers) {
+  const { db, config, flow } = getRuntime();
+  if (config.mode !== "live" || !config.reviewMail) return null;
+  const actor = identityActor(await getSession(headers));
+  return actor ? readControls(db, actor, config.authSecret, !!flow) : null;
+}
+
+// Bound authenticated writes on this private instance. Email challenges additionally
+// enforce persistent attempt and cooldown limits independently of this process.
+const controlRequests = new Map<string, { until: number; count: number }>();
+function allowAccountChange(userId: string) {
+  const now = Date.now();
+  const previous = controlRequests.get(userId);
+  if (previous && previous.until > now) return ++previous.count <= 30;
+  for (const [id, data] of controlRequests) if (data.until <= now) controlRequests.delete(id);
+  if (controlRequests.size >= 4096) return false;
+  controlRequests.set(userId, { until: now + 60_000, count: 1 });
+  return true;
+}
+
+export async function updateAccountControls(headers: Headers, input: unknown): Promise<AccountResult> {
+  const { db, config, flow } = getRuntime();
+  if (config.mode !== "live" || !config.reviewMail || headers.get("origin") !== config.origin) return { status: "denied" };
+  const mail = config.reviewMail;
+  const actor = identityActor(await getSession(headers));
+  if (!actor || !matchesAccountSession(config.authSecret, actor, headers.get("x-nutshell-session"))) return { status: "denied" };
+  if (!allowAccountChange(actor.userId)) return { status: "limited" };
+  const parsed = accountCommandSchema.safeParse(input);
+  if (!parsed.success) return { status: "invalid" };
+  const command = parsed.data;
+  if (!flow && ["unlink", "send-code", "verify-email"].includes(command.action)) return { status: "denied" };
+  const status = command.action === "send-code" || command.action === "verify-email"
+    ? await accountEmail(db, actor, command, config.authSecret, (email, code) => sendReviewCode(mail, email, code, "verify-email"))
+    : await changeControls(db, actor, config.authSecret, command);
+  if (status !== "ok") return { status };
+  const account = await readControls(db, actor, config.authSecret, !!flow);
+  return account ? { status, account } : { status: "denied" };
 }
 
 export async function getIdentityStatus(headers: Headers) {
@@ -523,15 +565,15 @@ export async function listWorkspaceInvites(headers: Headers): Promise<PendingInv
 async function eligibleTarget(access: VerifiedRepository, githubId: string, adminRequired: boolean) {
   const { db, github, association } = access;
   const owner = await readWorkspaceAccess(db, workspaceActor(access));
-  if (owner?.role !== "owner" || githubId === owner.githubId) return false;
-  if (adminRequired && !owner.members.some(member => member.githubId === githubId)) return false;
-  const [target] = await db.select({ userId: account.userId }).from(account)
+  if (owner?.role !== "owner" || githubId === owner.githubId) return null;
+  if (adminRequired && !owner.members.some(member => member.githubId === githubId)) return null;
+  const [target] = await db.select({ userId: account.userId, accountRowId: account.id }).from(account)
     .where(and(eq(account.providerId, "github"), eq(account.accountId, githubId)));
-  if (!target) return false;
+  if (!target) return null;
   const resolver = createGitHubLiveAccessResolver({ getAccessToken: github.getAccessToken,
     verifyCurrentUserAccess: github.repository.verifyCurrentUserAccess });
   const grant = await resolver.resolve({ userId: target.userId, accountId: githubId, association });
-  return grant.status === "ready" && (!adminRequired || isGitHubRepositoryAdmin(grant.access));
+  return grant.status === "ready" && (!adminRequired || isGitHubRepositoryAdmin(grant.access)) ? target : null;
 }
 
 export async function changeWorkspaceAccess(headers: Headers, repositoryId: string, command: WorkspaceCommand): Promise<WorkspaceResult> {
@@ -547,8 +589,11 @@ export async function changeWorkspaceAccess(headers: Headers, repositoryId: stri
     }
     const access = await authorizeGitHubRepository(headers, repositoryId);
     if (!access) return { status: "denied" };
-    if ((request.action === "invite" || request.action === "transfer") &&
-        !await eligibleTarget(access, request.githubId, request.action === "transfer")) return { status: "denied" };
+    if (request.action === "invite" || request.action === "transfer") {
+      const target = await eligibleTarget(access, request.githubId, request.action === "transfer");
+      if (!target) return { status: "denied" };
+      return await applyWorkspaceCommand(access.db, workspaceActor(access), request, target);
+    }
     return await applyWorkspaceCommand(access.db, workspaceActor(access), request);
   } catch {
     return { status: "unavailable" };

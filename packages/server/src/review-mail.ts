@@ -4,7 +4,9 @@ import { request } from "node:https";
 import { z } from "zod";
 
 type MailEndpoint = { origin: string; captureKey: string };
-const message = z.strictObject({ email: z.email().max(254), otp: z.string().regex(/^\d{6}$/u) });
+const message = z.strictObject({
+  email: z.email().max(254), otp: z.string().regex(/^\d{6}$/u), purpose: z.literal("verify-email").optional(),
+});
 type Message = z.infer<typeof message>;
 const keyPattern = /^[A-Za-z0-9_-]{32,128}$/u;
 const maxBytes = 2048;
@@ -19,10 +21,10 @@ function endpoint({ origin, captureKey }: MailEndpoint) {
 }
 
 export async function sendReviewCode(
-  config: MailEndpoint & { ca: string }, email: string, otp: string,
+  config: MailEndpoint & { ca: string }, email: string, otp: string, purpose?: "verify-email",
 ): Promise<void> {
   const url = endpoint(config);
-  const payload = message.safeParse({ email, otp });
+  const payload = message.safeParse({ email, otp, purpose });
   if (!payload.success || !config.ca?.includes("-----BEGIN CERTIFICATE-----")) throw new Error("Invalid local mail request.");
   const body = JSON.stringify(payload.data);
   const failure = new Error("Local mail capture failed.");
@@ -67,13 +69,17 @@ function escapeHtml(text: string) {
     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
-function renderMail({ email, otp }: Message, received: Date) {
-  const intro = "Use this one-time code to sign in to Nutshell.";
+function renderMail({ email, otp, purpose }: Message, received: Date) {
+  const verify = purpose === "verify-email";
+  const subject = verify ? "Verify your email for Nutshell" : "Your Nutshell sign-in code";
+  const intro = verify
+    ? "Enter this code in account settings to add this email address to your Nutshell account."
+    : "Use this one-time code to sign in to Nutshell.";
   const expiry = "Your code expires in 5 minutes. Keep it private.";
   const advice = "If you didn’t request this code, you can ignore this email.";
   const text = [intro, otp, expiry, advice].join("\n\n");
   return `<article data-message>
-    <h2>Your Nutshell sign-in code</h2>
+    <h2>${subject}</h2>
     <div class="meta">To ${escapeHtml(email)} · <time datetime="${received.toISOString()}">${received.toUTCString()}</time></div>
     <section aria-label="HTML email">
       <p>${intro}</p><code data-otp>${otp}</code><p>${expiry}</p><p>${advice}</p>
@@ -129,16 +135,17 @@ export function createReviewMailHandler(config: MailEndpoint & { viewerKey: stri
   if (!keyPattern.test(viewerKey) || viewerKey === captureKey) throw new Error("A separate local mail viewer key is required.");
   const inbox = new Map<string, { html: string; timer: NodeJS.Timeout }>();
 
-  function remove(email: string) {
-    clearTimeout(inbox.get(email)?.timer);
-    inbox.delete(email);
+  function remove(key: string) {
+    clearTimeout(inbox.get(key)?.timer);
+    inbox.delete(key);
   }
 
   function capture(mail: Message) {
-    remove(mail.email);
+    const key = (mail.purpose ?? "sign-in") + ":" + mail.email;
+    remove(key);
     if (inbox.size >= 50) remove(inbox.keys().next().value!);
-    const timer = setTimeout(() => remove(mail.email), 5 * 60_000).unref();
-    inbox.set(mail.email, { html: renderMail(mail, new Date()), timer });
+    const timer = setTimeout(() => remove(key), 5 * 60_000).unref();
+    inbox.set(key, { html: renderMail(mail, new Date()), timer });
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -173,7 +180,7 @@ export function createReviewMailHandler(config: MailEndpoint & { viewerKey: stri
     const form = new URLSearchParams(body);
     if (form.size !== 1 || !matches(form.get("key") ?? undefined, viewerKey)) return send(403, unlock(true));
     const messages = Array.from(inbox.values(), ({ html }) => html).reverse().join("");
-    return send(200, page(`<p>Only the latest code per address appears here for five minutes.</p>
+    return send(200, page(`<p>Each address shows its latest sign-in and verification codes for five minutes.</p>
       <a href="/">Lock inbox</a>${messages || '<p role="status">No recent messages.</p>'}`));
   }
 

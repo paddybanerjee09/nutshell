@@ -15,6 +15,11 @@ function sessionReference(secret: string, actor: Actor, id: string) {
   return createHmac("sha256", secret).update(JSON.stringify(["account-session", actor.userId, actor.sessionId, id])).digest("base64url");
 }
 
+// Another tab can rotate the session cookie while a settings dialog is open.
+export function matchesAccountSession(secret: string, actor: Actor, reference: string | null) {
+  return reference === sessionReference(secret, actor, actor.sessionId);
+}
+
 function browser(agent: string | null) {
   if (!agent) return "Browser";
   if (/Edg(?:e|A|iOS)?\//u.test(agent)) return "Edge";

@@ -68,6 +68,18 @@ describe("private local inbox", () => {
     expect((await call("/")).html).toBe(locked.html);
   });
 
+  test("labels both formats of an address verification and keeps its latest code separate from sign-in", async () => {
+    const verification = { ...payload, purpose: "verify-email" };
+    for (const mail of [payload, { ...verification, otp: "111111" }, { ...verification, otp: "222222" }]) {
+      expect((await call("/capture", JSON.stringify(mail), capture)).status).toBe(204);
+    }
+    const inbox = await call("/", form, view);
+    expect(inbox.html).not.toContain("111111");
+    expect(inbox.html).toMatch(/<h2>Verify your email for Nutshell<\/h2>.*?<p>Enter this code in account settings[^<]*<\/p><code data-otp>222222<\/code>/su);
+    expect(inbox.html).toMatch(/<pre>Enter this code in account settings[^<]*222222[^<]*expires in 5 minutes/u);
+    expect(inbox.html).toMatch(/<h2>Your Nutshell sign-in code<\/h2>.*?<code data-otp>012345<\/code>/su);
+  });
+
   test("rejects cross-origin reads, forged hosts, URL parameters, duplicate fields and swapped keys", async () => {
     expect((await call("/capture", JSON.stringify(payload), capture)).status).toBe(204);
     for (const result of [
@@ -93,6 +105,7 @@ describe("private local inbox", () => {
     }
     expect((await call("/capture", body, { ...capture, "content-type": "text/plain" })).status).toBe(415);
     for (const invalid of ["{", "null", JSON.stringify({ ...payload, email: "<img>@example.test" }),
+      JSON.stringify({ ...payload, purpose: "other" }),
       JSON.stringify({ ...payload, otp: "1234" }), JSON.stringify({ ...payload, html: "<script>" })]) {
       expect((await call("/capture", invalid, capture)).status).toBe(400);
     }
@@ -132,7 +145,7 @@ describe("local capture client", () => {
   });
 
   test("pins the local certificate, limits request time and rejects redirects without forwarding", async () => {
-    const responses = [204, 307];
+    const responses = [204, 204, 307];
     const end = vi.fn();
     vi.mocked(send).mockImplementation((_url, _options, receive) => {
       receive?.({ statusCode: responses.shift(), destroy() {} } as IncomingMessage);
@@ -144,7 +157,9 @@ describe("local capture client", () => {
       agent: false, ca: client.ca, rejectUnauthorized: true, method: "POST", signal: expect.any(AbortSignal),
       headers: expect.objectContaining({ Authorization: "Bearer " + captureKey }),
     }), expect.any(Function));
+    await sendReviewCode(client, payload.email, payload.otp, "verify-email");
+    expect(end).toHaveBeenLastCalledWith(JSON.stringify({ ...payload, purpose: "verify-email" }));
     await expect(sendReviewCode(client, payload.email, payload.otp)).rejects.toThrow("Local mail capture failed.");
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(3);
   });
 });
