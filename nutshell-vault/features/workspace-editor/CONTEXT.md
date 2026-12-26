@@ -51,6 +51,7 @@ Live-provider proposals and native IME have separate acceptance. Keep graph layo
 
 - [UI_GUIDE.md](../../design/UI_GUIDE.md) and [logo](../../../assets/brand/nutshell-logo.png).
 - [SPEC.md](../../../SPEC.md) and [SYSTEM.md](../../architecture/SYSTEM.md).
+- [Connected Markdown](../../../apps/web/src/app/api/repos/%5BrepositoryId%5D/markdown/route.ts), [proposal endpoint](../../../apps/web/src/app/api/repos/%5BrepositoryId%5D/markdown-proposal/route.ts) and [session checks](../../../packages/server/src/connected-editor.ts).
 - [Proposal service](../../../packages/server/src/fixture-draft-proposals.ts) and [proposal route](../../../apps/web/src/app/api/repos/%5BrepositoryId%5D/draft-proposal/route.ts).
 - [Draft store](../../../packages/server/src/fixture-drafts.ts) and [draft route](../../../apps/web/src/app/api/repos/%5BrepositoryId%5D/draft/route.ts).
 - [Graph renderer](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-graph.tsx) and [graph panel](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-graph-panel.tsx).
