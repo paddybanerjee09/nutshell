@@ -20,6 +20,8 @@ Every workspace participant must have a linked GitHub identity with current read
 
 In private review each new email session requires fresh GitHub sign-in before accessing any repository, even if an identity was linked previously. A captured code only authenticates the local account. An existing provider token or matching email is insufficient.
 
+For GitHub-first accounts, identify the user by the stable GitHub ID. Request no additional permission to read email. Verify an address independently before enabling email login or notifications. If the identity belongs to a different Nutshell account, stop and offer sign-in to the original account. Never transfer or merge accounts.
+
 ## Consequences
 
 An unlinked user may manage their account. An invited artist without GitHub read access cannot join the workspace, read shared tasks or converse there. Losing read access must also prevent disclosure through notifications, existing connections and asset links. Real accounts must never see or authenticate as test personas.

@@ -18,6 +18,7 @@ import {
 } from "./runtime.ts";
 import { account, session, user } from "./schema.ts";
 import { migrateLiveDatabase } from "./setup.ts";
+import { bindGitHubProof, hasGitHubProof } from "./github-session-proof.ts";
 
 const connection = { repositoryId: 523611, installationId: 428191 };
 const identity = { id: connection.repositoryId, installationId: connection.installationId, ownerId: 95433,
@@ -107,6 +108,19 @@ async function proveControlledAssociation(connectionString: string, databaseName
         WHERE id = $3`, [accessToken, refreshToken, actor.userId + "-account"]);
     }
     // This ephemeral test issues the installed Better Auth cookie format for its own seeded sessions.
+    const separateSession = { userId: owner.userId, sessionId: "other-login" };
+    await db.insert(session).values({ id: separateSession.sessionId, userId: owner.userId,
+      token: "separate-login", expiresAt: new Date(Date.now() + 60_000) });
+    expect(await hasGitHubProof(db, owner)).toBe(false);
+    expect(await bindGitHubProof(db, separateSession, String(reader.githubId))).toBe(false);
+    expect(await bindGitHubProof(db, separateSession, String(owner.githubId))).toBe(true);
+    expect(await bindGitHubProof(db, separateSession, String(owner.githubId))).toBe(false);
+    expect(await hasGitHubProof(db, separateSession)).toBe(true);
+    expect(await hasGitHubProof(db, owner)).toBe(false);
+    expect(await hasGitHubProof(db, { ...separateSession, userId: reader.userId })).toBe(false);
+    await client.query("DELETE FROM auth_session WHERE id = $1", [separateSession.sessionId]);
+    expect(await hasGitHubProof(db, separateSession)).toBe(false);
+    expect((await client.query("SELECT count(*)::int AS total FROM github_session_proof")).rows).toEqual([{ total: 0 }]);
     const headersFor = ({ sessionId }: typeof owner) => {
       const value = `${sessionId}-token`;
       const signature = createHmac("sha256", auth.secret).update(value).digest("base64");

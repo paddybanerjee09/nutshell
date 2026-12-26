@@ -9,7 +9,8 @@ const basePath = "/api/auth";
 const send = "/email-otp/send-verification-otp";
 const verify = "/sign-in/email-otp";
 const allowed = new Set([send, verify, "/sign-out"]);
-const email = z.email().max(254);
+// GitHub-first internal identifiers are never a mailbox or an OTP destination.
+const email = z.email().max(254).refine(value => !value.toLowerCase().endsWith("@github.nutshell.invalid"));
 const sendInput = z.strictObject({ email, type: z.literal("sign-in") });
 const verifyInput = z.strictObject({
   email, otp: z.string().regex(/^\d{6}$/u),
