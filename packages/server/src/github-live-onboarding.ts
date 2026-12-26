@@ -125,17 +125,23 @@ async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess
   return connected;
 }
 
-function disconnected(tx: Transaction, actor: Actor, githubId: string, ids: number[]) {
+function ownedConnections(tx: Transaction, actor: Actor, githubId: string, ids: number[]) {
   return tx.select({
     id: repository.id, epoch: repository.connectionEpoch, installationId: repository.installationId,
+    active: repository.active, installationActive: installation.active,
     ownerId: githubRepositoryAssociation.ownerId, nodeId: githubRepositoryAssociation.repositoryNodeId,
   }).from(repository)
     .innerJoin(installation, eq(installation.id, repository.installationId))
     .innerJoin(githubRepositoryAssociation, eq(githubRepositoryAssociation.repositoryId, repository.id))
     .innerJoin(membership, eq(membership.repositoryId, repository.id))
-    .where(and(inArray(repository.id, ids), or(eq(repository.active, false), eq(installation.active, false)),
+    .where(and(inArray(repository.id, ids),
       eq(membership.active, true), eq(membership.role, "owner"),
       eq(membership.userId, actor.userId), eq(membership.githubId, githubId)));
+}
+
+function needsReconnect(stored: { active: boolean; installationActive: boolean; installationId: number }, installationId: number) {
+  // Manual sync can observe a replacement installation before any revocation arrives.
+  return !stored.active || !stored.installationActive || stored.installationId !== installationId;
 }
 
 async function restoreConnection(tx: Transaction, access: GitHubRepositoryAccess, actor: Actor,
@@ -146,8 +152,8 @@ async function restoreConnection(tx: Transaction, access: GitHubRepositoryAccess
   // a reinstall where both the old and replacement installations still exist.
   const installations = await tx.select().from(installation).where(inArray(installation.id, [prior.installationId, installationId]))
     .orderBy(asc(installation.id)).for("update");
-  const [stored] = await disconnected(tx, actor, githubId, [repositoryId]).for("update");
-  if (!stored || stored.epoch !== prior.epoch || stored.installationId !== prior.installationId ||
+  const [stored] = await ownedConnections(tx, actor, githubId, [repositoryId]).for("update");
+  if (!stored || !needsReconnect(stored, installationId) || stored.epoch !== prior.epoch || stored.installationId !== prior.installationId ||
       stored.ownerId !== ownerId || stored.nodeId !== nodeId) return { status: "conflict" };
 
   const destination = installations.find(row => row.id === installationId);
@@ -159,6 +165,11 @@ async function restoreConnection(tx: Transaction, access: GitHubRepositoryAccess
     .where(and(eq(repository.installationId, installationId),
       or(isNull(githubRepositoryAssociation.repositoryId), ne(githubRepositoryAssociation.ownerId, ownerId)))).limit(1);
   if (unrelated) throw new ConnectionConflict();
+  if (stored.active && stored.installationId !== installationId) {
+    // Retire the selected workspace while it still belongs to the old installation.
+    // Swapping IDs directly would bypass withdrawal of offers, credentials and mail.
+    await tx.update(repository).set({ active: false }).where(eq(repository.id, repositoryId));
+  }
   if (destination?.active === false) {
     // Installation revocation can leave repository.active true. Turn off
     // every such association before restoring the shared installation.
@@ -233,11 +244,11 @@ export function createGitHubLiveOnboarding(db: NodePgDatabase, github: GitHub, {
         const { userId, installationUrl, candidates } = await github.repository.discoverConnections(identity.token);
         if (String(userId) !== identity.linked.accountId) return { status: "reauthorize" };
         return await withCurrentActor(actor, identity.linked, async tx => {
-          const rows = await disconnected(tx, actor, identity.linked.accountId, candidates.map(row => row.repositoryId));
-          const epochs = new Map(rows.map(row => [row.id, row.epoch]));
+          const rows = await ownedConnections(tx, actor, identity.linked.accountId, candidates.map(row => row.repositoryId));
+          const owned = new Map(rows.map(row => [row.id, row]));
           const choices = candidates.map(row => {
-            const reconnectEpoch = epochs.get(row.repositoryId);
-            return reconnectEpoch === undefined ? row : { ...row, reconnectEpoch };
+            const stored = owned.get(row.repositoryId);
+            return stored && needsReconnect(stored, row.installationId) ? { ...row, reconnectEpoch: stored.epoch } : row;
           });
           return { status: "ready", installationUrl, candidates: choices } as const;
         });

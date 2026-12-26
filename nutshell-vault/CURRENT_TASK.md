@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: github-reconciliation
-task_state: in_progress
-task_revision: 236
+task_state: pr_open
+task_revision: 237
 repository_id: 1467144605
 branch: feature/github-reconciliation
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 48
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/48
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Use existing App, repository and asset authorization. Keep source paths separate
 
 ## Consequences
 
-Source preflight and the previous canonical cleanup passed. Reproduce the remaining manual reconciliation gaps, open one draft PR and verify with isolated repositories. Live App credentials and SMTP settings remain unavailable.
+Draft PR #48 opened. CLI change records can declare same-repository PR numbers. Six CLI tests passed. Next verify reconnection, private App setup, path handling and missed source changes in isolated workflows. External authorization and mailbox delivery remain unverified.
 
 ## Affected files
 
