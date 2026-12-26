@@ -3,34 +3,34 @@ id: control-current-task
 date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
-task_id: null
-task_state: idle
-task_revision: 235
-repository_id: null
-branch: null
-base_branch: null
+task_id: github-reconciliation
+task_state: in_progress
+task_revision: 236
+repository_id: 1467144605
+branch: feature/github-reconciliation
+base_branch: main
 pr_number: null
 pr_url: null
 last_verified_head: null
-lead_agent: null
-integration_checkout: null
+lead_agent: Codex
+integration_checkout: 'C:\Users\paddy\dev\nutshell'
 cleanup_pr_url: null
 ---
 # Current task
 
 ## Context
 
-No feature is currently active. Every agent reads [_INDEX.md](_INDEX.md) first, then this file, before selecting relevant context.
+Keep private GitHub workspaces and their Product Map accurate through manual sync, including organization-owned installations, reinstallations, dynamic routes and source changes without agent upkeep.
 
 ## Decision
 
-The lead starts the next feature only after verifying the canonical idle task and confirming the source preflight remains valid.
+Use existing App, repository and asset authorization. Keep source paths separate from vault paths, require deliberate Owner recovery after reinstall and preserve historical evidence. The lead integrates visual freshness, CLI and verification. Delegates own source path handling, installation recovery and private registration. No public receiver, deployment or product-side remote writes.
 
 ## Consequences
 
-See [ACCEPTANCE.md](runs/ACCEPTANCE.md) for observed verification and [GIT_WORKFLOW.md](workflows/GIT_WORKFLOW.md) for the feature and cleanup procedure.
+Source preflight and the previous canonical cleanup passed. Reproduce the remaining manual reconciliation gaps, open one draft PR and verify with isolated repositories. Live App credentials and SMTP settings remain unavailable.
 
 ## Affected files
 
-- [Task template](templates/TASK.md)
-- [Vault index](_INDEX.md)
+- [GitHub sync](features/github-sync/CONTEXT.md), [history](features/product-history/CONTEXT.md) and [acceptance](runs/ACCEPTANCE.md)
+- [Private setup](../scripts/provider-setup.ts), [GitHub sync](../packages/server/src/github-live-sync.ts) and [CLI](../packages/cli/src/main.ts)

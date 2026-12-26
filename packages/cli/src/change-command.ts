@@ -8,10 +8,11 @@ const help = `Usage:
   nutshell change add --id <id> --type <type> --summary <text>
     --impact <user_visible|internal|none> --rationale <text> --technical-summary <text>
     [--entity <id> ...] [--memory <path> ...] [--corrects <id> | --reverses <id>]
-    [--evidence <uploaded-ref> ... | --nonvisual <reason>] [--preview] [--json]
+    [--evidence <uploaded-ref> ... | --nonvisual <reason>] [--pr <number> ...] [--preview] [--json]
 
 Create one change record in the current repository working tree. Repeat --entity and --memory for each affected entity and active memory path.
 Types: added, changed, fixed, deprecated, removed, reverted, corrected.
+Repeat --pr for known pull request numbers in this repository. These links do not verify merge status.
 User-visible changes need an entity. Use --corrects with corrected or --reverses with reverted.`;
 
 const required = ["--id", "--type", "--summary", "--impact", "--rationale", "--technical-summary"];
@@ -26,7 +27,11 @@ export async function runChangeCommand(args: readonly string[], cwd: string): Pr
   }
   if (args[0] !== "add") throw new Error("Expected change add. See change --help.");
 
-  const { values, entities, memory, refs, preview, json } = parseAddOptions(args.slice(1));
+  const { values, entities, memory, refs, pulls, preview, json } = parseAddOptions(args.slice(1));
+  if (pulls.some(number => !Number.isSafeInteger(number)) || new Set(pulls).size !== pulls.length) {
+    return reportIssues([{ path: ".nutshell/changes", code: "invalid-pull-request",
+      message: "Use --pr once per distinct positive pull request number in this repository." }], json);
+  }
   let evidence;
   try {
     evidence = attachedEvidence(cwd, refs);
@@ -44,6 +49,7 @@ export async function runChangeCommand(args: readonly string[], cwd: string): Pr
     rationale: values.get("--rationale"),
     technical_summary: values.get("--technical-summary"),
     memory_paths: memory,
+    ...(pulls.length ? { pull_request_numbers: pulls } : {}),
     evidence,
     ...(values.has("--nonvisual") ? { nonvisual_reason: values.get("--nonvisual") } : {}),
     ...(values.has("--corrects") ? { corrects_change_id: values.get("--corrects") } : {}),
@@ -87,6 +93,7 @@ function parseAddOptions(args: readonly string[]) {
   const entities: string[] = [];
   const memory: string[] = [];
   const refs: string[] = [];
+  const pulls: number[] = [];
   let preview = false;
   let json = false;
   const options = args.values();
@@ -101,7 +108,7 @@ function parseAddOptions(args: readonly string[]) {
       json = true;
       continue;
     }
-    if (!scalarFlags.has(flag) && flag !== "--entity" && flag !== "--memory" && flag !== "--evidence") {
+    if (!scalarFlags.has(flag) && flag !== "--entity" && flag !== "--memory" && flag !== "--evidence" && flag !== "--pr") {
       throw new Error(`Unknown change option ${JSON.stringify(flag)}. See change add --help.`);
     }
     if (values.has(flag)) throw new Error(`Repeated option ${flag}.`);
@@ -110,11 +117,12 @@ function parseAddOptions(args: readonly string[]) {
     if (flag === "--entity") entities.push(value);
     else if (flag === "--evidence") refs.push(value);
     else if (flag === "--memory") memory.push(value);
+    else if (flag === "--pr") pulls.push(/^[1-9]\d*$/u.test(value) ? Number(value) : NaN);
     else values.set(flag, value);
   }
   const missing = required.filter((flag) => !values.has(flag));
   if (missing.length) throw new Error(`Missing required options ${missing.join(", ")}. See change add --help.`);
-  return { values, entities, memory, refs, preview, json };
+  return { values, entities, memory, refs, pulls, preview, json };
 }
 
 function reportIssues(issues: readonly RepositorySnapshotIssue[], json: boolean): number {
