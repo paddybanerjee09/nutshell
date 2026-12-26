@@ -17,6 +17,30 @@ function insertPngChunk(png: Buffer, type: string, payload: Buffer): Buffer {
 }
 
 describe("private raster upload validation", () => {
+  it("fits preview images without cropping, enlarging, retaining metadata or modifying the originals", async () => {
+    for (const [width, height, expectedWidth, expectedHeight, format] of [
+      [960, 540, 640, 360, "png"], [800, 1600, 220, 440, "jpeg"], [240, 120, 240, 120, "webp"],
+    ] as const) {
+      const input = await sharp({ create: { channels: 3, width, height, background: "#7f6df2" } })
+        .withMetadata().toFormat(format).toBuffer();
+      const original = Buffer.from(input);
+      const preview = await sanitizeRaster(input, "image/" + format, "thumbnail");
+      expect(preview).toMatchObject({ mimeType: "image/webp", width: expectedWidth, height: expectedHeight });
+      const metadata = await sharp(preview.bytes).metadata();
+      expect(metadata).toMatchObject({ format: "webp", width: expectedWidth, height: expectedHeight });
+      expect(metadata.exif).toBeUndefined();
+      expect(metadata.icc).toBeUndefined();
+      expect(input).toEqual(original);
+    }
+  });
+
+  it("rejects malformed or oversized thumbnail sources without using the original as a fallback", async () => {
+    const png = await createImage().png().toBuffer();
+    for (const input of [png.subarray(0, -3), Buffer.alloc(maxRasterUploadBytes + 1), Buffer.from("<svg/>")]) {
+      await expect(sanitizeRaster(input, "image/png", "thumbnail")).rejects.toBeInstanceOf(InvalidRasterError);
+    }
+  });
+
   it("decodes and re-encodes PNG, JPEG and WebP without embedded metadata", async () => {
     const png = await createImage().png().toBuffer();
     const jpeg = await createImage().jpeg({ progressive: true }).withMetadata({ orientation: 6 }).toBuffer();

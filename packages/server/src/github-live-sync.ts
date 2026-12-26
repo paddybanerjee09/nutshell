@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { projectRepositoryTree } from "@nutshell/core/snapshot";
 import { and, eq, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { GitHubRepositoryError, isGitHubBranch, type GitHubInstalledRepositoryScope, type GitHubRepositoryIdentity } from "./github-app-repository.ts";
 import { GitHubTransportError } from "./github-app-transport.ts";
-import { comparisonGaps, reconcileMappedSources } from "./mapped-sources.ts";
+import { projectHistory } from "./project-history.ts";
 import { getLiveSyncRuntime, withGitHubIndexAdmin, type RepositoryTransaction } from "./runtime.ts";
 import { githubAcceptedChange, githubIndexState, githubPullCheckDelivery, githubPushDelivery, githubRepositoryAssociation, githubSnapshot, installation, repository } from "./schema.ts";
 
@@ -120,9 +119,14 @@ async function indexPush(tx: RepositoryTransaction, provider: LiveIndexProvider,
   const identity = await currentDefault(provider, job, signal);
   if (!identity) return obsolete;
 
+  const scope = { repositoryId, connectionEpoch };
+  const readState = () => tx.select({ revision: githubIndexState.indexedRevision, mapped: githubIndexState.mappedSources })
+    .from(githubIndexState).where(and(eq(githubIndexState.repositoryId, repositoryId), eq(githubIndexState.connectionEpoch, connectionEpoch)));
+  const [state] = await readState();
+  const anchor = state?.revision ?? undefined;
   let immutable: Awaited<ReturnType<LiveIndexProvider["readImmutableTree"]>> | undefined;
   try {
-    immutable = await provider.readImmutableTree(identity, revision, signal, true);
+    immutable = await provider.readImmutableTree(identity, revision, signal, true, anchor);
   } catch (error) {
     if (!(error instanceof GitHubRepositoryError) || !["unsupported", "limit"].includes(error.code)) throw error;
   }
@@ -130,34 +134,32 @@ async function indexPush(tx: RepositoryTransaction, provider: LiveIndexProvider,
   signal.throwIfAborted();
   if (!await lockLivePublication(tx, job)) return obsolete;
 
-  const scope = { repositoryId, connectionEpoch };
-  const [state] = await tx.select({ revision: githubIndexState.indexedRevision, mapped: githubIndexState.mappedSources }).from(githubIndexState)
-    .where(and(eq(githubIndexState.repositoryId, repositoryId), eq(githubIndexState.connectionEpoch, connectionEpoch)));
+  // Another worker may have published while we were following first parents.
+  // Retry against its new anchor instead of replaying a stale interval.
+  const [locked] = await readState();
+  if ((locked?.revision ?? undefined) !== anchor && locked?.revision !== revision) throw new Error("Index advanced during sync.");
   const acceptedChanges = await readLiveAcceptedChanges(tx, repositoryId, connectionEpoch);
-  const projection = immutable && projectRepositoryTree(new Map(immutable.files.map(({ path, body }) => [path, body])),
-    state?.revision ? { acceptedChanges } : undefined);
-  const introduced = projection?.ok ? projection.snapshot.changes.filter(({ id }) => !acceptedChanges.has(id)) : [];
-  const prior = state?.revision ? state.mapped : undefined;
-  const mappedSources = projection?.ok ? reconcileMappedSources(projection.snapshot, immutable?.sources, prior, introduced) : null;
-  const gaps = comparisonGaps(prior, acceptedChanges.values());
+  const interval = locked?.revision && locked.revision !== revision ? immutable?.interval ?? null : [];
+  const plan = immutable && projectHistory({ revision, tree: immutable }, interval, acceptedChanges, locked?.revision ? locked.mapped : undefined);
   // Hold the repository/association lock while checking the default ref immediately before publication.
   if (!await currentDefault(provider, job, signal)) return obsolete;
   signal.throwIfAborted();
   const target = [githubIndexState.repositoryId, githubIndexState.connectionEpoch];
-  if (!projection?.ok) {
+  if (!plan?.ok) {
     await tx.insert(githubIndexState).values({ ...scope, headRevision: revision, status: "invalid" })
       .onConflictDoUpdate({ target, set: { headRevision: revision, status: "invalid" } });
-    const breaksHistory = projection?.issues.some(({ code }) => code === "change-removed" || code === "change-rewritten");
-    return { status: "invalid", failureCode: breaksHistory ? "invalid_history" : "invalid_tree" } as const;
+    return { status: "invalid", failureCode: plan?.failureCode ?? "invalid_tree" } as const;
   }
 
-  if (introduced.length) await tx.insert(githubAcceptedChange).values(introduced.map((payload) => ({
-    precedingGaps: payload.entity_ids.filter(id => gaps.has(id)),
-    ...scope, id: payload.id, sourceRevision: revision, sourceDigest: immutable?.sourceDigest ?? null, payload, observedAt: sql`clock_timestamp()`,
-  })));
-  await tx.insert(githubSnapshot).values({ ...scope, revision, schemaVersion, policyVersion,
-    projection: projection.snapshot, indexedAt: sql`clock_timestamp()` }).onConflictDoNothing();
-  const indexed = { mappedSources, headRevision: revision, status: "current" as const, indexedRevision: revision,
+  for (const publication of plan.publications) {
+    const { changes, revision: sourceRevision, sourceDigest, snapshot } = publication;
+    if (changes.length) await tx.insert(githubAcceptedChange).values(changes.map(({ payload, precedingGaps }) => ({
+      ...scope, id: payload.id, sourceRevision, sourceDigest, payload, precedingGaps, observedAt: sql`clock_timestamp()`,
+    })));
+    await tx.insert(githubSnapshot).values({ ...scope, revision: sourceRevision, schemaVersion, policyVersion,
+      projection: snapshot, indexedAt: sql`clock_timestamp()` }).onConflictDoNothing();
+  }
+  const indexed = { mappedSources: plan.mappedSources, headRevision: revision, status: "current" as const, indexedRevision: revision,
     indexedSchemaVersion: schemaVersion, indexedPolicyVersion: policyVersion };
   await tx.insert(githubIndexState).values({ ...scope, ...indexed }).onConflictDoUpdate({ target, set: indexed });
   return { status: "published", failureCode: null } as const;

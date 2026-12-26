@@ -5,10 +5,11 @@ import { POST as upload } from "./repos/[repositoryId]/evidence/route";
 import { GET as image } from "./repos/[repositoryId]/evidence/[assetId]/route";
 import { GET as history } from "./repos/[repositoryId]/history/route";
 import { GET as note } from "./repos/[repositoryId]/history/[changeId]/route";
+import { GET as review } from "./repos/[repositoryId]/visual-review/route";
 
 const { live, fixture } = vi.hoisted(() => ({
   live: {
-    getVisualHistory: vi.fn(), getOriginalMemory: vi.fn(), getEvidenceImage: vi.fn(),
+    getVisualHistory: vi.fn(), getOriginalMemory: vi.fn(), getEvidenceImage: vi.fn(), getVisualReview: vi.fn(),
     listAgents: vi.fn(), manageAgent: vi.fn(), uploadEvidence: vi.fn(),
   },
   fixture: vi.fn(),
@@ -84,6 +85,24 @@ async function denial(response: Response, status: number) {
   expect(await response.json()).toEqual({ status: "unavailable" });
 }
 
+it("requires a private same-site review request for one exact pull number", async () => {
+  const request = (query: string) => new Request(base + "visual-review?" + query, { headers: agentHeaders });
+  for (const query of ["pull=0", "pull=-3", "pull=1.1", "pull=1&pull=2", "pull=1&repo=a", "pull=9007199254740992"]) {
+    await denial(await review(request(query), context), 404);
+  }
+  await denial(await review(read("visual-review?pull=82"), context), 404);
+  const foreign = request("pull=82");
+  foreign.headers.set("origin", "https://elsewhere.invalid");
+  await denial(await review(foreign, context), 403);
+  expect(live.getVisualReview).not.toHaveBeenCalled();
+  const valid = request("pull=82");
+  live.getVisualReview.mockResolvedValueOnce({ proposals: [] }).mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("private"));
+  await result(await review(valid, context), { proposals: [] });
+  expect(live.getVisualReview).toHaveBeenCalledWith(valid.headers, repositoryId, 82);
+  await denial(await review(valid, context), 404);
+  await denial(await review(valid, context), 503);
+});
+
 it("uses the linked session and the exact repository, entity, cursor and original note", async () => {
   const page = { entries: [{ id: changeId }], truncated: true };
   const source = { path, sourceRevision: "d".repeat(40), markdown: "# Calendar" };
@@ -115,11 +134,35 @@ it("returns only authorized image bytes with private sandboxed delivery", async 
   const request = read("evidence/" + assetId);
   const response = await image(request, context);
   privateResponse(response, 200);
-  expect(live.getEvidenceImage).toHaveBeenCalledWith(request.headers, repositoryId, assetId);
+  expect(live.getEvidenceImage).toHaveBeenCalledWith(request.headers, repositoryId, assetId, "original");
   expect(response.headers.get("content-type")).toBe("image/png");
   expect(response.headers.get("content-length")).toBe(String(bytes.length));
   expect(response.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
   expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+});
+
+it("serves only the fixed preview size through the same private image service", async () => {
+  const bytes = Buffer.from("controlled-preview");
+  const route = "evidence/" + assetId;
+  for (const query of ["size=", "size=600", "size=thumbnail&size=thumbnail", "size=thumbnail&width=1", "url=external"]) {
+    await denial(await image(read(route + "?" + query), context), 404);
+  }
+  const foreign = read(route + "?size=thumbnail");
+  foreign.headers.set("sec-fetch-site", "cross-site");
+  await denial(await image(foreign, context), 403);
+  expect(live.getEvidenceImage).not.toHaveBeenCalled();
+  live.getEvidenceImage.mockResolvedValueOnce({ mimeType: "image/webp", bytes });
+  const request = read(route + "?size=thumbnail");
+  const response = await image(request, context);
+  privateResponse(response, 200);
+  expect(live.getEvidenceImage).toHaveBeenCalledWith(request.headers, repositoryId, assetId, "thumbnail");
+  expect(response.headers.get("content-type")).toBe("image/webp");
+  expect(response.headers.get("content-length")).toBe(String(bytes.length));
+  expect(response.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+  expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+  live.getEvidenceImage.mockResolvedValueOnce(null);
+  await denial(await image(request, context), 404);
+  expect(live.getEvidenceImage).toHaveBeenCalledTimes(2);
 });
 
 it("forwards same-origin credential and pending-image commands with the current session", async () => {
@@ -209,6 +252,7 @@ const requests = [
   ["history", () => history(read("history"), context), 404],
   ["original note", () => note(read(noteRoute), context), 404],
   ["image", () => image(read("evidence/" + assetId), context), 404],
+  ["thumbnail", () => image(read("evidence/" + assetId + "?size=thumbnail"), context), 404],
   ["agent list", () => agents(read("agents"), context), 404],
   ["agent mutation", () => manage(post("agents", JSON.stringify(issue), { origin, cookie }), context), 404],
   ["agent upload", () => upload(post("evidence", JSON.stringify(submission), { authorization }), context), 403],

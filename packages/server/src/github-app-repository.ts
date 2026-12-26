@@ -8,6 +8,8 @@ const maxTreeEntries = 5_000;
 const maxManagedFiles = 400;
 const maxBlobBytes = 256 * 1024;
 const maxTreeBytes = 8 * 1024 * 1024;
+const maxIntervalCommits = 32; // Includes the requested tip, excludes the previous index.
+const maxIntervalBytes = 16 * 1024 * 1024;
 const maxDiscoveryInstallations = 20;
 const maxConnectionCandidates = 500;
 const handoffPaths = new Set(["AGENTS.md", "README.md", "SPEC.md"]);
@@ -25,6 +27,10 @@ const gitBranch = z.string().min(1).max(255).refine((value) => value.isWellForme
 export function isGitHubBranch(value: unknown): value is string {
   return gitBranch.safeParse(value).success;
 }
+// A Git filename can be valid on its original filesystem yet unsupported by
+// our portable inventory. Malformed or traversing paths are never a gap.
+const gitPath = z.string().min(1).max(4096).refine(value => value.isWellFormed() && !value.includes("\0") &&
+  value.split(/[\\/]/u).every(part => part && part !== "." && part !== ".." && !/^(?:\.git|git~1)$/iu.test(part)));
 const treePath = trackedPath.refine(value => value.split("/").length <= 32);
 
 const account = z.object({ id: numericId, login });
@@ -41,9 +47,13 @@ const userRepository = repository.extend({ permissions: z.object({ pull: z.boole
 const standardRole = z.enum(["read", "triage", "write", "maintain", "admin"]);
 const permission = z.object({ user: account, role_name: z.string().min(1).max(120), permission: z.string().min(1).max(20) });
 const revisionReference = z.object({ ref: z.string().max(300), object: z.object({ type: z.literal("commit"), sha: objectId }) });
-const commit = z.object({ sha: objectId, tree: z.object({ sha: objectId }) });
+const commit = z.object({
+  sha: objectId, tree: z.object({ sha: objectId }),
+  parents: z.array(z.object({ sha: objectId.refine(sha => !/^0+$/u.test(sha)) })).max(128).optional(),
+});
+type GitHubCommit = z.infer<typeof commit>;
 const treeEntry = z.object({
-  path: treePath, mode: z.string().max(6), type: z.enum(["tree", "blob", "commit"]), sha: objectId,
+  path: gitPath, mode: z.string().max(6), type: z.enum(["tree", "blob", "commit"]), sha: objectId,
   size: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
 });
 const repositoryTree = z.object({ sha: objectId, truncated: z.boolean(), tree: z.array(treeEntry).max(maxTreeEntries) });
@@ -84,9 +94,12 @@ export function isGitHubRepositoryAdmin(access: GitHubRepositoryAccess): boolean
 }
 
 export type GitHubConnectionCandidate = { repositoryId: number; installationId: number; owner: string; name: string };
-type GitHubImmutableTree = {
+export type GitHubIntervalEntry = { revision: string; tree: GitHubImmutableTree; merge?: boolean };
+export type GitHubImmutableTree = {
   treeSha: string; sourceDigest?: string; paths: readonly string[]; files: readonly { path: string; body: string }[];
   sources?: readonly TrackedTreeEntry[];
+  // The proven first-parent interval excludes both endpoints. Never expose a partial walk.
+  interval?: GitHubIntervalEntry[] | null;
 };
 type TrackedTreeEntry = z.infer<typeof treeEntry>;
 type GitHubPullTarget = { pullNumber: number; expectedHead: string; expectedBase?: string };
@@ -94,6 +107,7 @@ type GitHubCheckInput = GitHubPullTarget & { conclusion: "success" | "failure"; 
 export type GitHubPullComparison = {
   baseRevision: string;
   headRevision: string;
+  headSourceDigest?: string;
   baseFiles: ReadonlyMap<string, string>;
   headFiles: ReadonlyMap<string, string>;
   changedPaths: readonly string[];
@@ -150,7 +164,7 @@ function isManagedArea(path: string) {
   return isManaged(path) || path === ".nutshell" || path === "nutshell-vault" || path.startsWith("nutshell-vault/");
 }
 
-function listTracked(tree: readonly TrackedTreeEntry[]) {
+function listTracked(tree: readonly TrackedTreeEntry[], historical: boolean) {
   const entries = new Map<string, TrackedTreeEntry>();
   for (const entry of tree) {
     const { path, type, mode } = entry;
@@ -165,6 +179,9 @@ function listTracked(tree: readonly TrackedTreeEntry[]) {
     entries.set(path, entry);
   }
   for (const path of entries.keys()) {
+    if (!treePath.safeParse(path).success) {
+      throw new GitHubRepositoryError(historical ? "unsupported" : "invalid_response", "The Git tree has an unsupported path.");
+    }
     for (let separator = path.lastIndexOf("/"); separator > 0; separator = path.lastIndexOf("/", separator - 1)) {
       const parent = entries.get(path.slice(0, separator));
       if (parent && parent.type !== "tree") throw new GitHubRepositoryError("invalid_response", "A Git tree path is nested below a tracked file.");
@@ -331,17 +348,30 @@ export function createGitHubAppRepository(transport: GitHubAppTransport) {
     return readDefaultRef(identity, base, branch, signal);
   }
 
-  async function readVerifiedTree(
-    identity: GitHubRepositoryIdentity, base: string, revision: string, signal: AbortSignal, reads: Map<string, Promise<string>>,
-  ) {
+  async function readCommit(identity: GitHubRepositoryIdentity, base: string, revision: string, signal: AbortSignal) {
     const contents = scope(identity, { contents: "read" });
     const selected = parseResponse(commit, await transport.installationRequest(contents, `${base}/git/commits/${revision}`, { signal }));
     if (selected.sha !== revision) throw new GitHubRepositoryError("invalid_response", "GitHub returned a different Git commit.");
-    const tree = parseResponse(repositoryTree,
-      await transport.installationRequest(contents, `${base}/git/trees/${selected.tree.sha}?recursive=1`, { signal }));
+    const parents = selected.parents?.map(parent => parent.sha) ?? [];
+    if (parents.some(sha => sha.length !== revision.length || sha === revision) || new Set(parents).size !== parents.length) {
+      throw new GitHubRepositoryError("invalid_response", "GitHub returned inconsistent commit parents.");
+    }
+    return selected;
+  }
+
+  async function readVerifiedTree(
+    identity: GitHubRepositoryIdentity, base: string, selected: GitHubCommit, signal: AbortSignal, reads: Map<string, Promise<string>>,
+    budget?: { bytes: number; blobs: number },
+  ) {
+    const contents = scope(identity, { contents: "read" });
+    const result = await transport.installationRequest(contents, `${base}/git/trees/${selected.tree.sha}?recursive=1`, { signal });
+    if (result && typeof result === "object" && "tree" in result && Array.isArray(result.tree) && result.tree.length > maxTreeEntries) {
+      throw new GitHubRepositoryError("limit", "The immutable tree has too many entries.");
+    }
+    const tree = parseResponse(repositoryTree, result);
     if (tree.sha !== selected.tree.sha) throw new GitHubRepositoryError("invalid_response", "GitHub returned a different Git tree.");
     if (tree.truncated) throw new GitHubRepositoryError("limit", "GitHub truncated the immutable tree.");
-    const tracked = listTracked(tree.tree);
+    const tracked = listTracked(tree.tree, budget !== undefined);
     const managed = tracked.filter(({ path }) => isManaged(path));
     if (managed.length > maxManagedFiles) throw new GitHubRepositoryError("limit", "The immutable tree has too many managed files.");
     let total = 0;
@@ -352,7 +382,11 @@ export function createGitHubAppRepository(transport: GitHubAppTransport) {
         throw new GitHubRepositoryError("limit", "Managed Git files exceed the immutable read limits.");
       }
     }
-
+    if (budget) {
+      budget.bytes -= total;
+      budget.blobs -= new Set(managed.filter(entry => !reads.has(entry.sha)).map(entry => entry.sha)).size;
+      if (budget.bytes < 0 || budget.blobs < 0) throw new GitHubRepositoryError("limit", "Managed Git history exceeds the read limits.");
+    }
     function readFile({ sha, size, path }: TrackedTreeEntry) {
       const expectedSize = size!;
       let existing = reads.get(sha);
@@ -372,14 +406,52 @@ export function createGitHubAppRepository(transport: GitHubAppTransport) {
   }
 
   async function readImmutableTree(identity: GitHubRepositoryIdentity, revisionInput: string, callerSignal?: AbortSignal,
-    includeSources = false): Promise<GitHubImmutableTree> {
+    includeSources = false, priorRevision?: string): Promise<GitHubImmutableTree> {
     const revision = parseInput(objectId, revisionInput);
+    const prior = priorRevision === undefined ? undefined : parseInput(objectId, priorRevision);
+    if (prior && (prior.length !== revision.length || /^0+$/u.test(prior))) {
+      throw new GitHubRepositoryError("invalid_request", "Use a valid previous revision from this repository.");
+    }
     const timeout = AbortSignal.timeout(120_000);
     const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout;
     const { base } = await verifyInstallationRepository(identity, signal);
-    const { treeSha, tracked, files } = await readVerifiedTree(identity, base, revision, signal, new Map());
-    return { treeSha, sourceDigest: agentSourceDigest(tracked), paths: tracked.map(({ path }) => path), files,
-      ...(includeSources ? { sources: tracked } : {}) };
+    const reads = new Map<string, Promise<string>>();
+    const budget = { bytes: maxIntervalBytes, blobs: maxManagedFiles };
+    async function readTree(selected: GitHubCommit): Promise<GitHubImmutableTree> {
+      const { treeSha, tracked, files } = await readVerifiedTree(identity, base, selected, signal, reads,
+        selected.sha === revision ? undefined : budget);
+      return { treeSha, sourceDigest: agentSourceDigest(tracked), paths: tracked.map(({ path }) => path), files,
+        ...(includeSources ? { sources: tracked } : {}) };
+    }
+
+    let current = await readCommit(identity, base, revision, signal);
+    const tip = await readTree(current);
+    if (!prior || prior === revision) return tip;
+
+    // Prove ancestry before fetching historical trees. A merge's other parents
+    // are branch work, not observations of the default branch.
+    const chain: GitHubCommit[] = [];
+    const visited = new Set([revision]);
+    while (current.parents?.[0]?.sha !== prior) {
+      const parent = current.parents?.[0]?.sha;
+      if (!parent || visited.size >= maxIntervalCommits) return { ...tip, interval: null };
+      if (visited.has(parent)) throw new GitHubRepositoryError("invalid_response", "GitHub returned cyclic ancestry.");
+      visited.add(parent);
+      current = await readCommit(identity, base, parent, signal);
+      chain.push(current);
+    }
+    const interval: GitHubIntervalEntry[] = [];
+    try {
+      for (const entry of chain.reverse()) {
+        interval.push({ revision: entry.sha, merge: Boolean(entry.parents?.[1]), tree: await readTree(entry) });
+      }
+    } catch (error) {
+      if (error instanceof GitHubRepositoryError && (error.code === "limit" || error.code === "unsupported")) {
+        return { ...tip, interval: null };
+      }
+      throw error;
+    }
+    return { ...tip, interval };
   }
 
   async function observePull(identity: GitHubRepositoryIdentity, base: string, pullNumber: number, signal?: AbortSignal) {
@@ -430,14 +502,15 @@ export function createGitHubAppRepository(transport: GitHubAppTransport) {
       const { base } = await verifyInstallationRepository(identity, signal);
       const { baseRevision, headRevision, headBranch } = await observeExactPull(identity, base, { pullNumber, expectedHead, expectedBase }, signal);
       const reads = new Map<string, Promise<string>>();
-      const [original, candidate] = await Promise.all([
-        readVerifiedTree(identity, base, baseRevision, signal, reads),
-        readVerifiedTree(identity, base, headRevision, signal, reads),
-      ]);
+      async function readSide(revision: string) {
+        const selected = await readCommit(identity, base, revision, signal);
+        return readVerifiedTree(identity, base, selected, signal, reads);
+      }
+      const [original, candidate] = await Promise.all([readSide(baseRevision), readSide(headRevision)]);
       await verifyInstallationRepository(identity, signal);
       const later = await observeExactPull(identity, base, { pullNumber, expectedHead: headRevision, expectedBase: baseRevision }, signal);
       if (later.headBranch !== headBranch) throw new GitHubRepositoryError("conflict", "The pull request head branch changed.");
-      return { baseRevision, headRevision,
+      return { baseRevision, headRevision, headSourceDigest: agentSourceDigest(candidate.tracked),
         baseFiles: comparisonFiles(original.tracked, original.files),
         headFiles: comparisonFiles(candidate.tracked, candidate.files),
         changedPaths: compareTrackedPaths(original.tracked, candidate.tracked) };

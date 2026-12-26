@@ -3,6 +3,7 @@
 import type { AgentEvidence } from "@nutshell/core/snapshot";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { EvidencePreview } from "./evidence-preview";
+import { VisualReviewPanel } from "./visual-review";
 import { workspaceAccessRequest, type AgentCommand as Command } from "../../workspace-access-request";
 import "./agent-credentials.css";
 
@@ -179,6 +180,7 @@ export function AgentCredentials({ repositoryId, repositoryName, sessionRef }: {
           </button>}
         </div>;
       })}
+      {!busy && <VisualReviewPanel repositoryId={repositoryId} sessionRef={sessionRef} />}
       <h3>Pending uploads</h3>
       <p>{inventory.pending.length ? "Review images before their changes enter the indexed history." : "No uploads awaiting review."}</p>
       {inventory.pending.map(item => <div key={item.asset_id}>

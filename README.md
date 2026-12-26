@@ -10,7 +10,7 @@ Start with a new account in [private local review](nutshell-vault/runs/PRIVATE_R
 | --- | --- |
 | Email code signup, sign-in and sign-out | Working locally with PostgreSQL and a protected mail viewer |
 | Identity linking, repository discovery, membership and setup | Private App registration available. Controlled tests passed. Live consent and installation unverified |
-| Product Map and visual history | Installed CLI and real indexing worker with a local test repository and signed webhook replays |
+| Product Map and visual history | Installed CLI, private PR comparison and delayed synchronization verified with an isolated checkout, real worker and controlled GitHub responses |
 | Tasks and team notes | Connected service and editor checks with local PostgreSQL and controlled GitHub roles |
 | Markdown proposals | Private connected drafts and reviewed pull requests with controlled GitHub responses. Live writes remain unverified |
 | Task notifications | Repository inbox, local capture or explicit SMTP delivery. TLS tested with private servers |
@@ -82,6 +82,8 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Sign in as Coordinator and 
 Repository writers can upload a PNG, JPEG, or WebP from **Screenshot evidence** in the **Details** dock. Copy the returned ID into the evidence entry of the Git change record. The dock shows each screenshot's provenance and labels unavailable evidence.
 
 Choose **New Markdown note** in Explorer or the command palette to create a private draft. Resume it under **Private Markdown drafts**. After a checked **Simulate change merge**, the worker publishes the file and its catalog row at the indexed revision.
+
+As Owner, open **Compare a pull request** in **Agent credentials** on the repository page. Compare the exact proposed revision with your indexed default branch and reopen the comparison after new commits. The [private review guide](nutshell-vault/runs/PRIVATE_RELEASE.md#review-a-repository-after-authorization) covers limits, delayed sync and gaps.
 
 Open **History** to browse accepted product changes by entity or kind. Follow corrections, reversals, and links to the notes as they appeared at the indexed source revision.
 

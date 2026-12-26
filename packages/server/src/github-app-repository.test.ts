@@ -274,6 +274,138 @@ describe("GitHub App immutable repository reads", () => {
   });
 });
 
+describe("GitHub App first-parent history", () => {
+  const first = "1".repeat(40);
+  const second = "2".repeat(40);
+  const branch = "3".repeat(40);
+  const note = gitBlob("# Original instructions");
+  function history(
+    parents: Record<string, string[] | undefined>,
+    entries = (sha: string) => [file("AGENTS.md", note), file("page.ts", gitBlob(sha))],
+  ) {
+    return fakeGitHub(request => {
+      const path = request.url.pathname;
+      if (path === repoPath) return Response.json(metadata);
+      expect(request.permissions).toEqual({ contents: "read" });
+      const sha = path.slice(path.lastIndexOf("/") + 1);
+      if (path.startsWith(repoPath + "/git/commits/")) {
+        if (!(sha in parents)) throw new Error("Unexpected commit");
+        return Response.json({ sha, tree: { sha }, parents: parents[sha]?.map(id => ({ sha: id })) });
+      }
+      if (path.startsWith(repoPath + "/git/trees/")) return Response.json({ sha, tree: entries(sha), truncated: false });
+      if (path === repoPath + "/git/blobs/" + note.sha) return Response.json(note);
+      throw new Error("Unexpected object");
+    });
+  }
+  it("recovers the ordered default branch, excludes side branches and deduplicates managed blobs", async () => {
+    const { repo, requests } = history({ [revision]: [second], [second]: [first], [first]: [otherRevision, branch] });
+    const tip = await repo.readImmutableTree(identity, revision, undefined, true, otherRevision);
+    expect(tip.interval?.map(item => [item.revision, item.merge])).toEqual([[first, true], [second, false]]);
+    for (const { revision: sha, tree } of [...tip.interval!, { revision, tree: tip }]) {
+      const sources = [file("AGENTS.md", note), file("page.ts", gitBlob(sha))];
+      expect(tree).toMatchObject({ treeSha: sha, sourceDigest: agentSourceDigest(sources), sources,
+        paths: ["AGENTS.md", "page.ts"], files: [{ path: "AGENTS.md", body: "# Original instructions" }] });
+    }
+    expect(requests.filter(r => r.url.pathname.includes("/git/blobs/"))).toHaveLength(1);
+    expect(requests.filter(r => r.url.pathname.includes("/git/commits/"))).toHaveLength(3);
+  });
+
+  it("distinguishes adjacent commits, an unchanged tip and histories that never reach the prior revision", async () => {
+    const { repo } = history({ [revision]: [otherRevision, first] });
+    expect((await repo.readImmutableTree(identity, revision, undefined, false, otherRevision.toUpperCase())).interval).toEqual([]);
+    expect(await repo.readImmutableTree(identity, revision, undefined, false, revision)).not.toHaveProperty("interval");
+    for (const root of [[], undefined]) {
+      const missing = history({ [revision]: [first, otherRevision], [first]: root });
+      expect(await missing.repo.readImmutableTree(identity, revision, undefined, true, otherRevision))
+        .toMatchObject({ treeSha: revision, interval: null });
+      expect(missing.requests.filter(r => r.url.pathname.includes("/git/trees/"))).toHaveLength(1);
+    }
+  });
+
+  it("rejects malformed, mixed-format, repeated or cyclic parents and invalid prior revisions", async () => {
+    const invalid = history({});
+    for (const prior of ["../main", "0".repeat(40), "f".repeat(64)]) {
+      await expect(invalid.repo.readImmutableTree(identity, revision, undefined, true, prior)).rejects.toMatchObject({ code: "invalid_request" });
+    }
+    expect(invalid.requests).toHaveLength(0);
+    for (const parents of [["/bad"], ["0".repeat(40)], ["b".repeat(64)], [first, first], [revision], [first]]) {
+      const { repo } = history({ [revision]: parents, [first]: [revision] });
+      await expect(repo.readImmutableTree(identity, revision, undefined, true, otherRevision)).rejects.toMatchObject({ code: "invalid_response" });
+    }
+  });
+
+  it("bounds ancestry reads before fetching historical trees and never returns a partial interval", async () => {
+    const ids = Array.from({ length: 34 }, (_, index) => (index + 1).toString(16).padStart(40, "0"));
+    const { repo, requests } = history(Object.fromEntries(ids.slice(1).map((sha, i) => [sha, [ids[i]!]])));
+    expect((await repo.readImmutableTree(identity, ids.at(-1)!, undefined, true, ids[0])).interval).toBeNull();
+    expect(requests.filter(r => r.url.pathname.includes("/git/commits/"))).toHaveLength(32);
+    expect(requests.filter(r => r.url.pathname.includes("/git/trees/"))).toHaveLength(1);
+  });
+
+  it("retains the tip but discards all earlier entries when one historical tree exceeds limits", async () => {
+    const { repo } = history({ [revision]: [second], [second]: [first], [first]: [otherRevision] },
+      sha => [{ ...file("AGENTS.md", note), size: sha === second ? 256 * 1024 + 1 : note.size }]);
+    expect(await repo.readImmutableTree(identity, revision, undefined, true, otherRevision))
+      .toMatchObject({ treeSha: revision, interval: null });
+  });
+
+  it("keeps a clean tip after a nonportable historical filename while rejecting it on the tip", async () => {
+    const parents = { [revision]: [first], [first]: [otherRevision] };
+    const unsupported = file("nutshell-vault/team:notes.md", note);
+    const recovered = history(parents, sha => sha === first ? [unsupported] : []);
+    expect(await recovered.repo.readImmutableTree(identity, revision, undefined, true, otherRevision))
+      .toMatchObject({ treeSha: revision, files: [], interval: null });
+    expect(recovered.requests.some(r => r.url.pathname.includes("/git/blobs/"))).toBe(false);
+    const invalid = history(parents, () => [unsupported]);
+    await expect(invalid.repo.readImmutableTree(identity, revision, undefined, true, otherRevision))
+      .rejects.toMatchObject({ code: "invalid_response" });
+  });
+
+  it("still rejects malformed historical metadata, duplicate entries and traversal before fetching bytes", async () => {
+    const unsupported = file("docs/team:notes.txt", note);
+    for (const entries of [
+      [{ ...unsupported, sha: "bad" }], [{ ...unsupported, mode: "000000" }], [unsupported, unsupported],
+      [file("../AGENTS.md", note)], [file("..\\AGENTS.md", note)], [file("docs/\0.md", note)],
+    ]) {
+      const { repo, requests } = history({ [revision]: [first], [first]: [otherRevision] }, sha => sha === first ? entries : []);
+      await expect(repo.readImmutableTree(identity, revision, undefined, true, otherRevision)).rejects.toMatchObject({ code: "invalid_response" });
+      expect(requests.some(r => r.url.pathname.includes("/git/blobs/"))).toBe(false);
+    }
+  });
+
+  it("caps aggregate historical text even when every snapshot individually fits and reuses the same blob", async () => {
+    const large = gitBlob("a".repeat(256 * 1024));
+    const tree = Array.from({ length: 32 }, (_, i) => file(`nutshell-vault/note-${i}.md`, large));
+    const ids = [revision, second, first, branch, otherRevision];
+    const { repo, requests } = fakeGitHub(request => {
+      const path = request.url.pathname;
+      const sha = path.slice(path.lastIndexOf("/") + 1);
+      if (path.startsWith(repoPath + "/git/commits/")) {
+        return Response.json({ sha, tree: { sha }, parents: [{ sha: ids[ids.indexOf(sha) + 1] }] });
+      }
+      if (path.startsWith(repoPath + "/git/trees/")) return Response.json({ sha, tree: sha === revision ? [] : tree, truncated: false });
+      return gitResponses(request, [], new Map([[large.sha, large]]));
+    });
+    expect(await repo.readImmutableTree(identity, revision, undefined, true, otherRevision))
+      .toMatchObject({ treeSha: revision, interval: null });
+    expect(requests.filter(r => r.url.pathname.includes("/git/blobs/"))).toHaveLength(1);
+  });
+
+  it("propagates provider outages or metadata mismatches while walking ancestors", async () => {
+    for (const [response, code] of [[Response.json({}, { status: 503 }), "provider_unavailable"],
+      [Response.json({ sha: branch, tree: { sha: treeSha }, parents: [{ sha: otherRevision }] }), "invalid_response"]] as const) {
+      const { repo } = fakeGitHub(request => {
+        if (request.url.pathname === repoPath + "/git/commits/" + revision) {
+          return Response.json({ sha: revision, tree: { sha: treeSha }, parents: [{ sha: first }] });
+        }
+        if (request.url.pathname === repoPath + "/git/commits/" + first) return response;
+        return gitResponses(request, []);
+      });
+      await expect(repo.readImmutableTree(identity, revision, undefined, true, otherRevision)).rejects.toMatchObject({ code });
+    }
+  });
+});
+
 describe("GitHub App exact pull request comparisons", () => {
   const originalTree = "d".repeat(40);
   const syntheticMerge = "e".repeat(40);
@@ -335,6 +467,7 @@ describe("GitHub App exact pull request comparisons", () => {
     const result = await repo.readPullRequestComparison(identity, { pullNumber: 37, expectedHead: revision.toUpperCase() });
     expect(result).toEqual({
       baseRevision: otherRevision, headRevision: revision,
+      headSourceDigest: agentSourceDigest(headEntries.filter(entry => entry.type !== "tree")),
       baseFiles: new Map([["AGENTS.md", "# Keep these owner instructions.\r\n"], [".nutshell/config.json", '{"coverage":{"include":["src/**"]}}\n'],
         ["src/changed.ts", ""], ["src/deleted.ts", ""], ["src/mode.ts", ""], ["src/old-name.ts", ""], ["vendor/module", ""]]),
       headFiles: new Map([["AGENTS.md", "# Keep these owner instructions.\r\n"], [".nutshell/config.json", '{"coverage":{"include":[]}}\n'],
@@ -345,6 +478,22 @@ describe("GitHub App exact pull request comparisons", () => {
     expect(requests.filter(({ url }) => url.pathname === repoPath + "/git/ref/heads/release/main")).toHaveLength(2);
     expect(requests.filter(({ url }) => url.pathname.includes("/git/blobs/"))).toHaveLength(3);
     expect(requests.some(({ url }) => url.pathname.includes("/pulls/37/files") || url.pathname.endsWith(syntheticMerge))).toBe(false);
+  });
+
+  it("matches a capture to the exact PR source inventory across metadata edits without fetching implementation bytes", async () => {
+    const source = file("src/calendar.ts", newSource);
+    const expected = agentSourceDigest([source]);
+    for (const config of [originalConfig, candidateConfig]) {
+      const { repo, requests } = comparisonFixture({ candidate: [file(".nutshell/config.json", config), source] });
+      const comparison = await repo.readPullRequestComparison(identity, input);
+      expect(comparison.headSourceDigest).toBe(expected);
+      expect(requests.some(({ url }) => url.pathname.endsWith("/git/blobs/" + newSource.sha))).toBe(false);
+    }
+    const edited = comparisonFixture({ candidate: [file(source.path, oldSource)] });
+    expect((await edited.repo.readPullRequestComparison(identity, input)).headSourceDigest).not.toBe(expected);
+    const moved = comparisonFixture({ refs: [syntheticMerge] });
+    await expect(moved.repo.readPullRequestComparison(identity, input)).rejects.toMatchObject({ code: "conflict" });
+    expect(moved.requests.some(({ url }) => url.pathname.includes("/git/commits/"))).toBe(false);
   });
 
   it("rejects unsupported forks, merge queue refs and non-default bases before reading candidate files", async () => {

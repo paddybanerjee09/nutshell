@@ -41,8 +41,9 @@ describe("connected visual history", () => {
     const html = markup(current, [current, first]);
     expect(html).toContain("Enlarge Before · Month · /calendar");
     expect(html).toContain("Enlarge After · Month · /calendar");
-    expect(html).toContain("/api/repos/53/evidence/asset_original");
-    expect(html).toContain("/api/repos/53/evidence/asset_calendar");
+    expect(html).toContain('src="/api/repos/53/evidence/asset_original?size=thumbnail"');
+    expect(html).toContain('src="/api/repos/53/evidence/asset_calendar?size=thumbnail"');
+    expect(html).not.toMatch(/\/evidence\/asset_\w+"/u);
     expect(html).toContain("https://github.com/review/project/commit/" + evidence.source_revision);
     expect(html).toContain("Calendar upkeep");
     expect(html).not.toMatch(/fixture|_next\/image|\bscreenshots\//iu);
@@ -101,7 +102,7 @@ describe("connected visual history", () => {
     expect(html).toContain("Visual state");
     expect(html.match(/<option /gu)).toHaveLength(15);
     expect(html.match(/<img /gu)).toHaveLength(1);
-    expect(html).toContain("/api/repos/53/evidence/asset_day_1");
+    expect(html).toContain('src="/api/repos/53/evidence/asset_day_1?size=thumbnail"');
     expect(html).not.toContain("asset_day_0");
   });
 

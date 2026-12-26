@@ -769,6 +769,26 @@ function editorReference({ actor, association, linked }: VerifiedRepository) {
     JSON.stringify(["editor", association.repositoryId, association.connectionEpoch, linked.id]));
 }
 
+// Read a proposed tree without holding a database lock over GitHub requests.
+// The caller must recheck the pinned owner and index before returning a preview.
+export async function readVisualCandidate(headers: Headers, repositoryId: string, pullNumber: number) {
+  const access = await authorizeGitHubRepository(headers, repositoryId);
+  if (!access || headers.get("x-nutshell-session") !== workspaceSession(access.actor, access.association)) return null;
+  const { db, github, actor, linked, identity, association } = access;
+  const [current] = await currentGitHubRepository(db, actor, association, linked);
+  if (!current || !canInWorkspace(current.workspaceRole, "manage-agents")) return null;
+  const [base] = await db.select({ revision: githubIndexState.indexedRevision }).from(githubIndexState).where(and(
+    eq(githubIndexState.repositoryId, association.repositoryId), eq(githubIndexState.connectionEpoch, association.connectionEpoch),
+    eq(githubIndexState.status, "current")));
+  if (!base?.revision) return null;
+  const expectedHead = await github.repository.observePullRequestHead(identity, pullNumber);
+  const comparison = await github.repository.readPullRequestComparison(identity, {
+    pullNumber, expectedHead, expectedBase: base.revision,
+  }, AbortSignal.timeout(30_000));
+  if (comparison.baseRevision !== base.revision || comparison.headRevision !== expectedHead) return null;
+  return comparison;
+}
+
 type ProviderFields = "ownerId" | "nodeId" | "userId" | "defaultBranch";
 export type EditorScope = ConnectedDraftScope & {
   defaultBranch: string;
