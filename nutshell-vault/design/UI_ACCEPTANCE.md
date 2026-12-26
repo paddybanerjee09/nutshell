@@ -9,13 +9,21 @@ tags: [design, ui, qa, contrast, accessibility]
 
 ## Context
 
-This active guidance supports the canonical [UI_GUIDE.md](UI_GUIDE.md) and scoped [UI_IMPLEMENTATION.md](UI_IMPLEMENTATION.md). It records calculated contrast observations and future verification criteria. No application check or screenshot is claimed complete in this starter.
+This active guidance supports the canonical [UI_GUIDE.md](UI_GUIDE.md) and scoped [UI_IMPLEMENTATION.md](UI_IMPLEMENTATION.md). It records calculated contrast values and criteria for reviewing the current interface. See the [acceptance ledger](../runs/ACCEPTANCE.md) for product checks.
 
 ## Decision
 
-### Measured contrast notes and explicit alternatives
+### Contrast on the lighter surfaces
 
-Check charcoal text and violet actions on white, white on solid violet, and the ribbon icons against charcoal in the rendered application. Include hover, disabled, invalid and keyboard focus states.
+The following ratios use the relative luminance of the two solid sRGB colors, without compositing. Check the rendered state as well, including hover, disabled, invalid and keyboard focus.
+
+| Use | Foreground | Background | Ratio |
+| --- | --- | --- | --- |
+| Body | `#30303b` | `#ffffff` | 13.03:1 |
+| Muted chrome | `#616172` | `#f5f5f9` | 5.58:1 |
+| Primary action | `#ffffff` | `#6242ce` | 6.58:1 |
+| Toolbar icons | `#c3c3d2` | `#20202b` | 9.25:1 |
+| Field border | `#9393a4` | `#ffffff` | 3.02:1 |
 
 Keyboard operation, visible focus, useful names, readable errors, and reduced-motion support are baseline implementation requirements independent of any visual-conformance claim. Retain decorative hairlines while giving essential controls sufficient identifying content and clear focus. Audit actual controls rather than declaring the whole palette “accessible.”
 
@@ -65,13 +73,13 @@ Record pass/fail and concrete evidence after implementation. These are future ch
 
 Keep screenshots and implementation evidence in the destination prescribed by `SPEC.md`. Do not fabricate screenshots or mark behavior complete before the running application demonstrates it.
 
-### Observed Windows browser evidence
+### Earlier Windows browser evidence
 
 Firefox checked six viewport sizes including narrow layouts and the 720×450 reflow viewport. After Windows paging recovery, native Chrome 200% zoom reached the actual landing page and workspace at a 711px CSS viewport and device pixel ratio 2. The landing page and workspace document scroll widths matched their respective content widths of 703px and 711px. The workspace command palette opened a managed Markdown note. Chrome DevTools composition in CodeMirror preserved Japanese text, a combining mark, and emoji in an exactly saved private draft. The API confirmed canonical source stayed unchanged. Screenshots are in the local verification directory. Chrome shut down gracefully. OS keyboard IME remains unverified. [Acceptance ledger](../runs/ACCEPTANCE.md) and [DevTools input protocol](https://chromedevtools.github.io/devtools-protocol/tot/Input/).
 
 ## Consequences
 
-The default palette remains exactly as requested; documented contrast tensions are not silently “fixed” by a redesign and are not a new approval gate. Report failed, blocked, and unrun checks honestly. A screenshot baseline or an automated score alone does not prove visual fidelity, correct editing behavior, or accessibility.
+The owner requested the lighter palette. Earlier screenshots describe the previous appearance. Report failed, blocked, and unrun checks honestly. A screenshot baseline or an automated score alone does not prove visual fidelity, correct editing behavior, or accessibility.
 
 ## Affected files
 

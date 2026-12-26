@@ -63,7 +63,6 @@
 
 @media (max-height: 570px) {
   .workspace-ribbon { overflow-y: auto; scrollbar-width: thin; }
-  .workspace-ribbon-item[data-tooltip]::after { display: none; }
 }
 
 .workspace-icon-button {
@@ -131,6 +130,15 @@
   font-size: var(--ns-font-size-ui-dense);
   content: attr(data-tooltip);
   pointer-events: none;
+}
+
+@media (max-height: 570px) {
+  .workspace-ribbon-item:is(:hover, :focus-within)[data-tooltip]::after {
+    position: fixed;
+    inset-block-start: 12px;
+    inset-inline-start: calc(var(--ns-ribbon-width) + 8px);
+    translate: none;
+  }
 }
 
 .workspace-sidebar {
@@ -766,10 +774,10 @@ button.workspace-wikilink {
   line-height: 1.2;
 }
 
-.workspace-status-state > .lucide { inline-size: 14px; block-size: 14px; vertical-align: -3px; margin-inline-end: 5px; color: var(--ns-danger); }
-.workspace-status-state[data-state="current"] > .lucide { color: var(--ns-success); }
-.workspace-status-state code { margin-inline-start: 4px; padding: 0; background: none; border: 0; }
-.workspace-status-state {
+.workspace-status-summary > .lucide { inline-size: 14px; block-size: 14px; vertical-align: -3px; margin-inline-end: 5px; color: var(--ns-danger); }
+.workspace-status-summary[data-state="current"] > .lucide { color: var(--ns-success); }
+.workspace-status-summary code { margin-inline-start: 4px; padding: 0; background: none; border: 0; }
+.workspace-status-summary {
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;

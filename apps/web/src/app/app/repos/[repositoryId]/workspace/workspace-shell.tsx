@@ -290,6 +290,8 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
   }
 
   function focusPane(paneId?: string, panel = false) {
+    // A palette command can start in the compact explorer, where the center is inert.
+    setDrawer(null);
     requestAnimationFrame(() => {
       const pane = paneId ? document.getElementById(viewId("pane", paneId))
         : center.current?.querySelector<HTMLElement>('[data-focused="true"]');
@@ -307,7 +309,6 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
       return;
     }
     dispatch({ type: "open-tab", tabId: id, paneId });
-    setDrawer(null);
     focusPane(paneId);
   }
 

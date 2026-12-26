@@ -19,6 +19,20 @@ export async function verifyConnectedEditor(owner: Page, manager: Page, stage: (
     if (await folder.first().isVisible()) await folder.first().click();
   }
   await button(owner, path).press("Enter");
+  stage("compact explorer keyboard navigation");
+  await owner.setViewportSize({ width: 390, height: 520 });
+  await owner.locator('.workspace-main[data-compact="true"]').waitFor();
+  const explorer = button(owner.getByRole("navigation", { name: "Workspace controls" }), "Explorer");
+  await explorer.press("Enter");
+  await button(owner.getByRole("navigation", { name: "Repository explorer" }), "Find & open").press("Enter");
+  const search = owner.getByLabel("Search commands and files", { exact: true });
+  await search.fill("Focus pane content");
+  await search.press("Enter");
+  await owner.locator('.workspace-pane[data-focused="true"] [role="tabpanel"]:focus').waitFor();
+  assert.equal(await explorer.getAttribute("aria-pressed"), "false");
+  await checkWidth(owner);
+  await owner.setViewportSize({ width: 1440, height: 900 });
+  await owner.locator('.workspace-main[data-compact="false"]').waitFor();
   const firstRead = owner.waitForResponse(response => response.url().startsWith(draft + "?path="));
   await button(owner, "Edit draft").press("Enter");
   const initial = await firstRead;

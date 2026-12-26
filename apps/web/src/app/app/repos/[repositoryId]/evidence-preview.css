@@ -1,5 +1,7 @@
 .evidence-preview { min-inline-size: 0; }
 .evidence-thumbnail {
+  --ns-icon: var(--ns-primary-cta-label);
+  --ns-icon-hover-active: var(--ns-primary-cta-label);
   position: relative;
   display: grid;
   place-items: center;

@@ -272,9 +272,10 @@ export function WorkspaceStatus({ item, data, mode }: {
   const entry = document ? drafts?.entries.get(document.path) : null;
   const text = entry?.kind === "editing" ? entry.markdown : document?.source;
   return <footer className="workspace-status" aria-label="Workspace status" data-testid="workspace-status">
-    <span className="workspace-status-state" title={data.revision} data-state={data.status}>
+    <span className="workspace-status-summary" data-state={data.status}>
       {data.status === "current" ? <CircleCheck aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
-      {syncLabel[data.status]} <code>{data.revision.slice(0, 8)}</code>
+      <span className="workspace-status-state" title={data.revision}>{syncLabel[data.status]}</span>
+      <code>{data.revision.slice(0, 8)}</code>
     </span>
     <div className="workspace-status-counters"><Stats item={item} text={text} /></div>
     <details className="workspace-status-details"><summary>Document counters</summary><div><Stats item={item} text={text} /></div></details>
