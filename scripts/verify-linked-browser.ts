@@ -5,6 +5,7 @@ import type { Browser, Page } from "playwright";
 import { checkWidth, isolatedPage, readCode } from "./verify-account-review.ts";
 import { verifyAccountControls } from "./verify-account-controls.ts";
 import { verifyTaskNotifications } from "./verify-task-notifications.ts";
+import { denyWorkspaceFile, personalFile } from "./verify-personal-download.ts";
 import type { VisualOptions } from "./verify-recovery.ts";
 
 const app = "https://127.0.0.1:3443";
@@ -152,6 +153,10 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
     work = await verifyConnectedWork(owner, reader, stage);
     const url = await verifyTaskNotifications(owner, reader, inbox, viewerKey, email, work.link, stage);
     await verifyWorkSearch(reader, visual.directory, work.noteId, stage);
+    stage("workspace ownership cannot export the Manager's work");
+    assert.deepEqual((await personalFile(owner, "tasks")).records, []);
+    assert.deepEqual((await personalFile(owner, "notes")).records, []);
+    await checkWidth(owner);
     stage("signed out mail link returns to a task beyond the first page");
     const guest = await isolatedPage(browser, app);
     const approved = await controlledAuthorization(guest);
@@ -236,6 +241,9 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
     assert.equal((await reader.request.get(app + "/api/repos/8123/messages")).status(), 404);
     assert.equal((await reader.request.get(app + "/api/repos/8123/tasks")).status(), 404);
     assert.equal((await reader.request.get(app + "/api/repos/8123/notes")).status(), 404);
+    stage("removed Viewer cannot export former contributions");
+    await denyWorkspaceFile(reader, readerRef, { kind: "tasks" });
+    await denyWorkspaceFile(reader, readerRef, { kind: "notes" });
     stage("removed Viewer cannot search shared work");
     for (const kind of ["tasks", "notes"]) {
       const denied = await reader.request.post(app + "/api/repos/8123/" + kind + "/search", {
@@ -324,6 +332,17 @@ export async function verifyLinkedBrowser(viewerKey: string, visual?: VisualOpti
         assert.equal(discovery.status(), 503);
         assert.deepEqual(await discovery.json(), { status: "unavailable" });
         await checkWidth(page);
+        if (!signup) {
+          stage = journey + " profile download before fresh GitHub proof";
+          await page.goto("/app/account");
+          const { records: [profile] } = await personalFile(page, "account");
+          assert.ok(profile);
+          assert.equal(profile.email, email);
+          assert.equal(profile.githubLinked, true);
+          assert.equal(profile.githubId, null);
+          await checkWidth(page);
+          await page.goto("/app");
+        }
 
         stage = journey + " controlled authorization";
         await button(signup ? "Link GitHub" : "Sign in with GitHub").press("Enter");
@@ -339,7 +358,16 @@ export async function verifyLinkedBrowser(viewerKey: string, visual?: VisualOpti
         await page.getByText("No repositories are available yet.", { exact: true }).waitFor();
         await button("Find GitHub repositories").waitFor();
         await checkWidth(page);
-        if (!signup) await verifyMembership(browser, page, name => { stage = name; }, inbox, viewerKey, email, visual);
+        if (!signup) {
+          stage = journey + " profile download after fresh GitHub proof";
+          await page.goto("/app/account");
+          const { records: [profile] } = await personalFile(page, "account");
+          assert.ok(profile);
+          assert.equal(profile.email, email);
+          assert.equal(profile.githubId, "7101");
+          await page.goto("/app");
+          await verifyMembership(browser, page, name => { stage = name; }, inbox, viewerKey, email, visual);
+        }
         stage = journey + " sign-out";
         await button("Sign out").click();
         await page.waitForURL(app + "/login");

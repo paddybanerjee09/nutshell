@@ -4,6 +4,7 @@ import type { Locator, Page, Route } from "playwright";
 import type { BoardCommand, BoardView } from "../packages/core/src/messaging.ts";
 import type { WorkspaceCommand } from "../packages/core/src/workspace-access.ts";
 import { checkWidth } from "./verify-account-review.ts";
+import { denyWorkspaceFile, personalFile } from "./verify-personal-download.ts";
 
 const origin = "https://127.0.0.1:3443";
 const project = "8123";
@@ -216,6 +217,15 @@ export async function verifyMessaging(owner: Page, manager: Page, artist: Page, 
   await unavailable(artist, project, other.id);
   await command(manager, studio, elsewhere.sessionRef, { action: "read", roomId: dm, sequence: 1 }, true);
 
+  stage("download only own posts from the selected direct conversation");
+  const sent = await personalFile(manager, "messages");
+  assert.equal(sent.conversation, "direct");
+  assert.deepEqual(sent.records.map(row => row.body).sort(), [privateBody, ...missed].sort());
+  const received = await personalFile(artist, "messages");
+  assert.equal(received.conversation, "direct");
+  assert.deepEqual(received.records, []);
+  await denyWorkspaceFile(owner, first.sessionRef, { kind: "messages", roomId: dm });
+
   stage("private group requires acceptance and starts with fresh history");
   const groupName = "Print handoff";
   const beforeJoin = "Before the invitation";
@@ -246,6 +256,11 @@ export async function verifyMessaging(owner: Page, manager: Page, artist: Page, 
   assert.equal(await displayed(artist, beforeJoin).count(), 0);
   assert.equal(artist.url(), repo + "/messages");
 
+  stage("download only own posts from the current group");
+  const shared = await personalFile(manager, "messages");
+  assert.equal(shared.conversation, "group");
+  assert.deepEqual(shared.records.map(row => row.body).sort(), [beforeJoin, afterJoin].sort());
+
   stage("Owner cannot list, preview, read or moderate other private rooms");
   const excluded = await board(owner);
   assert.deepEqual(excluded.rooms, publicOnly.rooms);
@@ -266,6 +281,7 @@ export async function verifyMessaging(owner: Page, manager: Page, artist: Page, 
   assert.equal(removal.expectedState, "joined");
   await accessLost(artist, afterJoin);
   await unavailable(artist, project, group);
+  await denyWorkspaceFile(artist, third.sessionRef, { kind: "messages", roomId: group, participationId: joined.participationId });
   await command(artist, project, third.sessionRef, { action: "send", roomId: group,
     participationId: joined.participationId, nonce: randomUUID(), body: "Old draft" }, true);
 
@@ -277,6 +293,7 @@ export async function verifyMessaging(owner: Page, manager: Page, artist: Page, 
   await accessLost(artist, privateBody);
   await unavailable(artist, project);
   await unavailable(manager, project, dm);
+  await denyWorkspaceFile(manager, second.sessionRef, { kind: "messages", roomId: dm });
   assert.deepEqual((await board(artist, studio, other.id)).messages.map(msg => msg.body), [otherBody]);
   await membership(artist, studio, { action: "remove", githubId: "7102" });
   await unavailable(manager, studio);

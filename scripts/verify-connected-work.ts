@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import type { Locator, Page } from "playwright";
 import { populateWorkLists } from "./verify-account-backup.ts";
 import { checkWidth } from "./verify-account-review.ts";
+import { personalFile } from "./verify-personal-download.ts";
 
 const origin = "https://127.0.0.1:3443";
 const repo = origin + "/app/repos/8123";
@@ -217,6 +218,20 @@ export async function verifyWorkSearch(manager: Page, directory: string, noteId:
   await button(notes, title).waitFor();
   await checkWidth(manager);
   await manager.goto(repo);
+  stage("download all 202 created tasks across three private pages");
+  const taskFile = await personalFile(manager, "tasks", 3);
+  assert.equal(taskFile.records.length, 202);
+  assert.equal(new Set(taskFile.records.map(row => row.title)).size, 202);
+  assert.equal(taskFile.records.find(row => row.title === task)?.blocker, "Waiting for print dimensions");
+  assert.equal(taskFile.records.find(row => row.title === "Check weekly layout")?.status, "done");
+  stage("download all 51 created notes including the revised document");
+  const noteFile = await personalFile(manager, "notes", 2);
+  assert.equal(noteFile.records.length, 51);
+  assert.equal(new Set(noteFile.records.map(row => row.title)).size, 51);
+  const revised = noteFile.records.find(row => row.title === title);
+  assert.ok(revised);
+  assert.equal(revised.version, 2);
+  assert.ok(JSON.stringify(revised.content).includes("Confirm the print layout."));
   console.log("Verified private paging, task filters, blocker and note body search, empty states and an older note edit.");
 }
 

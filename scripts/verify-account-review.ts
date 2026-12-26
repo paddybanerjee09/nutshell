@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "playwright";
+import { personalFile } from "./verify-personal-download.ts";
 
 const app = "https://127.0.0.1:3443";
 const viewer = "https://127.0.0.1:3444";
@@ -154,6 +155,15 @@ export async function verifyAccountReview(viewerKey: string): Promise<void> {
           assert.equal(await profile.inputValue(), "Private reviewer");
           assert.equal(await zone.inputValue(), "Europe/London");
         }
+        stage = journey + " private account download";
+        const { records: [account] } = await personalFile(page, "account");
+        assert.ok(account);
+        assert.equal(account.email, email);
+        assert.equal(account.name, "Private reviewer");
+        assert.equal(account.timeZone, "Europe/London");
+        assert.equal(account.githubLinked, false);
+        assert.equal(account.githubId, null);
+        assert.equal(account.sessions.filter(row => row.current).length, 1);
         await checkWidth(page);
         stage = journey + " sign-out";
         await page.getByRole("button", { name: "Sign out" }).click();
