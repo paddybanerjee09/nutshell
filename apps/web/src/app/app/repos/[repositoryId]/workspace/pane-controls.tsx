@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, KeyboardEvent, PointerEvent, RefObject } from "react";
-import { Ellipsis, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, CornerDownLeft, Ellipsis, FileText, Search, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type WorkspaceCommand = { id: string; label: string; detail?: string; shortcut?: string; run: () => void };
@@ -16,6 +16,12 @@ export function IconButton({ icon: Icon, label, className, ...props }: ButtonHTM
       <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
     </button>
   );
+}
+
+export function FindButton({ onFind }: { onFind: () => void }) {
+  return <button type="button" className="workspace-tree-find" aria-keyshortcuts="Control+P Meta+P" onClick={onFind}>
+    <Search aria-hidden="true" />Find &amp; open<kbd aria-hidden="true">Ctrl+P / ⌘P</kbd>
+  </button>;
 }
 
 export function PaneMenu({ commands }: { commands: WorkspaceCommand[] }) {
@@ -184,6 +190,7 @@ export function CommandPalette({ dialog, commands, onClose }: {
               if (results.length) setSelection((selected + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length);
             }}
           />
+          <IconButton icon={X} label="Close command palette" onClick={() => dialog.current?.close()} />
         </div>
       </form>
       <ul id={listId} role="listbox" aria-label="Search results" ref={list} className="workspace-palette-results">
@@ -196,12 +203,18 @@ export function CommandPalette({ dialog, commands, onClose }: {
             className="workspace-palette-result"
             onClick={() => run(command)}
           >
+            {command.detail && <FileText aria-hidden="true" />}
             <span className="workspace-palette-label">{command.label}{command.detail && <small>{command.detail}</small>}</span>
             {command.shortcut && <kbd>{command.shortcut}</kbd>}
           </li>
         ))}
       </ul>
       {!results.length && <p className="workspace-palette-empty" role="status">No matching commands or files.</p>}
+      <footer className="workspace-palette-help">
+        <span><ArrowUp aria-hidden="true" /><ArrowDown aria-hidden="true" />Navigate</span>
+        <span><CornerDownLeft aria-hidden="true" />Open</span>
+        <span><kbd>Esc</kbd>Close</span>
+      </footer>
     </dialog>
   );
 }

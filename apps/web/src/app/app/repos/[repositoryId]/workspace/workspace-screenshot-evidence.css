@@ -20,7 +20,7 @@
   inline-size: 100%;
   min-block-size: var(--ns-control-hit-size);
   padding: 3px 5px;
-  border: var(--ns-border-width) solid var(--ns-border-alt);
+  border: var(--ns-border-width) solid var(--ns-field-border);
   border-radius: var(--ns-radius-input);
   background: var(--ns-modal-input);
   color: var(--ns-text);

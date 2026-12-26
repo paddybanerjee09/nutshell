@@ -6,8 +6,8 @@
 }
 
 .workspace-markdown-editor .cm-editor {
-  min-block-size: 180px;
-  border: var(--ns-border-width) solid var(--ns-border);
+  min-block-size: min(360px, 55dvh);
+  border: var(--ns-border-width) solid var(--ns-field-border);
   border-radius: var(--ns-radius-input);
   background: var(--ns-canvas);
   font: var(--ns-font-size-body)/var(--ns-line-height-body) var(--ns-font-ui);
@@ -23,12 +23,15 @@
   font: inherit;
 }
 
-.workspace-markdown-editor[data-mode="source"] .cm-content { font-family: var(--ns-font-mono); }
+.workspace-markdown-editor[data-mode="source"] .cm-content {
+  font: 14px/1.6 var(--ns-font-mono);
+  font-variant-ligatures: none;
+}
 
 .workspace-markdown-editor .cm-editor .cm-content {
   min-inline-size: 0;
-  min-block-size: 180px;
-  padding-block: 10px;
+  min-block-size: min(360px, 55dvh);
+  padding-block: 16px;
   caret-color: var(--ns-accent);
 }
 
@@ -82,7 +85,7 @@
 
 .workspace-markdown-editor .cm-panel :is(.cm-textfield, .cm-button) {
   max-inline-size: 100%;
-  border: var(--ns-border-width) solid var(--ns-border-alt);
+  border: var(--ns-border-width) solid var(--ns-field-border);
   border-radius: var(--ns-radius-input);
   background: var(--ns-modal-input);
   color: var(--ns-text);

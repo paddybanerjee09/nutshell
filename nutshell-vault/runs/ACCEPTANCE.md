@@ -52,6 +52,7 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 
 | Area | Evidence class | Result |
 | --- | --- | --- |
+| Workbench | Component and model tests | 45 checks passed for the workspace, including reader restrictions, the PNG mark, a direct Markdown view selector and command search. The graphite ribbon anchors navigation beside the lighter document and map. |
 | Repository navigation | Component tests | 22 repository checks passed, covering the directory, access requests, connections, GitHub setup and visual review. The redesigned flow separates the identity check from workspace admission, provides filtering and exposes setup and membership controls by role. |
 | Product identity | Static PNG inspection | The unchanged opaque source has separate web exports. The 192px logo and 64px Next favicon both contain fully transparent and fully opaque pixels. Shared headers now use the transparent PNG. |
 | Password workflows | Optimized local build, Firefox and PostgreSQL | 72 focused tests passed after the request policy correction. Firefox passed password signup, link verification, explicit login, password recovery, return on mobile and sign-out. Backup restoration required a password credential, no provider tokens and zero active sessions. A separate controlled GitHub run passed profile enrollment by link, password setup, fresh GitHub confirmation, invitations, removal, revoking a session and protecting the last sign-in method. Google consent and delivery to a real mailbox remain unverified. |

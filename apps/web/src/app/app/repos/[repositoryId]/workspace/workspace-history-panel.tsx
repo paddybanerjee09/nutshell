@@ -2,7 +2,8 @@
 
 import { parseFrontmatter } from "@nutshell/core/frontmatter";
 import type { VisualEntry } from "@nutshell/core/visual-history";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { GitCommitHorizontal, GitPullRequest } from "lucide-react";
 import type { WorkspaceData } from "./workspace-data";
 import { historyEndpoint, useWorkspaceHistory, type ProductHistory } from "./workspace-history";
 import { githubRepositoryUrl } from "./visual-state";
@@ -118,10 +119,10 @@ function ChangeDetails({ entry, entries, current, repositoryId, repositoryName, 
     }),
   ].filter((relation): relation is { action: string; id: string } => Boolean(relation.id));
 
-  return <section className="workspace-history-change" aria-label="Selected change">
+  return <section className="workspace-history-change" aria-label="Selected change" tabIndex={0}>
     <h2>{change.summary}</h2>
     <div className="workspace-history-provenance">
-      <span>{live ? "Indexed from GitHub" : "Fixture observation"}</span><span>Deployment unknown</span>
+      <span><GitCommitHorizontal aria-hidden="true" />{live ? "Indexed from GitHub" : "Fixture observation"}</span><span>Deployment unknown</span>
       {!live && entry.observation === "baseline" && <span>Previously indexed baseline</span>}
     </div>
     {live && <>
@@ -133,7 +134,7 @@ function ChangeDetails({ entry, entries, current, repositoryId, repositoryName, 
     <dl className="workspace-history-facts">
       {live ? <><dt>Indexed revision</dt><dd><CommitLink repositoryName={repositoryName} revision={entry.sourceRevision} /></dd></>
         : <><dt>Source revision</dt><dd><code>{entry.sourceRevision}</code></dd></>}
-      {github && change.pull_request_numbers?.length ? <><dt>Declared pull requests</dt><dd>
+      {github && change.pull_request_numbers?.length ? <><dt>Declared pull requests</dt><dd><GitPullRequest aria-hidden="true" />
         {change.pull_request_numbers.map(number => <a key={number} href={github + "/pull/" + number}
           target="_blank" rel="noopener noreferrer">#{number} </a>)}
       </dd></> : null}
@@ -188,6 +189,7 @@ function ChangeDetails({ entry, entries, current, repositoryId, repositoryName, 
 }
 
 export function WorkspaceHistoryPanel({ data, focus, onOpenEntity }: { data: WorkspaceData; focus?: HistoryFocus; onOpenEntity: (id: string) => void }) {
+  const timeline = useRef<HTMLElement>(null);
   const [group, setGroup] = useState<"entity" | "kind">("entity");
   const [entityId, setEntityId] = useState(focus?.entityId ?? "");
   const history = useWorkspaceHistory(entityId);
@@ -215,11 +217,15 @@ export function WorkspaceHistoryPanel({ data, focus, onOpenEntity }: { data: Wor
     if (entityId && entry && !entry.change.entity_ids.includes(entityId)) setEntityId("");
     setSelectedId(id);
     setPath(null);
+    // The trigger inside the previous comparison disappears when the event changes.
+    if (timeline.current?.querySelector(".workspace-history-change")?.contains(document.activeElement)) {
+      requestAnimationFrame(() => timeline.current?.querySelector<HTMLElement>(".workspace-history-change")?.focus());
+    }
   }
 
-  return <section className="workspace-history-panel" aria-label="Product history">
+  return <section ref={timeline} className="workspace-history-panel" aria-label="Product history">
     <header className="workspace-history-header">
-      <h1>History</h1><p>{snapshotText[status]} <code>{data.revision}</code></p>
+      <h1>History</h1><p>{snapshotText[status]} <code title={data.revision}>{data.revision}</code></p>
       {gaps === null && <p role="status">Source comparison unavailable. Captures describe their recorded revisions.</p>}
       {gaps && gaps.length > 0 && <p role="status">{entityId
         ? "Source needs review. These captures describe earlier revisions."

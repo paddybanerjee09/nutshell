@@ -70,6 +70,11 @@ describe("authorized snapshot workspace", () => {
     expect(live.layoutKey).not.toBe(fixture.layoutKey);
     const markup = renderToStaticMarkup(<WorkspaceShell data={live} />);
     expect(markup).toContain("Indexed GitHub guide");
+    expect(markup).toContain("nutshell-transparent.png");
+    expect(markup).toContain("Find &amp; open");
+    expect(markup).toContain('aria-label="Close command palette"');
+    expect(markup).toContain('aria-label="Markdown view"');
+    expect(markup).not.toContain("Edit draft");
     expect(markup).toContain('aria-label="Memory Graph"');
     expect(markup).toContain('aria-label="Product Map"');
     expect(markup).toContain(indexedAt);

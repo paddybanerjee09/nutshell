@@ -2,6 +2,8 @@
 
 import { parseFrontmatter } from "@nutshell/core/frontmatter";
 import { useEffect, useId, useMemo } from "react";
+import { CircleAlert, CircleCheck, FilePenLine, GitCommitHorizontal, Link2, Save } from "lucide-react";
+import { FindButton } from "./pane-controls";
 import { MarkdownEditor } from "./markdown-editor";
 import { isEditableVaultPath } from "@nutshell/core/connected-editor";
 import { ConnectedReview, ReviewConflict } from "./connected-review";
@@ -16,7 +18,8 @@ type Selection = { item: WorkspaceItem | null; items: WorkspaceItem[]; onOpen: (
 export const documentModeLabels = { read: "Read", live: "Live preview", source: "Source" } as const;
 export type DocumentMode = keyof typeof documentModeLabels;
 
-export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, indexedRevision, currentSnapshot, onModeChange, onOpenHistory }: Selection & {
+export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, indexedRevision, currentSnapshot, onModeChange, onOpenHistory, onFind }: Selection & {
+  onFind?: () => void;
   mode?: DocumentMode;
   indexedRevision?: string;
   currentSnapshot?: boolean;
@@ -49,14 +52,18 @@ export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, ind
     if (isIndexed && proposal && source !== undefined) acceptPublication?.(proposal, source);
   }, [isIndexed, proposal, source, acceptPublication]);
 
-  if (!item) return <p className="workspace-reading workspace-pane-empty">Open a document or product record from the explorer.</p>;
+  if (!item) return <div className="workspace-pane-empty">
+    <h2>Open a file or a view</h2>
+    <p>Browse the explorer or search for a note, product record or command.</p>
+    {onFind && <FindButton onFind={onFind} />}
+  </div>;
 
   if (item.kind === "entity") {
     const { entity } = item;
     return <article className="workspace-reading" aria-label={item.title}>
       <h1>{item.title}</h1>
       <p>{entity.summary}</p>
-      <dl>
+      <dl className="workspace-entity-facts">
         <dt>Kind</dt><dd>{entity.kind}</dd>
         <dt>Lifecycle</dt><dd>{entity.lifecycle}</dd>
       </dl>
@@ -105,8 +112,11 @@ export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, ind
   </article>;
 
   return <>
-    {drafts && <div className="workspace-document-bar" role="group" aria-label="Document view">
-      <span className="workspace-document-mode">{documentModeLabels[mode]}</span>
+    {(drafts || onModeChange) && <div className="workspace-document-bar" role="group" aria-label="Document view">
+      {onModeChange ? <select aria-label="Markdown view" className="workspace-document-mode" value={mode}
+        onChange={event => onModeChange(event.currentTarget.value as DocumentMode)}>
+        {Object.entries(documentModeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select> : <span>{documentModeLabels[mode]}</span>}
       {showingDraft ? <>
         <span>Private draft</span>
         {showingDraft.version > 0 && <span>Version {showingDraft.version}</span>}
@@ -114,27 +124,27 @@ export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, ind
         <span role="status">{showingDraft.saving ? "Saving draft…" : conflict ? "Draft conflict" : dirty ? "Unsaved changes"
           : showingDraft.version > 0 ? "Draft saved" : "New draft"}</span>
       </> : <>
-        <span>{item.privateDraft ? "Private draft" : "Canonical"}</span>
+        <span>{item.privateDraft ? "Private draft" : currentSnapshot === false ? "Last valid snapshot" : "Canonical"}</span>
         {readRevision && <code title={readRevision}>{readRevision.slice(0, 12)}</code>}
         {dirty && <span role="status">Draft has unsaved changes</span>}
       </>}
-      <div className="workspace-draft-actions">
-        {editable && !showingDraft && (
+      {drafts && editable && <div className="workspace-draft-actions">
+        {!showingDraft && (
           <button type="button" aria-disabled={entry?.kind === "loading"} onClick={() => {
             void drafts.begin(item.path);
             onModeChange?.("live");
-          }}>Edit draft</button>
+          }}><FilePenLine aria-hidden="true" />Edit draft</button>
         )}
-        {editable && showingDraft && (
+        {showingDraft && (
           <button type="button" aria-disabled={!dirty || showingDraft.saving || Boolean(conflict)} onClick={() => void drafts.save(item.path)}>
-            Save draft
+            <Save aria-hidden="true" />Save draft
           </button>
         )}
         {canPropose && <button type="button" aria-disabled={proposalBusy}
           onClick={() => void drafts.propose(item.path, indexedRevision)}>
           Propose change
         </button>}
-      </div>
+      </div>}
     </div>}
     {editable && drafts?.editor && <ConnectedReview key={item.path} path={item.path} editor={drafts.editor}
       draft={showingDraft} indexedRevision={currentSnapshot ? indexedRevision : undefined} flagConflict={drafts.flagConflict}
@@ -215,7 +225,7 @@ export function WorkspaceDetails({ item, items, data, onOpen }: Selection & { da
   const changes = item ? data.changes.filter((change) => item.kind === "document"
     ? change.memory_paths.includes(item.path) : change.entity_ids.includes(item.entity.id)) : [];
   return <div className="workspace-details">
-    <h2>Snapshot</h2>
+    <h2><GitCommitHorizontal aria-hidden="true" />Snapshot</h2>
     <dl>
       <dt>Status</dt><dd>{syncLabel[data.status]}</dd>
       <dt>Indexed revision</dt><dd><code>{data.revision}</code></dd>
@@ -226,7 +236,7 @@ export function WorkspaceDetails({ item, items, data, onOpen }: Selection & { da
       {item && <><dt>Path</dt><dd><code>{item.path}</code></dd></>}
     </dl>
     {item?.kind === "document" && <>
-      <h2>Backlinks</h2>
+      <h2><Link2 aria-hidden="true" />Backlinks</h2>
       {backlinks.length ? <ul>{backlinks.map((id) => (
         <li key={id}><button type="button" className="workspace-wikilink" onClick={() => onOpen(id)}>{items.find((item) => item.id === id)?.title}</button></li>
       ))}</ul> : <p>No indexed backlinks.</p>}
@@ -262,7 +272,10 @@ export function WorkspaceStatus({ item, data, mode }: {
   const entry = document ? drafts?.entries.get(document.path) : null;
   const text = entry?.kind === "editing" ? entry.markdown : document?.source;
   return <footer className="workspace-status" aria-label="Workspace status" data-testid="workspace-status">
-    <span className="workspace-status-state" title={data.revision}>{syncLabel[data.status]}</span>
+    <span className="workspace-status-state" title={data.revision} data-state={data.status}>
+      {data.status === "current" ? <CircleCheck aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
+      {syncLabel[data.status]} <code>{data.revision.slice(0, 8)}</code>
+    </span>
     <div className="workspace-status-counters"><Stats item={item} text={text} /></div>
     <details className="workspace-status-details"><summary>Document counters</summary><div><Stats item={item} text={text} /></div></details>
   </footer>;

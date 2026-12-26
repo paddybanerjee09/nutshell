@@ -5,72 +5,108 @@
   flex-direction: column;
   container-type: inline-size;
   min-inline-size: 0;
-  min-block-size: 100%;
+  block-size: 100%;
   font-size: var(--ns-font-size-ui);
   overflow-wrap: anywhere;
 }
 
 .workspace-graph-header {
-  padding: 14px 16px 10px;
-  background: var(--ns-canvas);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 18px 20px 12px;
+  color: var(--ns-muted);
 }
 
-.workspace-graph-header h1 { margin: 0 0 4px; font-size: 20px; }
-.workspace-graph-header p { margin: 2px 0 0; }
-.workspace-graph-provenance { color: var(--ns-muted); }
+.workspace-graph-header h1 { margin: 0 0 3px; color: var(--ns-headline); font-size: 22px; letter-spacing: -0.025em; }
+.workspace-graph-header p { margin: 0; }
+.workspace-graph-provenance { font-size: var(--ns-font-size-ui-dense); }
+.workspace-graph-provenance code {
+  display: inline-block;
+  max-width: 12ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
 .workspace-graph-panel code { font-family: var(--ns-font-mono); }
 
 .workspace-graph-controls, .workspace-graph-scope, .workspace-graph-detail-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 8px;
 }
 
 .workspace-graph-controls, .workspace-graph-scope {
-  padding: 5px 12px;
-  border-block-start: var(--ns-border-width) solid var(--ns-border);
-  background: var(--ns-chrome-alt);
-  font-size: var(--ns-font-size-ui-dense);
+  padding: 6px 20px;
 }
 
 .workspace-graph-scope {
   border-block-end: var(--ns-border-width) solid var(--ns-border);
   color: var(--ns-muted);
+  padding-block-end: 12px;
+  gap: 4px 14px;
+  font-size: var(--ns-font-size-ui-dense);
 }
-
+.workspace-graph-legend, .workspace-graph-switch { display: flex; align-items: center; gap: 6px; }
+.workspace-graph-legend .lucide { color: var(--ns-accent); }
+.workspace-graph-switch { gap: 0; }
 .workspace-graph-controls :is(input, select), .workspace-graph-scope select {
   min-inline-size: 0;
   max-inline-size: 100%;
   min-block-size: var(--ns-control-hit-size);
   padding: 4px 8px;
-  border: var(--ns-border-width) solid var(--ns-border-alt);
+  border: var(--ns-border-width) solid var(--ns-field-border);
   border-radius: var(--ns-radius-input);
   background: var(--ns-modal-input);
   color: var(--ns-text);
   font: inherit;
 }
 
-.workspace-graph-controls input { flex: 1 1 146px; }
+.workspace-graph-query { flex: 1 1 174px; position: relative; min-inline-size: 0; }
+.workspace-graph-query > svg { position: absolute; inset: 50% auto auto 9px; translate: 0 -50%; pointer-events: none; }
+.workspace-graph-controls .workspace-graph-query input { inline-size: 100%; padding-inline-start: 30px; }
+.workspace-graph-query input::placeholder { color: var(--ns-muted); }
 
 .workspace-graph-panel :is(.workspace-graph-controls, .workspace-graph-scope, .workspace-graph-detail-actions) button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-block-size: var(--ns-control-hit-size);
   padding: 4px 8px;
   border: var(--ns-border-width) solid var(--ns-border-alt);
   border-radius: var(--ns-radius-button);
-  background: var(--ns-hover);
+  background: var(--ns-canvas);
   color: var(--ns-text);
 }
 
-.workspace-graph-panel :is(.workspace-graph-controls, .workspace-graph-scope, .workspace-graph-detail-actions) button:hover,
-.workspace-graph-controls button[aria-pressed="true"] { background: var(--ns-selection); }
+.workspace-graph-panel :is(.workspace-graph-controls, .workspace-graph-scope, .workspace-graph-detail-actions) button:hover { background: var(--ns-hover); }
+.workspace-graph-controls .workspace-graph-switch button:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
+.workspace-graph-controls .workspace-graph-switch button:last-child { margin-inline-start: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
+.workspace-graph-controls .workspace-graph-switch [aria-pressed="true"] {
+  position: relative;
+  background: var(--ns-selection);
+  color: var(--ns-accent-alt);
+  --ns-icon-hover-active: var(--ns-accent-alt);
+  border-color: var(--ns-accent);
+}
+.workspace-graph-panel .visual-map .workspace-graph-detail-actions button {
+  border-color: transparent;
+  background: var(--ns-accent);
+  color: var(--ns-primary-cta-label);
+}
+.workspace-graph-panel .visual-map .workspace-graph-detail-actions button:hover { background: var(--ns-accent-alt); }
+.workspace-graph-panel .visual-map .workspace-graph-detail-actions button:focus-visible { outline-offset: 2px; }
 
 .workspace-graph-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(166px, 30%);
+  grid-template-columns: minmax(0, 1fr) minmax(232px, 35%);
+  grid-template-rows: minmax(0, 1fr);
   flex: 1 1 320px;
   min-block-size: 320px;
-  max-block-size: 680px;
 }
 
 .workspace-graph-canvas {
@@ -88,17 +124,24 @@
 }
 
 .workspace-graph-details {
-  padding: 10px 12px;
+  padding: 18px 16px;
   border-inline-start: var(--ns-border-width) solid var(--ns-border);
   background: var(--ns-chrome-alt);
 }
 
-.workspace-graph-details h2 { margin: 0 0 4px; font-size: 16px; }
-.workspace-graph-details h3 { margin: 12px 0 4px; font-size: var(--ns-font-size-ui); }
-.workspace-graph-details p, .workspace-graph-details dl { margin: 4px 0 8px; }
+.workspace-graph-details:focus-visible { outline-offset: -2px; }
+.workspace-graph-details h2 { margin: 0 0 6px; font-size: 17px; letter-spacing: -0.02em; }
+.workspace-graph-details h2 svg { margin-inline-end: 6px; vertical-align: -2px; }
+.workspace-graph-details h3 { margin: 18px 0 6px; font-size: var(--ns-font-size-ui); }
+.workspace-graph-details p, .workspace-graph-details dl { margin: 6px 0 12px; }
+.workspace-graph-details dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; }
 .workspace-graph-details dt { color: var(--ns-muted); }
-.workspace-graph-details dd { margin: 0 0 4px; }
-.workspace-graph-relations { margin: 0; padding-inline-start: 16px; }
+.workspace-graph-details dd { margin: 0; }
+.workspace-graph-relations { margin: 0; padding: 0; list-style: none; }
+.workspace-graph-relations li { padding-block: 4px; border-block-start: 1px solid var(--ns-border); }
+.workspace-graph-guide { max-inline-size: 26ch; text-align: center; margin: 24px auto; color: var(--ns-muted); }
+.workspace-graph-guide h2 { font-size: 14px; color: var(--ns-text); }
+.workspace-graph-guide .lucide { inline-size: 26px; block-size: 26px; color: var(--ns-field-border); margin-block-end: 4px; }
 
 .workspace-graph-relations button {
   min-block-size: var(--ns-control-hit-size);
@@ -107,16 +150,24 @@
   border-radius: var(--ns-radius-button);
   background: transparent;
   text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--ns-accent);
   text-align: start;
 }
 
-.workspace-graph-nodes { margin: 0; padding: 4px; list-style: none; }
+.workspace-graph-nodes { margin: 0; padding: 8px; list-style: none; }
+.workspace-graph-nodes li + li { border-block-start: 1px solid var(--ns-border); }
+.workspace-graph-nodes button .lucide { grid-row: 1 / span 2; align-self: center; }
+.workspace-graph-nodes button .lucide-image { color: var(--ns-accent); }
+.workspace-graph-nodes button span { font-weight: 600; }
 
 .workspace-graph-nodes button {
   display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
   inline-size: 100%;
   min-block-size: var(--ns-control-hit-size);
-  padding: 4px 8px;
+  padding: 10px 12px;
   border: 0;
   border-radius: var(--ns-radius-button);
   background: transparent;
@@ -128,8 +179,10 @@
 .workspace-graph-nodes small { color: var(--ns-muted); font-size: var(--ns-font-size-ui-dense); }
 .workspace-graph-empty { margin: 16px; color: var(--ns-muted); }
 
-@container (max-width: 540px) {
-  .workspace-graph-body { display: block; max-block-size: none; }
+@container (max-width: 600px) {
+  .workspace-graph-header, .workspace-graph-controls, .workspace-graph-scope { padding-inline: 14px; }
+  .workspace-graph-query { flex-basis: 100%; }
+  .workspace-graph-body { display: block; flex: none; }
   .workspace-graph-nodes { max-block-size: 320px; }
   .workspace-graph-details {
     border-inline-start: 0;
