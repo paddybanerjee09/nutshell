@@ -20,9 +20,19 @@ export function taskSelection(tasks: TeamTask[], target?: string | null) {
   return { selected, missing: target !== undefined && !selected };
 }
 
-export function matchesProvider(data: TeamTaskList | TeamNoteList, live: boolean) {
+export function matchesProvider(data: TeamTaskList | TeamNoteList, live: boolean, sessionRef?: string) {
   const role = data.workspaceRole;
-  return data.status === "ready" && (live ? Boolean(role && canInWorkspace(role, "read-shared")) : role === undefined);
+  if (data.status !== "ready") return false;
+  if (!live) return role === undefined && data.sessionRef === undefined;
+  return Boolean(role && canInWorkspace(role, "read-shared") && sessionRef &&
+    /^[A-Za-z0-9_-]{43}$/u.test(sessionRef) && data.sessionRef === sessionRef);
+}
+
+export function teamMutation(view: TeamTaskList | TeamNoteList, method: "POST" | "PATCH" | "DELETE", input: unknown): RequestInit {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (view.sessionRef) headers.set("x-nutshell-session", view.sessionRef);
+  return { method, headers, credentials: "same-origin", redirect: "error", cache: "no-store",
+    body: JSON.stringify(input), signal: AbortSignal.timeout(15_000) };
 }
 
 export function taskControls(data: TeamTaskList, task?: TeamTask | null, newAssignee = data.viewerId) {

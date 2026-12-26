@@ -60,6 +60,7 @@ export type TeamTaskList = {
   viewerId: string;
   canManage: boolean;
   workspaceRole?: WorkspaceRole;
+  sessionRef?: string;
   entities: TeamTaskEntity[];
   sourceRevision: string | null;
   truncated: boolean;
@@ -208,8 +209,9 @@ export async function listTeamTasks(headers: Headers, repositoryId: string, focu
       : await fixtureMembers(scope).orderBy(asc(user.name), asc(user.id));
     const entities = await readPublishedEntities(scope);
     return { status: "ready", tasks: rows.slice(0, listLimit).map(serializeTask), members, viewerId: scope.userId,
-      canManage: scope.canWrite, ...(scope.role && { workspaceRole: scope.role }), truncated: rows.length > listLimit, ...entities };
-  }) ?? unavailableRepository();
+      canManage: scope.canWrite, ...(scope.role && { workspaceRole: scope.role, sessionRef: scope.sessionRef }),
+      truncated: rows.length > listLimit, ...entities };
+  }, undefined, "read") ?? unavailableRepository();
 }
 
 export async function createTeamTask(headers: Headers, repositoryId: string, input: unknown): Promise<CreateResult> {

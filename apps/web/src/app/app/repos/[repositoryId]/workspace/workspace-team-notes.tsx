@@ -3,7 +3,7 @@
 import { emptyTeamNoteContent, type TeamNoteContent } from "@nutshell/core/team-note-content";
 import type { CreateTeamNoteInput, TeamNote, TeamNoteConflict, TeamNoteList, UpdateTeamNoteInput } from "@nutshell/server/team-notes";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { matchesProvider, noteControls } from "./workspace-work";
+import { matchesProvider, noteControls, teamMutation } from "./workspace-work";
 
 type NoteFields = { title: string; content: TeamNoteContent };
 type NoteEditor = { note: TeamNote | null; fields: NoteFields; conflict: TeamNoteConflict | null };
@@ -70,7 +70,9 @@ async function readFailure(response: Response) {
   return failureMessage(response.status);
 }
 
-export function WorkspaceTeamNotesProvider({ repositoryId, live, children }: { repositoryId: string; live: boolean; children: ReactNode }) {
+export function WorkspaceTeamNotesProvider({ repositoryId, live, sessionRef, children }: {
+  repositoryId: string; live: boolean; sessionRef?: string; children: ReactNode;
+}) {
   const endpoint = "/api/repos/" + encodeURIComponent(repositoryId) + "/notes";
   const [data, setData] = useState<TeamNoteList | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -106,16 +108,16 @@ export function WorkspaceTeamNotesProvider({ repositoryId, live, children }: { r
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(endpoint, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+      const response = await fetch(endpoint, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000) });
       if (!response.ok) {
         if (response.status === 403 || response.status === 404) clearAccess();
         setError(response.status === 404 ? "Team notes are unavailable." : failureMessage(response.status));
         return;
       }
       const list = await response.json() as TeamNoteList;
-      if (!matchesProvider(list, live)) {
+      if (!matchesProvider(list, live, sessionRef)) {
         clearAccess();
-        setError("Team notes are unavailable.");
+        setError("Team notes are unavailable. Reload the workspace.");
         return;
       }
       setData(list);
@@ -125,7 +127,7 @@ export function WorkspaceTeamNotesProvider({ repositoryId, live, children }: { r
       operation.current = null;
       setLoading(false);
     }
-  }, [clearAccess, endpoint, live]);
+  }, [clearAccess, endpoint, live, sessionRef]);
 
   function replace(note: TeamNote) {
     setData((current) => current && { ...current, notes: [note, ...current.notes.filter(({ id }) => id !== note.id)] });
@@ -181,9 +183,8 @@ export function WorkspaceTeamNotesProvider({ repositoryId, live, children }: { r
     setStatus("");
     setError("");
     try {
-      const response = await fetch(note ? endpoint + "/" + encodeURIComponent(note.id) : endpoint, {
-        method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal: AbortSignal.timeout(15_000),
-      });
+      const response = await fetch(note ? endpoint + "/" + encodeURIComponent(note.id) : endpoint,
+        teamMutation(data, method, input));
       if (response.status === 409) {
         const conflict = await response.json() as TeamNoteConflict;
         replace(conflict.note);

@@ -120,7 +120,9 @@ function ExplorerItem({ item, active, open }: { item: WorkspaceItem; active: boo
   );
 }
 
-type WorkspaceShellProps = { data: WorkspaceData; initialHistory?: HistoryFocus; initialTask?: string | null; editorSession?: string };
+type WorkspaceShellProps = {
+  data: WorkspaceData; initialHistory?: HistoryFocus; initialTask?: string | null; editorSession?: string; sessionRef?: string;
+};
 
 export function WorkspaceShell(props: WorkspaceShellProps) {
   const { data } = props;
@@ -129,8 +131,9 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
   const live = data.provider === "github";
   const workspace = <WorkspaceHistoryProvider repositoryId={data.repositoryId} revision={data.revision} live={live}
     snapshotKey={`${data.revision}:${data.status}:${data.headRevision ?? ""}`}>
-    <WorkspaceTeamNotesProvider repositoryId={data.repositoryId} live={live}>
-      <WorkspaceTasksProvider key={String(props.initialTask)} repositoryId={data.repositoryId} live={live} initialTask={props.initialTask}>
+    <WorkspaceTeamNotesProvider repositoryId={data.repositoryId} live={live} sessionRef={props.sessionRef}>
+      <WorkspaceTasksProvider key={String(props.initialTask)} repositoryId={data.repositoryId} live={live}
+        initialTask={props.initialTask} sessionRef={props.sessionRef}>
         {shell}
       </WorkspaceTasksProvider>
     </WorkspaceTeamNotesProvider>

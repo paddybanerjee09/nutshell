@@ -29,6 +29,7 @@ export type DeleteTeamNoteInput = z.infer<typeof deleteTeamNoteSchema>;
 export type TeamNote = Omit<StoredTeamNote, "repositoryId" | "connectionEpoch" | "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
 export type TeamNoteList = {
   status: "ready"; notes: TeamNote[]; viewerId: string; canManage: boolean; workspaceRole?: WorkspaceRole; truncated: boolean;
+  sessionRef?: string;
 };
 export type TeamNoteConflict = {
   status: "conflict";
@@ -80,8 +81,9 @@ export async function listTeamNotes(headers: Headers, repositoryId: string): Pro
     const rows = await scope.tx.select().from(teamNote).where(noteScope(scope))
       .orderBy(desc(teamNote.updatedAt), asc(teamNote.id)).limit(listLimit + 1);
     return { status: "ready", notes: rows.slice(0, listLimit).map(serializeNote), viewerId: scope.userId,
-      canManage: scope.canWrite, ...(scope.role && { workspaceRole: scope.role }), truncated: rows.length > listLimit };
-  }) ?? unavailableRepository();
+      canManage: scope.canWrite, ...(scope.role && { workspaceRole: scope.role, sessionRef: scope.sessionRef }),
+      truncated: rows.length > listLimit };
+  }, undefined, "read") ?? unavailableRepository();
 }
 
 export async function createTeamNote(headers: Headers, repositoryId: string, input: unknown): Promise<CreateResult> {

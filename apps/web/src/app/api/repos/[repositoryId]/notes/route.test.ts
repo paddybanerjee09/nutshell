@@ -28,7 +28,8 @@ describe.each([
   function mutation(method: string, body: unknown, options: { origin?: string; mediaType?: string; raw?: Uint8Array<ArrayBuffer> } = {}) {
     return new Request(method === "POST" ? endpoint : `${endpoint}/${noteId}`, {
       method,
-      headers: { origin: options.origin ?? origin, "content-type": options.mediaType ?? "application/json", cookie: "test-session=1" },
+      headers: { origin: options.origin ?? origin, "content-type": options.mediaType ?? "application/json", cookie: "test-session=1",
+        ...(config.mode === "live" && { "x-nutshell-session": "x".repeat(43) }) },
       body: options.raw ?? JSON.stringify(body),
     });
   }
@@ -38,8 +39,22 @@ describe.each([
     services.config.mockReturnValue(config);
   });
 
+  it.runIf(config.mode === "live")("rejects missing or malformed note view references before reading the body", async () => {
+    const create = mutation("POST", { title: "Outdated", content: noteContent("Old") });
+    create.headers.delete("x-nutshell-session");
+    const update = mutation("PATCH", { version: 1, changes: { title: "Outdated" } });
+    update.headers.set("x-nutshell-session", "x".repeat(42));
+    const remove = mutation("DELETE", { version: 1 });
+    remove.headers.append("x-nutshell-session", "x".repeat(43));
+    const denied = await Promise.all([POST(create, collection), PATCH(update, item), DELETE(remove, item)]);
+    expect(denied.map(row => row.status)).toEqual([403, 403, 403]);
+    expect([create, update, remove].every(row => !row.bodyUsed)).toBe(true);
+    for (const service of [services.create, services.update, services.remove]) expect(service).not.toHaveBeenCalled();
+  });
+
   it("forwards the viewer session and repository and returns private authorized data", async () => {
-    const ready = { status: "ready", notes: [], viewerId: "reader", canManage: false, truncated: false };
+    const ready = { status: "ready", notes: [], viewerId: "reader", canManage: false, truncated: false,
+      ...(config.mode === "live" && { sessionRef: "x".repeat(43) }) };
     services.list.mockResolvedValueOnce(ready).mockResolvedValueOnce({ status: "unavailable" }).mockRejectedValueOnce(new Error("private detail"));
     const request = new Request(endpoint, { headers: { cookie: "test-session=1" } });
     const response = await GET(request, collection);
