@@ -52,6 +52,8 @@ node scripts/review.ts verify-visual --built
 
 Use the absolute `file:` specification. npm can interpret a bare two-part relative path as a remote Git dependency. The second verification reuses the ordinary optimized build from the first command. It creates a separate PostgreSQL cluster on 55441, a real temporary Git checkout, private mail, synthetic identities and controlled GitHub responses. Browser contexts cannot request other origins. Signed events are generated locally. The test never starts an externally reachable site.
 
+In a connected workspace, open **Team tasks** and enter part of a title, description or blocker. Press Enter, then combine the result with status, assignee or deadline filters. **Team notes** searches titles and visible document text. Results are newest first. Use the arrow buttons to page through older results. If a teammate changes the page boundary, use **Refresh tasks** or **Refresh notes**. Finish or cancel an edit before switching results.
+
 ### Connect GitHub and external email
 
 Start with the prerequisites and trusted IP certificate from ordinary [account review](../workflows/LOCAL_SETUP.md#private-account-review). Run `pnpm.cmd providers:setup` at the source root. Open [private setup](https://127.0.0.1:3445/) on this computer. Keep this terminal open while setting up and running Nutshell.
@@ -104,7 +106,8 @@ These checks ran with isolated identities and PostgreSQL. The connected tests us
 | Agent upkeep | CLI 0.3.0 mapped a calendar and recorded an agenda and columns. Firefox compared a controlled open PR as Owner, denied a Manager and Viewer, and checked the pending assets remained private. A subsequent sync recovered two separate imported changes after a missed edit. The timeline preserved both notes, revisions and the gap. |
 | Evidence failure | A failed upload recovered without duplicate history. The tests distinguished stale evidence and a backend-only change. Pending and revoked links denied access. |
 | Permissions | A Manager with GitHub read access assigned work. GitHub administrator privileges did not let a Viewer do so. Role changes affected open tabs and direct API calls. |
-| Task alerts | Assignment, deadline, reassignment and completion checks covered recipient inboxes and local HTML and text mail. A signed-out reader returned to the authorized task. Database tests checked retry and cancellation of stale reminders. |
+| Larger workspaces | With 202 tasks and 51 notes, Firefox reached older work by paging and by searching. It refreshed after a concurrent change to the last row and edited an older note. A Viewer could page through results. Removal denied both search endpoints. Backup restoration retained both collections and the revised note. |
+| Task alerts | Assignment, deadline, reassignment and completion checks covered recipient inboxes and local HTML and text mail. A signed-out reader returned to a task beyond the first page. Database tests checked retry and cancellation of stale reminders. |
 | Conversations | Three users in two repositories exercised a shared board, isolated DMs, invitation-only groups, removal, missed messages and interrupted sends. |
 | Recovery | A signed delivery and duplicate waited while the worker was stopped. Restart published one revision in one attempt. A restored database retained six accepted changes from five deliveries, four private images with matching digests and distinct original revisions, and the intervening gap. Local suspension and revocation replays denied prior access. |
 
