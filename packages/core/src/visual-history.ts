@@ -6,6 +6,7 @@ export type VisualState = {
   agentName: string | null;
 };
 export type VisualEntry = {
+  precedingGaps: string[];
   id: string;
   sourceRevision: string;
   observedAt: string;
@@ -14,6 +15,8 @@ export type VisualEntry = {
   visuals: VisualState[];
 };
 export type VisualHistory = {
+  /** Indexed entities needing source review. Null means the comparison is unavailable. */
+  missingUpdates: string[] | null;
   status: "pending" | "current" | "stale" | "invalid";
   revision: string | null;
   repositoryName: string;

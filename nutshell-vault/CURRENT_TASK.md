@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: github-reconciliation
 task_state: pr_open
-task_revision: 237
+task_revision: 238
 repository_id: 1467144605
 branch: feature/github-reconciliation
 base_branch: main
@@ -28,7 +28,7 @@ Use existing App, repository and asset authorization. Keep source paths separate
 
 ## Consequences
 
-Draft PR #48 opened. CLI change records can declare same-repository PR numbers. Six CLI tests passed. Next verify reconnection, private App setup, path handling and missed source changes in isolated workflows. External authorization and mailbox delivery remain unverified.
+Draft PR #48 has owner recovery, organization registration, source path support and CLI 0.3.0. The isolated browser confirmed that an unrecorded calendar edit removes its preview and preserves both historical images. Verification is running for a later imported image and a restored backup. Recheck the final suite and GitHub gates. Owner registration and SMTP credentials are still absent.
 
 ## Affected files
 

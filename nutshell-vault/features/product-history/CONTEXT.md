@@ -35,6 +35,10 @@ Only an exact declaration in an accepted record exposes a connected asset to ord
 
 The [history service](../../../packages/server/src/visual-history.ts) reads up to 100 accepted records per page, newest first, with optional entity filtering and an exclusive prior change ID cursor. It compares full server-owned evidence declarations on the current connection. Missing assets stay unavailable. A null index digest means unverified provenance. The service returns agent names only for matching private records. Each image read rechecks current access and verifies the sanitized bytes.
 
+On each valid publication the worker also compares the Git object IDs, modes and names of files mapped to each entity. A changed set with no new record for that entity marks it for review. Unrelated changes and retries cannot clear a gap. Product Map withholds the preview and the count of matching states while History retains each recorded image. A later record can clear the warning, but its comparison stops at the intervening gap even across a nonvisual explanation.
+
+This comparison covers declared source mappings at observed revisions. It cannot detect edits reverted between observations, an unmapped dependency or changes hidden by a misleading record. Mapping budget exhaustion or a pre-upgrade snapshot without an inventory leaves current previews unavailable. A subsequent indexed revision rebuilds the inventory. The capture itself still has to match the original full source digest.
+
 Fresh user-visible records without evidence or a meaningful nonvisual explanation receive a warning. A placeholder explanation is invalid. Missing evidence does not prevent an otherwise valid proposal. The underlying coverage errors still block acceptance. CLI status reports local cache state and upload receipts. Only the default-branch worker can accept a change.
 
 ## Consequences
@@ -79,6 +83,7 @@ Human review and deployment each require separate evidence. Product events come 
 - [SPEC.md](../../../SPEC.md) — cited product requirements.
 - [SYSTEM.md](../../architecture/SYSTEM.md) and [GITHUB_CONTRACT.md](../../architecture/GITHUB_CONTRACT.md) — data and event contracts.
 - [Repository schemas and projection](../../../packages/core/src/repo-snapshot.ts).
+- [Mapped source comparison](../../../packages/server/src/mapped-sources.ts), [current inventory](../../../packages/server/migrations/0027_mapped_sources.sql) and [comparison gaps](../../../packages/server/migrations/0028_history_gaps.sql).
 - [Workspace relationship model](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-graph-model.ts).
 - [Raster validation](../../../packages/server/src/raster.ts), [asset service](../../../packages/server/src/screenshot-assets.ts), and [asset migration](../../../packages/server/migrations/0007_screenshot_assets.sql).
 - [Workspace evidence panel](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-screenshot-evidence.tsx) and [controlled capture verification](../../../scripts/fixture-screenshot-evidence.ts).

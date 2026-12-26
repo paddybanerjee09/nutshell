@@ -197,6 +197,9 @@ export function WorkspaceHistoryPanel({ data, focus, onOpenEntity }: { data: Wor
 
   const current = useMemo(() => new Map(data.items.flatMap((item) => item.kind === "entity" ? [[item.entity.id, item] as const] : [])), [data.items]);
   const entries = resource?.state === "ready" ? resource.data.entries : [];
+  const live = resource?.state === "ready" && "missingUpdates" in resource.data ? resource.data : null;
+  const gaps = live?.missingUpdates;
+  const status = live && live.status !== "pending" ? live.status : data.status;
   const entities = new Map<string, string>();
   if (data.provider === "github") for (const [id, item] of current) entities.set(id, item.title);
   for (const entry of entries) {
@@ -216,7 +219,11 @@ export function WorkspaceHistoryPanel({ data, focus, onOpenEntity }: { data: Wor
 
   return <section className="workspace-history-panel" aria-label="Product history">
     <header className="workspace-history-header">
-      <h1>History</h1><p>{snapshotText[data.status]} <code>{data.revision}</code></p>
+      <h1>History</h1><p>{snapshotText[status]} <code>{data.revision}</code></p>
+      {gaps === null && <p role="status">Source comparison unavailable. Captures describe their recorded revisions.</p>}
+      {gaps && gaps.length > 0 && <p role="status">{entityId
+        ? "Source needs review. These captures describe earlier revisions."
+        : "Source review needed for " + gaps.length + (gaps.length === 1 ? " entity." : " entities.")}</p>}
     </header>
     {(!resource || resource.state === "loading") && <p className="workspace-history-message" role="status">Loading product history…</p>}
     {resource?.state === "unavailable" && <div className="workspace-history-message">
@@ -232,7 +239,8 @@ export function WorkspaceHistoryPanel({ data, focus, onOpenEntity }: { data: Wor
           <option value="entity">Group by entity</option><option value="kind">Group by kind</option>
         </select>
         <select aria-label="History entity" value={entityId} onChange={(event) => { setEntityId(event.currentTarget.value); setSelectedId(null); setPath(null); }}>
-          <option value="">All entities</option>{Array.from(entities, ([id, title]) => <option key={id} value={id}>{title}</option>)}
+          <option value="">All entities</option>{Array.from(entities, ([id, title]) =>
+            <option key={id} value={id}>{title}{gaps?.includes(id) ? " · Needs review" : ""}</option>)}
         </select>
         {resource.data.truncated && <span role="status">Showing the latest {entries.length} events</span>}
         {resource.data.truncated && data.provider === "github" && <button type="button" className="setup-button"

@@ -80,7 +80,8 @@ export function getVisualHistory(headers: Headers, repositoryId: string, before?
     const revision = state?.indexedRevision ?? null;
     const status = state?.status === "invalid" && state.headRevision === head ? "invalid"
       : !revision ? "pending" : head === revision ? "current" : "stale";
-    const history: VisualHistory = { repositoryName: scope.repositoryName, revision, status, entries: [], truncated: false };
+    const missingUpdates = state?.mappedSources?.filter(row => row.gap && (!entity || row.id === entity)).map(row => row.id) ?? null;
+    const history: VisualHistory = { repositoryName: scope.repositoryName, revision, status, missingUpdates, entries: [], truncated: false };
     if (!revision) return history;
     // A stable ID cursor preserves timestamp precision across database and browser boundaries.
     for (const key of [before, entity]) if (key !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/u.test(key)) return null;
@@ -121,7 +122,7 @@ export function getVisualHistory(headers: Headers, repositoryId: string, before?
         visuals.push({ evidence, status, agentName });
       }
       history.entries.push({ id: row.id, change: row.payload, observedAt: row.observedAt.toISOString(),
-        sourceRevision: row.sourceRevision, entities, visuals });
+        sourceRevision: row.sourceRevision, precedingGaps: row.precedingGaps, entities, visuals });
     }
     return history;
   }, true);

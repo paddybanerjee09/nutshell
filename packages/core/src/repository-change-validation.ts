@@ -150,7 +150,7 @@ function preserveBootstrapRecords(base: ReadonlyMap<string, string>, changes: re
   }
 }
 
-class MappingLimit extends Error {}
+export class MappingLimit extends Error {}
 
 function mapChanges(paths: readonly string[], base: RepositoryProjection | undefined, head: RepositoryProjection,
   coverage: Coverage, fresh: readonly RepositoryChange[], report: Report): RepositoryChangeMapping[] {

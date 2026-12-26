@@ -12,8 +12,10 @@ export function entityStates(entry: VisualEntry, entityId?: string) {
   return entry.visuals.filter(({ evidence }) => "entity_id" in evidence && evidence.entity_id === entityId);
 }
 
-export function latestVisualCounts(entries: VisualEntry[]) {
+export function latestVisualCounts(entries: VisualEntry[], missingUpdates: string[] | null = []) {
   const counts = new Map<string, number>();
+  if (missingUpdates === null) return counts;
+  for (const id of missingUpdates) counts.set(id, 0);
   for (const entry of entries) {
     for (const id of entry.change.entity_ids) {
       if (counts.has(id)) continue;
@@ -50,9 +52,15 @@ export function baseline(entries: VisualEntry[], entry: VisualEntry, after: Visu
   if (!("entity_id" in evidence) || after.status !== "matched") return { reason: "Comparison unavailable for this capture." };
   const index = entries.findIndex(candidate => candidate.id === entry.id);
   if (index < 0) return { reason: "Change unavailable." };
+  const gap = { reason: "No reliable baseline. An intervening revision lacks a verified change record." };
+  if (entry.precedingGaps.includes(evidence.entity_id)) return gap;
   for (let i = index + 1; i < entries.length; i++) {
     const previous = entries[i]!;
-    if (!previous.change.entity_ids.includes(evidence.entity_id) || previous.change.nonvisual_reason) continue;
+    if (!previous.change.entity_ids.includes(evidence.entity_id)) continue;
+    if (previous.change.nonvisual_reason) {
+      if (previous.precedingGaps.includes(evidence.entity_id)) return gap;
+      continue;
+    }
     if (previous.sourceRevision === entry.sourceRevision) return { reason: "No distinct earlier revision for this change." };
     const candidates = previous.visuals.filter(state => matches(evidence, state.evidence));
     const before = candidates[0];
