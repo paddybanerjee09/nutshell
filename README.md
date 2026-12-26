@@ -4,7 +4,16 @@
 
 A web app for individuals or teams to visualize, understand, and collaborate on AI-assisted GitHub projects.
 
-Nutshell's local alpha includes fixture sign-in and repository setup, signed synchronization and a persistent worker, an indexed repository workspace, and the vault validation CLI. It uses real PostgreSQL for sessions, drafts, collaboration, and jobs.
+Start with a new account in private local review. The separate alpha harness is for automated tests and design review.
+
+| Capability | Verification |
+| --- | --- |
+| Email code signup, sign-in and sign-out | Working locally with PostgreSQL and a protected mail viewer |
+| Identity linking, repository discovery, membership and setup | Controlled GitHub responses. Real consent and installation remain deferred |
+| Product Map and visual history | Installed CLI and real indexing worker with a local test repository and signed webhook replays |
+| Markdown proposals, tasks and team notes | Available in isolated alpha. Connected editing and collaboration remain pending |
+| Messaging and task notifications | Pending |
+| Live provider acceptance | No authorized product repository or outbound mail target. Source-development PRs are tracked separately |
 
 ## Real accounts and local testing
 
@@ -18,6 +27,12 @@ pnpm review
 Open [Nutshell](https://127.0.0.1:3443), choose **Get started**, then **Continue with email**. Request a code for a test address. Open the [local viewer](https://127.0.0.1:3444) in a separate browser profile and enter the key from `.local/account-review/viewer-key.txt`. Check the local certificate fingerprint printed at startup. Keep the key private. No external mail is sent. Stop with `pnpm review:stop` in another terminal.
 
 Accounts persist in an isolated PostgreSQL cluster with no sample data. [Linked account review](nutshell-vault/workflows/LOCAL_SETUP.md#linked-account-review) requires fresh GitHub sign-in after each email login. The first connecting repository administrator becomes Owner. Other users need an invitation and current GitHub read access. Run `node scripts/review.ts verify-linked` with the review service stopped to exercise the two-account flow locally with controlled GitHub responses. The [GitHub-only configuration](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) is separate. Genuine provider testing remains pending.
+
+### Agent-maintained visual history
+
+Run `node scripts/pack-cli.ts` for a local archive and follow [private verification](nutshell-vault/workflows/LOCAL_SETUP.md#verify-private-visual-history) to install it in a separate directory. The [agent command examples](nutshell-vault/features/product-history/CONTEXT.md) cover capture, import, upload, retry and change records. The CLI runs inside an authorized coding session. An Owner can issue and revoke upload credentials. Review proposed instructions in setup before opening a pull request.
+
+Open **Product Map**, select a screen and choose **View visual timeline** to compare indexed captures. Images stay private in PostgreSQL. Git carries the metadata. An upload alone does not place an image in accepted history.
 
 ### Run the isolated alpha for tests or design review
 

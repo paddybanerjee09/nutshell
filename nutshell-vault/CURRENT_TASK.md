@@ -4,8 +4,8 @@ date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
 task_id: agent-visual-history
-task_state: pr_open
-task_revision: 195
+task_state: ready_for_review
+task_revision: 196
 repository_id: 1467144605
 branch: feature/agent-visual-history
 base_branch: main
@@ -28,7 +28,7 @@ Use an installable, in-session CLI with local capture and import. Keep only port
 
 ## Consequences
 
-The controlled browser journey verified two indexed calendar layouts, pending image isolation, the nonvisual reminder change and Product Map comparison in an optimized build. A CLI regression now checks both the coverage error and the missing-image warning. Repeat the journey with the latest offline package, setup preview, removal checks and restore, then confirm the full quality gates. Live GitHub product testing remains deferred.
+The installed CLI, linked app, worker, two browser accounts and restored database passed the controlled visual journey. The CLI regression passed after checking both diagnostics. Verified lint, types and optimized build. Record the final tested commit in PR #38, recheck GitHub and verify the merge before resetting this task. Live product GitHub testing remains deferred.
 
 ## Affected files
 

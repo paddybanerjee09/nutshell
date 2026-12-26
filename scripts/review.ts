@@ -16,7 +16,8 @@ function stopPath(id: string) {
   if (!/^[A-Za-z0-9_-]{43}$/u.test(id)) throw new Error();
   return join(local, "account-review-" + id + ".stop");
 }
-const linkedTest = process.argv[2] === "verify-linked";
+const visualTest = process.argv[2] === "verify-visual";
+const linkedTest = process.argv[2] === "verify-linked" || visualTest;
 const verifier = process.argv[2] === "verify" || linkedTest;
 const randomKey = () => randomBytes(32).toString("base64url");
 const options = { mode: 0o600, flag: "wx" };
@@ -90,7 +91,7 @@ async function run() {
 
   async function launch(script: string, args: string[], env: NodeJS.ProcessEnv) {
     shutdown.signal.throwIfAborted();
-    const execArgv = linkedTest && script === "apps/web/src/serve.ts"
+    const execArgv = linkedTest && (script === "apps/web/src/serve.ts" || script === "apps/worker/src/main.ts")
       ? ["--import", pathToFileURL(resolve("scripts/controlled-identity-provider.ts")).href] : [];
     const child = fork(script, args, { env, execArgv, stdio: ["ignore", "inherit", "inherit", "ipc"] });
     children.set(child, new Promise(resolve => child.once("close", resolve)));
@@ -153,6 +154,10 @@ async function run() {
     phase = "mail worker on port 3444";
     console.log("Starting the local mail worker and HTTPS server…");
     await launch("apps/worker/src/review.ts", [], common);
+    if (config.mode === "live" && config.githubApp) {
+      phase = "connected repository sync worker";
+      await launch("apps/worker/src/main.ts", [], web);
+    }
     phase = "HTTPS server and database health on port 3443";
     await launch("apps/web/src/serve.ts", ["--account-review"], web);
     if (verifier) {
@@ -161,9 +166,16 @@ async function run() {
       if (existsSync(browsers)) process.env.PLAYWRIGHT_BROWSERS_PATH ??= browsers;
       if (linkedTest) {
         const { verifyLinkedBrowser } = await import("./verify-linked-browser.ts");
-        await verifyLinkedBrowser(viewerKey);
+        if (config.mode !== "live" || !config.githubApp) throw new Error();
+        await verifyLinkedBrowser(viewerKey, visualTest ? { directory, webhookKey: config.githubApp.webhookSecret } : undefined);
         if (failed) throw new Error();
         console.log("Passed GitHub linking, fresh proof, workspace invitations, roles and removal with controlled responses.");
+        if (visualTest) {
+          phase = "isolated visual history backup and restore";
+          const { verifyAccountBackup } = await import("./verify-account-backup.ts");
+          await verifyAccountBackup(directory, true);
+          console.log("Verified restored accepted changes, private image hashes and active membership.");
+        }
         return;
       }
       const { verifyAccountReview } = await import("./verify-account-review.ts");
@@ -188,7 +200,7 @@ async function run() {
       const results = await Promise.allSettled(Array.from(children, async ([child, closed]) => {
         const deadline = setTimeout(() => child.kill("SIGKILL"), 12_000);
         try {
-          if (child.connected) child.send("stop", () => {});
+          if (child.connected) child.send(child.spawnargs.includes("apps/worker/src/main.ts") ? { type: "shutdown" } : "stop", () => {});
           if (await closed !== 0) throw new Error();
         } finally {
           clearTimeout(deadline);
@@ -224,7 +236,8 @@ async function requestStop() {
 
 try {
   if (process.argv[2] === "stop") await requestStop();
-  else if (["", "--built", "--github", "verify", "verify --built", "verify-linked", "verify-linked --built"].includes(process.argv.slice(2).join(" "))) await run();
+  else if (["", "--built", "--github", "verify", "verify --built", "verify-linked", "verify-linked --built",
+    "verify-visual", "verify-visual --built"].includes(process.argv.slice(2).join(" "))) await run();
   else throw new Error();
   console.log("Nutshell account review stopped.");
 } catch (error) {

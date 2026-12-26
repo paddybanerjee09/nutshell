@@ -1,0 +1,229 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { createHmac, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { isAbsolute, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
+import type { VisualHistory } from "../packages/core/src/visual-history.ts";
+import type { Page } from "playwright";
+import { publishControlledTree } from "./controlled-tree.ts";
+import { checkWidth } from "./verify-account-review.ts";
+
+const execute = promisify(execFile);
+const origin = "https://127.0.0.1:3443";
+const api = origin + "/api/repos/8123";
+const repo = origin + "/app/repos/8123";
+const name = "review-org/review-project";
+const note = "nutshell-vault/features/nutshell-setup/CONTEXT.md";
+const button = (page: Page, label: string) => page.getByRole("button", { name: label, exact: true, disabled: false });
+
+function calendar(grid: boolean) {
+  return '<!doctype html><html lang="en"><title>Calendar</title><style>' +
+    'body{background:#fff9ef;color:#253d36;font:18px Arial;margin:44px}h1{font:42px Georgia}main{display:grid;gap:16px;' +
+    (grid ? 'grid-template-columns:repeat(3,1fr)' : '') + '}article{border:1px solid #8eaca1;border-top:5px solid #387963;' +
+    'padding:20px;background:white;border-radius:8px}strong{display:block;margin-bottom:12px}</style>' +
+    '<h1>December 2026</h1><main><article><strong>Mon 21</strong>Sketches</article>' +
+    '<article><strong>Tue 22</strong>Layout review</article><article><strong>Wed 23</strong>Playtest</article></main>' +
+    '<p data-nutshell-mask>Controlled content for masking</p></html>';
+}
+
+export async function verifyVisualHistory(owner: Page, reader: Page,
+  { directory, webhookKey }: { directory: string; webhookKey: string }, stage: (name: string) => void) {
+  const cli = process.env.NUTSHELL_VERIFY_CLI;
+  if (!cli || !isAbsolute(cli)) throw new Error("An installed CLI path is required.");
+  const cwd = join(directory, "calendar");
+  mkdirSync(cwd, { mode: 0o700 });
+  const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    /^(PATH|SYSTEMROOT|WINDIR|SYSTEMDRIVE|COMSPEC|TEMP|TMP|TMPDIR|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|LANG|PLAYWRIGHT_BROWSERS_PATH)$/iu.test(key)));
+  const options = { cwd, windowsHide: true, timeout: 90_000, env: environment };
+  const git = async (...args: string[]) => (await execute("git", args, options)).stdout.trim();
+  const commit = async (message: string, ...files: string[]) => {
+    await git("add", "--", ...files);
+    await git("diff", "--cached", "--check");
+    await git("commit", "-m", message);
+    return git("rev-parse", "HEAD");
+  };
+  const run = async (args: string[], token?: string) => {
+    const env = { ...environment, NUTSHELL_ORIGIN: origin, NODE_EXTRA_CA_CERTS: join(directory, "cert.pem"),
+      ...(token ? { NUTSHELL_AGENT_TOKEN: token } : {}) };
+    const { stdout } = await execute(process.execPath, [cli, ...args, "--json"], { ...options, env });
+    return JSON.parse(stdout);
+  };
+  const write = (file: string, content: string) => writeFileSync(join(cwd, file), content);
+  const record = (file: string, body: object) => write(file, JSON.stringify(body, null, 2) + "\n");
+  const history = async (query = ""): Promise<VisualHistory> => {
+    const response = await reader.request.get(api + "/history" + query);
+    assert.equal(response.status(), 200);
+    return response.json();
+  };
+  const publish = async (manual: boolean) => {
+    const revision = publishControlledTree(directory, cwd);
+    if (manual) {
+      const result = await owner.request.post(api + "/github-index", { headers: { origin } });
+      assert.equal((await result.json()).status, "queued");
+    } else {
+      const data = JSON.stringify({ ref: "refs/heads/main", after: revision, installation: { id: 8484 },
+        repository: { id: 8123, node_id: "R_reviewProject", owner: { id: 8111 }, default_branch: "main" } });
+      const headers = { "content-type": "application/json", "x-github-event": "push", "x-github-delivery": randomUUID(),
+        "x-hub-signature-256": "sha256=" + createHmac("sha256", webhookKey).update(data).digest("hex") };
+      for (const expected of ["accepted", "duplicate"]) {
+        const result = await owner.request.post(origin + "/api/github/webhook", { headers, data });
+        assert.equal((await result.json()).status, expected);
+      }
+    }
+    for (let i = 0; i < 40; i++) {
+      const result = await reader.request.get(api + "/snapshot");
+      const snapshot = await result.json();
+      if (snapshot.status === "invalid") throw new Error("Invalid test projection.");
+      if (snapshot.revision === revision && snapshot.status === "current") return revision;
+      await delay(700);
+    }
+    throw new Error("Worker did not publish the test revision.");
+  };
+
+  stage("installed CLI initialization");
+  await git("init", "-b", "main");
+  await git("remote", "add", "origin", "https://github.com/" + name + ".git");
+  await run(["init", "--write"]);
+  const entity = { schema_version: 1, lifecycle: "active", memory_paths: [note], relations: [] };
+  record(".nutshell/entities/calendar.json", { ...entity, id: "calendar", kind: "screen", title: "Calendar",
+    summary: "Weekly planning for the studio.", code_paths: ["calendar.html"], screen: { route_patterns: ["/calendar"] } });
+  record(".nutshell/entities/reminders.json", { ...entity, id: "reminders", kind: "service", title: "Reminders",
+    summary: "Schedule reminders.", code_paths: ["reminders.js"] });
+  const base = await commit("Initialize the calendar test workspace", "AGENTS.md", "SPEC.md", "README.md", ".nutshell", "nutshell-vault");
+  stage("Owner loads private agent inventory");
+  await owner.setViewportSize({ width: 1440, height: 900 });
+  await owner.reload();
+  await owner.getByText("No agent credentials yet.", { exact: true }).waitFor();
+  stage("Owner creates a private agent credential");
+  await owner.getByLabel("Agent name", { exact: true }).fill("Calendar agent");
+  const [issued] = await Promise.all([
+    owner.waitForResponse(r => r.url() === api + "/agents" && r.request().method() === "POST"),
+    button(owner, "Create credential").click(),
+  ]);
+  assert.equal(issued.status(), 200);
+  stage("Owner saves the private credential");
+  const dialog = owner.getByRole("dialog", { name: "Save your agent token" });
+  await dialog.waitFor();
+  const token = await dialog.getByLabel("Agent token", { exact: true }).inputValue();
+  assert.ok(/^nsa_[a-zA-Z0-9_-]{43}$/u.test(token));
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  stage("Manager cannot list agent credentials");
+  assert.equal((await reader.request.get(api + "/agents")).status(), 404);
+  const server = createServer((request, response) => {
+    if (request.url !== "/calendar") return response.writeHead(404).end();
+    response.writeHead(200, { "Content-Type": "text/html" }).end(readFileSync(join(cwd, "calendar.html")));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const target = "http://127.0.0.1:" + address.port;
+  const refs: string[] = [];
+  try {
+    for (const [index, ref] of ["agenda", "columns"].entries()) {
+      stage("clean implementation and capture " + ref);
+      write("calendar.html", calendar(index === 1));
+      const source = await commit("Implement calendar " + ref, "calendar.html");
+      const capture = ["evidence", "capture", "--ref", ref, "--repo-id", "8123", "--repo", name,
+        "--entity", "calendar", "--route", "/calendar", "--state", "Week", "--viewport", "960x540",
+        "--environment", "controlled", "--target", target, "--ready", "main", "--exclude", "/login"];
+      assert.equal((await run([...capture, "--preview"])).preview, true);
+      await run(capture);
+      stage("private upload and pending isolation " + ref);
+      if (!index) {
+        await assert.rejects(run(["evidence", "upload", "--ref", ref], "nsa_" + "x".repeat(43)));
+        assert.equal((await run(["evidence", "status", "--ref", ref])).jobs[0].upload, "failed");
+      }
+      const result = await run(["evidence", "retry", "--ref", ref], token);
+      const id = result.evidence.asset_id;
+      refs.push(id);
+      assert.equal(result.evidence.source_revision, source);
+      assert.equal((await run(["evidence", "retry", "--ref", ref], token)).evidence.asset_id, id);
+      const asset = api + "/evidence/" + id;
+      assert.equal((await owner.request.get(asset)).status(), 200);
+      assert.equal((await reader.request.get(asset)).status(), 404);
+      assert.equal((await reader.request.get(asset.replace("/8123/", "/8124/"))).status(), 404);
+      stage("record and index calendar " + ref);
+      await run(["change", "add", "--id", ref, "--entity", "calendar", "--type", index ? "changed" : "added",
+        "--summary", index ? "Group calendar events into weekday columns." : "Show the studio calendar as a daily agenda.",
+        "--impact", "user_visible", "--technical-summary", "Use a CSS grid for the calendar " + ref + " layout.",
+        "--rationale", "Let the studio plan the week from a shared calendar.", "--memory", note, "--evidence", ref]);
+      const metadata = await commit("Describe calendar " + ref, ".nutshell/changes/" + ref + ".json");
+      await run(["validate", "--base", base, "--head", metadata]);
+      assert.equal(await publish(index === 0), metadata);
+      stage("read indexed visuals " + ref);
+      const events = (await history("?entity=calendar")).entries;
+      assert.equal(events.length, index + 1);
+      assert.equal(events[0]?.sourceRevision, metadata);
+      assert.equal(events[0]?.visuals[0]?.status, "matched");
+      assert.equal(events.at(-1)?.visuals[0]?.evidence.asset_id, refs[0]);
+      assert.equal((await reader.request.get(asset)).status(), 200);
+      assert.equal((await reader.request.get(api + "/history/" + ref + "?path=" + encodeURIComponent(note))).status(), 200);
+    }
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+  stage("stale evidence and nonvisual change");
+  assert.equal((await run(["evidence", "status", "--ref", "agenda"])).jobs[0].status, "stale");
+  write("reminders.js", "export const reminderHours = 24;\n");
+  await commit("Give reminders a full day of notice", "reminders.js");
+  await run(["change", "add", "--id", "notice", "--entity", "reminders", "--type", "changed",
+    "--summary", "Schedule reminders a day in advance.", "--impact", "internal",
+    "--technical-summary", "Move the default reminder delay to 24 hours.", "--rationale", "Allow the team time to reschedule.",
+    "--nonvisual", "Only the reminder worker changed."]);
+  await commit("Explain the reminder schedule", ".nutshell/changes/notice.json");
+  await publish(false);
+  assert.equal((await history()).entries[0]?.change.nonvisual_reason, "Only the reminder worker changed.");
+  assert.equal((await history("?before=columns&entity=calendar")).entries[0]?.id, "agenda");
+  console.log("Verified indexed calendar revisions, pending and accepted image access, original notes and duplicate replay.");
+  stage("Product Map workspace hydration");
+  await reader.goto(repo + "/workspace");
+  await reader.locator('.workspace-shell[aria-busy="false"]').waitFor();
+  try {
+    await checkVisualPages(reader, directory, stage);
+  } catch {
+    // This context contains only the synthetic reader and controlled project.
+    if (reader.url().startsWith(repo + "/workspace")) {
+      await reader.screenshot({ path: join(directory, "visual-check.png") }).catch(() => {});
+    }
+    throw new Error("Visual workspace verification failed.");
+  }
+  await reader.goto(repo);
+  await owner.reload();
+  console.log("Passed installed CLI capture, retry, indexing, signed redelivery, Product Map preview and visual comparison.");
+  return api + "/evidence/" + refs[0];
+}
+
+async function checkVisualPages(reader: Page, directory: string, stage: (name: string) => void) {
+  stage("Product Map palette");
+  await reader.keyboard.press("Control+P");
+  const palette = reader.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("combobox", { name: "Search commands and files" }).fill("Product Map");
+  await palette.getByRole("option", { name: "Product Map", exact: true }).click();
+  stage("Product Map selection");
+  const map = reader.getByRole("region", { name: "Product Map", exact: true });
+  await map.getByRole("button", { name: "List view", exact: true }).click();
+  await map.getByRole("list", { name: "Graph nodes" }).getByRole("button", { name: "Calendar", exact: true }).click();
+  stage("Product Map preview");
+  await reader.locator(".workspace-graph-details .evidence-thumbnail:enabled").waitFor();
+  await checkWidth(reader);
+  await reader.screenshot({ path: join(directory, "product-map.png") });
+  stage("historical visual comparison");
+  await button(reader, "View visual timeline").click();
+  await reader.getByRole("heading", { name: "Visual comparison" }).waitFor();
+  stage("historical image loading");
+  await reader.getByRole("button", { name: /^Enlarge Before/, disabled: false }).waitFor();
+  await reader.screenshot({ path: join(directory, "comparison.png") });
+  stage("historical image enlargement");
+  await reader.getByRole("button", { name: /^Enlarge After/, disabled: false }).click();
+  await reader.getByRole("region", { name: "Enlarged image" }).waitFor();
+  await reader.keyboard.press("Escape");
+  await reader.setViewportSize({ width: 320, height: 740 });
+  await checkWidth(reader);
+  await reader.setViewportSize({ width: 1440, height: 900 });
+}
