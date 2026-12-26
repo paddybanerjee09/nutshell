@@ -27,6 +27,10 @@ const gitBranch = z.string().min(1).max(255).refine((value) => value.isWellForme
 export function isGitHubBranch(value: unknown): value is string {
   return gitBranch.safeParse(value).success;
 }
+// A Git filename can be valid on its original filesystem yet unsupported by
+// our portable inventory. Malformed or traversing paths are never a gap.
+const gitPath = z.string().min(1).max(4096).refine(value => value.isWellFormed() && !value.includes("\0") &&
+  value.split(/[\\/]/u).every(part => part && part !== "." && part !== ".." && !/^(?:\.git|git~1)$/iu.test(part)));
 const treePath = trackedPath.refine(value => value.split("/").length <= 32);
 
 const account = z.object({ id: numericId, login });
@@ -49,7 +53,7 @@ const commit = z.object({
 });
 type GitHubCommit = z.infer<typeof commit>;
 const treeEntry = z.object({
-  path: treePath, mode: z.string().max(6), type: z.enum(["tree", "blob", "commit"]), sha: objectId,
+  path: gitPath, mode: z.string().max(6), type: z.enum(["tree", "blob", "commit"]), sha: objectId,
   size: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
 });
 const repositoryTree = z.object({ sha: objectId, truncated: z.boolean(), tree: z.array(treeEntry).max(maxTreeEntries) });
@@ -160,7 +164,7 @@ function isManagedArea(path: string) {
   return isManaged(path) || path === ".nutshell" || path === "nutshell-vault" || path.startsWith("nutshell-vault/");
 }
 
-function listTracked(tree: readonly TrackedTreeEntry[]) {
+function listTracked(tree: readonly TrackedTreeEntry[], historical: boolean) {
   const entries = new Map<string, TrackedTreeEntry>();
   for (const entry of tree) {
     const { path, type, mode } = entry;
@@ -175,6 +179,9 @@ function listTracked(tree: readonly TrackedTreeEntry[]) {
     entries.set(path, entry);
   }
   for (const path of entries.keys()) {
+    if (!treePath.safeParse(path).success) {
+      throw new GitHubRepositoryError(historical ? "unsupported" : "invalid_response", "The Git tree has an unsupported path.");
+    }
     for (let separator = path.lastIndexOf("/"); separator > 0; separator = path.lastIndexOf("/", separator - 1)) {
       const parent = entries.get(path.slice(0, separator));
       if (parent && parent.type !== "tree") throw new GitHubRepositoryError("invalid_response", "A Git tree path is nested below a tracked file.");
@@ -364,7 +371,7 @@ export function createGitHubAppRepository(transport: GitHubAppTransport) {
     const tree = parseResponse(repositoryTree, result);
     if (tree.sha !== selected.tree.sha) throw new GitHubRepositoryError("invalid_response", "GitHub returned a different Git tree.");
     if (tree.truncated) throw new GitHubRepositoryError("limit", "GitHub truncated the immutable tree.");
-    const tracked = listTracked(tree.tree);
+    const tracked = listTracked(tree.tree, budget !== undefined);
     const managed = tracked.filter(({ path }) => isManaged(path));
     if (managed.length > maxManagedFiles) throw new GitHubRepositoryError("limit", "The immutable tree has too many managed files.");
     let total = 0;
@@ -380,7 +387,6 @@ export function createGitHubAppRepository(transport: GitHubAppTransport) {
       budget.blobs -= new Set(managed.filter(entry => !reads.has(entry.sha)).map(entry => entry.sha)).size;
       if (budget.bytes < 0 || budget.blobs < 0) throw new GitHubRepositoryError("limit", "Managed Git history exceeds the read limits.");
     }
-
     function readFile({ sha, size, path }: TrackedTreeEntry) {
       const expectedSize = size!;
       let existing = reads.get(sha);

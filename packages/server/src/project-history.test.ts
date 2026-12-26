@@ -73,3 +73,15 @@ test("does not expose transient changes or publish a partial invalid history", (
     { changes: [{ precedingGaps: ["calendar"] }, { precedingGaps: ["calendar"] }] },
   ] });
 });
+
+test("a withdrawn intermediate change cannot erase the revision of a surviving record or break its correction", () => {
+  const transient = observe("4", "b", february, change("withdrawn"));
+  const correction = observe("6", "c", february, { ...march, change_type: "corrected", corrects_change_id: february.id });
+  for (const tip of [head, correction]) {
+    const plan = projectHistory(tip, [before, transient], accepted, prior);
+    expect(plan).toMatchObject({ ok: true, publications: [
+      { revision: before.revision, sourceDigest: before.tree.sourceDigest, changes: [{ payload: february }] },
+      { revision: tip.revision, changes: [{ payload: { id: "march" }, precedingGaps: ["calendar"] }] },
+    ] });
+  }
+});

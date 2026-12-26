@@ -349,6 +349,30 @@ describe("GitHub App first-parent history", () => {
       .toMatchObject({ treeSha: revision, interval: null });
   });
 
+  it("keeps a clean tip after a nonportable historical filename while rejecting it on the tip", async () => {
+    const parents = { [revision]: [first], [first]: [otherRevision] };
+    const unsupported = file("nutshell-vault/team:notes.md", note);
+    const recovered = history(parents, sha => sha === first ? [unsupported] : []);
+    expect(await recovered.repo.readImmutableTree(identity, revision, undefined, true, otherRevision))
+      .toMatchObject({ treeSha: revision, files: [], interval: null });
+    expect(recovered.requests.some(r => r.url.pathname.includes("/git/blobs/"))).toBe(false);
+    const invalid = history(parents, () => [unsupported]);
+    await expect(invalid.repo.readImmutableTree(identity, revision, undefined, true, otherRevision))
+      .rejects.toMatchObject({ code: "invalid_response" });
+  });
+
+  it("still rejects malformed historical metadata, duplicate entries and traversal before fetching bytes", async () => {
+    const unsupported = file("docs/team:notes.txt", note);
+    for (const entries of [
+      [{ ...unsupported, sha: "bad" }], [{ ...unsupported, mode: "000000" }], [unsupported, unsupported],
+      [file("../AGENTS.md", note)], [file("..\\AGENTS.md", note)], [file("docs/\0.md", note)],
+    ]) {
+      const { repo, requests } = history({ [revision]: [first], [first]: [otherRevision] }, sha => sha === first ? entries : []);
+      await expect(repo.readImmutableTree(identity, revision, undefined, true, otherRevision)).rejects.toMatchObject({ code: "invalid_response" });
+      expect(requests.some(r => r.url.pathname.includes("/git/blobs/"))).toBe(false);
+    }
+  });
+
   it("caps aggregate historical text even when every snapshot individually fits and reuses the same blob", async () => {
     const large = gitBlob("a".repeat(256 * 1024));
     const tree = Array.from({ length: 32 }, (_, i) => file(`nutshell-vault/note-${i}.md`, large));
