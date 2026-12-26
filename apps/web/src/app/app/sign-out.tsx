@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { clearTaskReturn } from "../login/task-return";
 
 export function SignOut() {
   const [pending, setPending] = useState(false);
@@ -8,6 +9,7 @@ export function SignOut() {
 
   async function signOut() {
     if (pending) return;
+    clearTaskReturn();
     setFailed(false);
     setPending(true);
     try {
