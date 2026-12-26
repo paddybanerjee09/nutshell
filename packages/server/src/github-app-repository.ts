@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { agentSourceDigest } from "@nutshell/core/agent-source";
 import { z } from "zod";
 import { GitHubTransportError, type GitHubAppTransport, type GitHubInstallationPermissions } from "./github-app-transport.ts";
 
@@ -85,7 +86,7 @@ export function isGitHubRepositoryAdmin(access: GitHubRepositoryAccess): boolean
 }
 
 export type GitHubConnectionCandidate = { repositoryId: number; installationId: number; owner: string; name: string };
-type GitHubImmutableTree = { treeSha: string; paths: readonly string[]; files: readonly { path: string; body: string }[] };
+type GitHubImmutableTree = { treeSha: string; sourceDigest?: string; paths: readonly string[]; files: readonly { path: string; body: string }[] };
 type TrackedTreeEntry = z.infer<typeof treeEntry>;
 type GitHubPullTarget = { pullNumber: number; expectedHead: string; expectedBase?: string };
 type GitHubCheckInput = GitHubPullTarget & { conclusion: "success" | "failure"; summary: string; externalId?: string };
@@ -375,7 +376,7 @@ export function createGitHubAppRepository(transport: GitHubAppTransport) {
     const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout;
     const { base } = await verifyInstallationRepository(identity, signal);
     const { treeSha, tracked, files } = await readVerifiedTree(identity, base, revision, signal, new Map());
-    return { treeSha, paths: tracked.map(({ path }) => path), files };
+    return { treeSha, sourceDigest: agentSourceDigest(tracked), paths: tracked.map(({ path }) => path), files };
   }
 
   async function observePull(identity: GitHubRepositoryIdentity, base: string, pullNumber: number, signal?: AbortSignal) {

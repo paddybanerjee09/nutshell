@@ -29,6 +29,10 @@ Connected agent captures extend the existing screenshot declaration. A capture b
 
 The [source digest](../../../packages/core/src/agent-source.ts) compares the sorted Git path, mode and object ID inventory outside the vault and `.nutshell/`. It survives metadata-only commits and unchanged trees after a squash or rebase. Changes anywhere else conservatively invalidate a match. A match confirms agreement with the agent's declared inventory. It cannot prove the browser ran that code or that it was deployed.
 
+[Migration 0017](../../../packages/server/migrations/0017_agent_evidence.sql) stores sanitized connected images and their declarations together in PostgreSQL. Back up this database as private media. The [agent service](../../../packages/server/src/agent-evidence.ts) scopes each expiring upload credential to one repository, connection epoch and Owner identity. A database trigger withdraws earlier delegations on an ownership change. Credential revocation leaves accepted history intact. Owners can discard pending uploads explicitly. No timed deletion or external object store is configured.
+
+Only an exact declaration in an accepted record exposes a connected asset to ordinary members. The worker stores the observed implementation digest separately from the normalized record when first accepting it. The original indexed revision remains the source for historical labels and notes.
+
 ## Consequences
 
 Build the offline CLI from a checkout with installed workspace dependencies using `node scripts/pack-cli.ts`. Install `dist/nutshell-cli-0.1.0.tgz` in a separate private directory using `npm install --offline --no-audit --no-fund --ignore-scripts --prefix <directory> <archive>`. Run `<directory>/node_modules/.bin/nutshell --version` from the destination repository under Node 24. On Windows use the `.cmd` executable. The package includes Playwright libraries. It does not install browser executables.
