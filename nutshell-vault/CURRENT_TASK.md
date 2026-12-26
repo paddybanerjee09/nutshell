@@ -3,34 +3,33 @@ id: control-current-task
 date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
-task_id: null
-task_state: idle
-task_revision: 261
-repository_id: null
-branch: null
-base_branch: null
+task_id: product-experience
+task_state: in_progress
+task_revision: 262
+repository_id: 1467144605
+branch: feature/product-experience
+base_branch: main
 pr_number: null
 pr_url: null
 last_verified_head: null
-lead_agent: null
-integration_checkout: null
+lead_agent: Codex
+integration_checkout: 'C:\Users\paddy\dev\nutshell'
 cleanup_pr_url: null
 ---
 # Current task
 
 ## Context
 
-No feature is currently active. Every agent reads [_INDEX.md](_INDEX.md) first, then this file, before selecting relevant context.
+Redesign the full Nutshell experience with lighter charcoal and violet surfaces, clearer navigation and transparent PNG branding from favicon through the workspace. Preserve all confirmed access and workflow boundaries.
 
 ## Decision
 
-The lead starts the next feature only after verifying the canonical idle task and confirming the source preflight remains valid.
+Lead owns shared system, landing page, account experience, branding, docs and integration. Delegates own scoped repository, collaboration and workspace surfaces. Verify keyboard and narrow layouts and preserve existing functionality. No deployment.
 
 ## Consequences
 
-See [ACCEPTANCE.md](runs/ACCEPTANCE.md) for observed verification and [GIT_WORKFLOW.md](workflows/GIT_WORKFLOW.md) for the feature and cleanup procedure.
+Source access and branch preflight passed. Open the feature PR, verify changes locally and record the tested head. Keep the app undeployed.
 
 ## Affected files
 
-- [Task template](templates/TASK.md)
-- [Vault index](_INDEX.md)
+- [UI guidance](design/UI_GUIDE.md), [brand](design/BRAND.md) and [acceptance](runs/ACCEPTANCE.md)

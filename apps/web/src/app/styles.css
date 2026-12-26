@@ -1,7 +1,7 @@
 @import "../../../../nutshell-vault/design/TOKENS.css";
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   background: var(--ns-canvas);
   color: var(--ns-text);
   font: var(--ns-font-size-ui)/1.5 var(--ns-font-ui);
@@ -29,7 +29,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .skip-link {
   position: absolute;
-  z-index: 2;
+  z-index: 100;
   inset: 8px auto auto 8px;
   padding: 8px 12px;
   background: var(--ns-selection);
@@ -37,13 +37,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 
 .site-header {
-  background: rgba(24, 24, 24, 0.88);
+  background: var(--ns-canvas);
   border-bottom: var(--ns-border-width) solid var(--ns-border);
 }
 
 .header-inner {
-  max-width: 1120px;
-  min-height: 56px;
+  max-width: 1200px;
+  min-height: 64px;
   margin: 0 auto;
   padding: 0 clamp(16px, 4vw, 40px);
   display: flex;
@@ -52,11 +52,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
   gap: 12px;
 }
 
+.wordmark .artwork-tile { width: 38px; }
+
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--ns-headline);
   text-decoration: none;
-  font-size: 16px;
-  font-weight: 650;
+  font-size: 19px;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 
@@ -75,12 +80,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   margin: 16px 0 24px;
 }
 
-.artwork-tile {
-  width: 100%;
-  padding: 6px;
-  background: var(--ns-headline);
-  border-radius: var(--ns-radius-card);
-}
+.artwork-tile { display: block; flex: none; }
 
 .artwork-tile img {
   display: block;
@@ -153,9 +153,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   min-height: 32px;
   width: 100%;
   padding: 4px 8px;
-  background: var(--ns-selection);
+  background: var(--ns-canvas);
   color: var(--ns-text);
-  border: 1px solid var(--ns-border);
+  border: 1px solid var(--ns-field-border);
   border-radius: 4px;
   font: inherit;
 }
@@ -229,3 +229,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 
 button[aria-disabled="true"] { cursor: wait; }
+
+@media (max-width: 480px) {
+  .header-inner { padding-inline: 12px; flex-wrap: wrap; gap: 4px 8px; }
+  .wordmark { font-size: 16px; gap: 4px; }
+  .wordmark .artwork-tile { width: 30px; }
+}

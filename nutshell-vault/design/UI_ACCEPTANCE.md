@@ -1,7 +1,7 @@
 ---
 id: design-ui-acceptance
 status: active
-date: 2026-11-26
+date: 2026-12-26
 tags: [design, ui, qa, contrast, accessibility]
 ---
 
@@ -15,24 +15,7 @@ This active guidance supports the canonical [UI_GUIDE.md](UI_GUIDE.md) and scope
 
 ### Measured contrast notes and explicit alternatives
 
-These are **QA observations**, not a claim that the baseline meets WCAG AA and not a new approval gate blocking the first build. Ratios below use the WCAG relative-luminance calculation for opaque sRGB pairs and are rounded for reporting; verify actual rendered combinations, opacity, and compositing. Do not silently substitute a new accent hue to improve a score.
-
-| Foreground / background | Approximate ratio | Consequence |
-| --- | --- | --- |
-| `#dcddde` / `#1e1e1e` | `12.26:1` | Suitable high-contrast ordinary foreground |
-| `#999999` / `#1e1e1e` | `5.85:1` | Subtitle/quiet text has adequate contrast against the main canvas |
-| `#8e8e8e` / `#1e1e1e` | `5.09:1` | Requested muted icon color remains distinguishable on the canvas |
-| `#999999` / `#363636` | `4.24:1` | Do not assume the same muted text is adequate in selected/input states |
-| `#7f6df2` / `#1e1e1e` | `4.26:1` | Violet normal-size wikilink text falls below the usual `4.5:1` text threshold |
-| `#8b5cf6` / `#1e1e1e` | `3.94:1` | The alternate violet also falls below that normal-text threshold |
-| `#ffffff` / `#7f6df2` | `3.91:1` | White is not the chosen baseline small CTA-label color |
-| `#161616` / `#7f6df2` | `4.63:1` | Chosen dark CTA label preserves supplied colors and clears `4.5:1` |
-| `#3a3a3a` / `#1e1e1e` | `1.47:1` | Requested graph edges are low contrast when they communicate essential relationships |
-| `#2e2e2e` / `#1e1e1e` | `1.23:1` | Structural hairlines are decorative separation, not a sufficient sole control/focus cue |
-
-For reference, WCAG's normal-text criterion generally uses `4.5:1`, and meaningful non-text graphics/control cues generally use `3:1`, subject to the criterion's scope and exceptions. An underline helps identify a link but **does not repair inadequate text contrast**. Increasing the thickness of a low-contrast edge likewise does not change its color ratio.
-
-Preserve violet active wikilinks on the default canvas as requested, and record the limitation in QA. An optional, explicitly selected high-contrast mode may, for example, put `#7f6df2` link text on a recessed `#181818` backing (approximately `4.54:1`) or use a separately reviewed accessible token set. Similarly, a labeled high-contrast graph mode may use a more visible edge color and remove dimming. These alternatives must not overwrite the default silently.
+Check charcoal text and violet actions on white, white on solid violet, and the ribbon icons against charcoal in the rendered application. Include hover, disabled, invalid and keyboard focus states.
 
 Keyboard operation, visible focus, useful names, readable errors, and reduced-motion support are baseline implementation requirements independent of any visual-conformance claim. Retain decorative hairlines while giving essential controls sufficient identifying content and clear focus. Audit actual controls rather than declaring the whole palette “accessible.”
 
@@ -48,17 +31,17 @@ Record pass/fail and concrete evidence after implementation. These are future ch
 - [ ] The ribbon measures `40px`; the status bar `24px`; the desktop palette `560px`; text sizes, line-height, readable width, icon stroke/size, and radii match the brief.
 - [ ] No generic dashboard card grid, capsule navigation, gradient UI, glow, thick borders, or heavy shadows have replaced the requested workspace language.
 - [ ] Tinted tags retain `15%` violet alpha and `4px` corners. Where a card is needed, it uses the permitted `6px` radius without redefining the layout.
-- [ ] Marketing has a single-row translucent navigation, `48px–64px` white headline with `-0.03em` tracking, `#999999` subtitle, one solid-purple primary CTA, and an oversized interactive editor-plus-graph preview.
-- [ ] The supplied logo is unchanged and legible, its aspect ratio preserved, its opaque background treated intentionally, and the exact slogan appears correctly.
+- [ ] Marketing has a single-row navigation, exact slogan, solid violet CTA and a keyboard-accessible illustrated index.
+- [ ] The supplied logo source is unchanged. Transparent PNG derivatives appear in the product and as its favicon.
 
 #### Layout and real interactions
 
 - [ ] Both sidebars collapse and dock; recursive splits work horizontally and vertically beyond a fixed two-pane layout when the viewport can fit them.
 - [ ] Splitting below the minimum usable size leaves the document available as a tab and explains the limit; resizing/restoring never loses work or places controls offscreen.
 - [ ] Tab activation, closing, moving, and focus restoration work with keyboard and pointer. Unsaved buffers survive layout changes.
-- [ ] The command palette searches, invokes real commands, shows right-aligned shortcut badges, uses `#2a2a2a` row highlights, and closes with focus restoration.
+- [ ] The command palette searches, invokes real commands, shows right-aligned shortcut badges, uses `#ece9fc` row highlights, and closes with focus restoration.
 - [ ] Memory Graph and Product Map identify their data sources and relationship meanings; no layout proximity or note link is presented as an inferred code dependency.
-- [ ] Graph nodes are circular; default edges are `1px #3a3a3a`; hover highlights use `#7f6df2`; unrelated nodes become exactly `20%` opaque in the baseline.
+- [ ] Graph nodes are circular; default edges are `1px #3a3a3a`; hover highlights use `#6242ce`; unrelated nodes become exactly `20%` opaque in the baseline.
 - [ ] Pan/zoom, fit/reset, pause, keyboard/list navigation, and touch inspection work; reduced motion produces a stable, non-animated view.
 - [ ] Marketing-preview interactions are real and fixture data is labeled. Preview actions cannot modify a real repository.
 

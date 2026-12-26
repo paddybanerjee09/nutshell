@@ -1,7 +1,7 @@
 ---
 id: design-ui-implementation
 status: active
-date: 2026-11-26
+date: 2026-12-26
 tags: [design, ui, interaction, markdown, accessibility]
 ---
 
@@ -9,7 +9,7 @@ tags: [design, ui, interaction, markdown, accessibility]
 
 ## Context
 
-This active guidance interprets [UI_GUIDE.md](UI_GUIDE.md), which owns the user's exact fifteen visual requirements. Read only the sections relevant to the current UI task. It describes future behavior, not completed implementation. [SPEC.md](../../SPEC.md) owns architecture, authorization, and build scope.
+This active guidance interprets [UI_GUIDE.md](UI_GUIDE.md), which owns the current design requirements. Read only the sections relevant to the current UI task. It describes future behavior, not completed implementation. [SPEC.md](../../SPEC.md) owns architecture, authorization, and build scope.
 
 ## Decision
 
@@ -17,15 +17,7 @@ This active guidance interprets [UI_GUIDE.md](UI_GUIDE.md), which owns the user'
 
 Use the brand name **Nutshell** and the exact slogan **Your codebase. In a Nutshell.** Preserve its capitalization and punctuation; visual line breaks may change without changing the words.
 
-The first viewport contains a single-row navigation, the `48px–64px` white headline with `-0.03em` tracking, a `#999999` subtitle, one solid-purple primary CTA, and the oversized app preview. The headline may wrap on narrow screens; do not shrink it into unrelated small dashboard typography. Keep secondary navigation quiet rather than introducing a second competing primary CTA.
-
-Use `#7f6df2` for the baseline solid CTA and `#161616` for its label. This preserves the specified palette and provides more text contrast than white on that purple. Buttons remain `4px` rounded. The logo must use the supplied file, not a newly drawn walnut or generic code icon.
-
-The preview must show an editor and a node graph together at a useful desktop scale. Crop its outer edges deliberately within a bounded marketing region; do not cause document-level horizontal scrolling. The functional application itself must fit its viewport and must not inherit this marketing crop.
-
-“Interactive preview” means working interactions, not a screenshot with a hover effect. A fixture-backed preview can support tab changes, note selection, graph inspection, and pan/zoom using the same visual components as the workspace. Label fixture content **Demo**. Preview edits must be isolated from real repositories. Provide a way to open or focus the full preview so cropped controls are not the only path to an action. Pause any ongoing motion when the preview is outside the viewport.
-
-On mobile, keep navigation on one row using a compact menu for secondary links. Keep the headline, subtitle, CTA, and preview in the same hierarchy. The preview may retain a wide illustrative crop, but keyboard users must be able to enter a usable uncropped view and leave it predictably.
+Use a single-row navigation, a charcoal and violet headline, muted subtitle, one solid violet primary CTA with white text, and a linked product illustration. At small widths, move secondary links into an accessible menu. Keep any fixture preview exclusive to the local test target. Use the transparent brand asset for navigation and the favicon.
 
 ### Workspace shell and recursive panes
 
@@ -65,7 +57,7 @@ In live preview, hide Markdown formatting tokens such as `**`, `##`, `[[`, and `
 
 Provide explicit **Live preview**, **Source**, and **Read** controls through a quiet pane menu or the command palette. Source mode reveals all syntax. Read mode does not pretend to be an editable input. These modes are useful fallbacks, not substitutes for implementing the requested live preview.
 
-Body text is `16px`, line height `1.6`, and no wider than `700px` in a readable document column. The surrounding canvas can be wider. Use horizontal scrolling or deliberate wrapping within code blocks rather than widening the entire page. Code, YAML frontmatter properties, and inline tags use JetBrains Mono or Fira Code with suitable monospace fallbacks, recessed `#181818` backing, and `1px` borders.
+Body text is `16px`, line height `1.6`, and no wider than `700px` in a readable document column. The surrounding canvas can be wider. Use horizontal scrolling or deliberate wrapping within code blocks rather than widening the entire page. Code, YAML frontmatter properties, and inline tags use JetBrains Mono or Fira Code with suitable monospace fallbacks, recessed `--ns-code-surface` backing, and `1px` borders.
 
 #### Editing correctness
 
@@ -95,7 +87,7 @@ The two views may share a renderer and controls. Their labels, legends, filters,
 
 #### Requested visual and interaction behavior
 
-Use circular nodes, default `1px` vector edges in `#3a3a3a`, and `#7f6df2` for the hovered node. Dim unrelated nodes to exactly `20%` opacity while the relevant hover/focus/selection context is active. Restore them when it ends. Selection by keyboard and deliberate tap must expose the same relationship context as hover; a touch user cannot depend on hover alone.
+Use circular nodes, default `1px` vector edges in `#3a3a3a`, and `#6242ce` for the hovered node. Dim unrelated nodes to exactly `20%` opacity while the relevant hover/focus/selection context is active. Restore them when it ends. Selection by keyboard and deliberate tap must expose the same relationship context as hover; a touch user cannot depend on hover alone.
 
 Support smooth pan and zoom with a physics-based layout. A force simulation arranges the display; it never creates or changes semantic relationships. Let the layout settle, allow the user to pause or reset it, and avoid endless jitter. A shared graph renderer using `@xyflow/react` with `d3-force` can implement the rendering/layout split if that remains the choice in `SPEC.md`.
 
@@ -115,7 +107,7 @@ Support reduced motion: stop ongoing physics animation, remove animated camera t
 
 Open the palette with **Cmd + P** on macOS and **Ctrl + P** on other supported desktop platforms. Handle the shortcut while the Nutshell workspace is active; do not intercept it in an unrelated browser page. Expose a visible entry point as well.
 
-The centered floating dialog is `560px` wide when space allows, with an `8px–12px` radius. On small viewports, constrain it to the viewport with comfortable outer margins. Give the search input focus, display fuzzy matches immediately, use `#2a2a2a` for the highlighted row, and align shortcut badges on the right. Use the specified `#363636` modal-input fill.
+The centered floating dialog is `560px` wide when space allows, with an `8px–12px` radius. On small viewports, constrain it to the viewport with comfortable outer margins. Give the search input focus, display fuzzy matches immediately, use `#ece9fc` for the highlighted row, and align shortcut badges on the right. Use the specified `#ffffff` modal-input fill.
 
 Arrow keys move the active result, Enter invokes it, and Escape closes the dialog and restores the previous focus. Give the result list and active result proper accessible semantics. Commands for unavailable capabilities remain truthfully unavailable with an explanation; they must not appear to complete by changing a visual label only.
 
@@ -123,7 +115,7 @@ Keep formatting commands here and in a minimal context menu rather than adding a
 
 #### Icons and hit areas
 
-Use Lucide outline icons with `1.5px` stroke and `16px–18px` visible size throughout. Preserve the muted-to-off-white state change. Icon-only controls need accessible labels and keyboard-visible focus; a tooltip alone is not their accessible name. The hit area can be larger than the glyph. A proposed desktop minimum is `32px` square where space permits, and touch targets should be more generous without changing the glyph style.
+Use Lucide outline icons with `1.5px` stroke and `16px–18px` visible size throughout. Preserve the muted-to-emphasized state change. Icon-only controls need accessible labels and keyboard-visible focus; a tooltip alone is not their accessible name. The hit area can be larger than the glyph. A proposed desktop minimum is `32px` square where space permits, and touch targets should be more generous without changing the glyph style.
 
 #### Truthful metadata
 
