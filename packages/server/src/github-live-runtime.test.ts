@@ -370,6 +370,35 @@ async function proveControlledAssociation(connectionString: string, databaseName
   }
 }
 
+async function proveTimelinePaging(client: pg.Client, headers: Headers) {
+  const repositoryId = String(connection.repositoryId);
+  const page = (before?: string) => getVisualHistory(headers, repositoryId, before, "app");
+  // One merge can accept many records at the same database timestamp.
+  const insert = (first: number, last: number) => client.query(`
+    INSERT INTO github_accepted_change (repository_id, connection_epoch, id, source_revision, payload, observed_at)
+    SELECT repository_id, connection_epoch, new_id, source_revision, jsonb_set(payload, '{id}', to_jsonb(new_id)),
+      observed_at + $1::int * interval '1 microsecond'
+    FROM github_accepted_change
+    CROSS JOIN (SELECT 'chg_page_' || lpad(n::text, 3, '0') AS new_id FROM generate_series($1::int, $2::int) n) changes
+    WHERE repository_id = $3 AND connection_epoch = 1 AND id = 'chg_nutshell_setup'
+  `, [first, last, repositoryId]);
+  const expected = Array.from({ length: 200 }, (_, i) => "chg_page_" + String(200 - i).padStart(3, "0"));
+  await insert(1, 200);
+  const first = await page();
+  expect(first?.truncated).toBe(true);
+  expect(first?.entries.map(entry => entry.id)).toEqual(expected.slice(0, 100));
+  await insert(201, 201);
+  const second = await page(first!.entries.at(-1)!.id);
+  expect(second?.truncated).toBe(true);
+  expect(second?.entries.map(entry => entry.id)).toEqual(expected.slice(100));
+  const last = await page(second!.entries.at(-1)!.id);
+  expect(last?.truncated).toBe(false);
+  expect(last?.entries.map(entry => entry.id)).toEqual(["chg_nutshell_setup"]);
+  expect((await page())?.entries[0]?.id).toBe("chg_page_201");
+  await client.query(`DELETE FROM github_accepted_change WHERE repository_id = $1 AND connection_epoch = 1
+    AND id = ANY($2::text[])`, [repositoryId, [...expected, "chg_page_201"]]);
+}
+
 async function proveControlledIndexing(
   connectionString: string, adapter: ReturnType<typeof controlledRuntimeAdapter>,
   { readerHeaders, readerUserId, coordinatorHeaders, coordinatorUserId }: Awaited<ReturnType<typeof proveControlledAssociation>>,
@@ -430,6 +459,7 @@ async function proveControlledIndexing(
     ] });
     expect((await getVisualHistory(readerHeaders, repositoryId, "chg_nutshell_setup"))?.entries).toEqual([]);
     expect((await getVisualHistory(readerHeaders, repositoryId, undefined, "other"))?.entries).toEqual([]);
+    await proveTimelinePaging(client, readerHeaders);
     const memoryPath = "nutshell-vault/features/nutshell-setup/CONTEXT.md";
     expect(await getOriginalMemory(readerHeaders, repositoryId, "chg_nutshell_setup", memoryPath)).toMatchObject({
       sourceRevision: original.revision, markdown: expect.stringContaining("## Context"),

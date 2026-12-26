@@ -153,12 +153,15 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("task delivery in PostgreSQ
   it.each(["membership", "installation", "epoch", "owner", "account", "token"])(
     "rechecks %s after the provider call even if it reported success", async changed => {
       await queue();
+      let retired: Awaited<ReturnType<typeof state>> | undefined;
       verify.mockImplementationOnce(async () => {
         if (changed === "membership") {
           await db.update(membership).set({ active: false }).where(eq(membership.userId, userId));
           await db.update(membership).set({ active: true }).where(eq(membership.userId, userId));
         } else if (changed === "installation") {
           await db.update(installation).set({ active: false }).where(eq(installation.id, repositoryId));
+          // Retiring the whole installation must hide the notice before the worker resumes.
+          retired = await state();
         } else if (changed === "epoch") {
           await db.update(repository).set({ connectionEpoch: 2 }).where(eq(repository.id, repositoryId));
         } else if (changed === "owner") {
@@ -171,7 +174,11 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("task delivery in PostgreSQ
         return "ready";
       });
       await deliverNext(db, verify, send);
-      expect(await state()).toMatchObject({ mail: "cancelled", attempts: 0, hidden: changed === "membership" });
+      if (changed === "installation") expect(retired).toMatchObject({ mail: "cancelled", attempts: 0, hidden: true });
+      expect(await state()).toMatchObject({
+        mail: "cancelled", attempts: 0, hidden: changed === "membership" || changed === "installation",
+      });
+      expect(await deliverNext(db, verify, send)).toBe(false);
       expect(send).not.toHaveBeenCalled();
     });
 

@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: release-review
 task_state: pr_open
-task_revision: 227
+task_revision: 228
 repository_id: 1467144605
 branch: feature/release-review
 base_branch: main
@@ -28,7 +28,7 @@ Keep app, database and captured mail on loopback. Exercise browser and recovery 
 
 ## Consequences
 
-PR #46 adds clearer account entry and delayed-response checks. Verify the release launcher and worker restart in isolation, repeat tests and production build from known sources, and check the ordinary browser after verification. Genuine provider access and outbound delivery remain deferred.
+PR #46 passed clean-source production signup, controlled team and recovery checks. The complete run found a stale installation suspension assertion. Both affected suites now pass with stricter notice retirement checks and three pages of timeline data. Rerun all gates and verify the ordinary account service in separate Windows browsers before review. External testing remains deferred.
 
 ## Affected files
 
