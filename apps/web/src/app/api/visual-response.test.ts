@@ -56,7 +56,7 @@ afterEach(() => {
 });
 
 function read(route: string) {
-  return new Request(base + route, { headers: { cookie, ...(route === "agents" && agentHeaders) } });
+  return new Request(base + route, { headers: { cookie, ...(route.startsWith("agents") && agentHeaders) } });
 }
 
 function post(route: "agents" | "evidence", body: BodyInit, headers: Record<string, string>) {
@@ -127,7 +127,7 @@ it("forwards same-origin credential and pending-image commands with the current 
   live.listAgents.mockResolvedValue(listing);
   const query = read("agents");
   await result(await agents(query, context), listing);
-  expect(live.listAgents).toHaveBeenCalledWith(query.headers, repositoryId);
+  expect(live.listAgents).toHaveBeenCalledWith(query.headers, repositoryId, undefined);
   for (const command of [issue, { action: "revoke", id }, { action: "discard", assetId }]) {
     const request = post("agents", JSON.stringify(command), { origin, cookie });
     const answer = command.action === "issue" ? { id, token } : { status: "ok" };
@@ -135,6 +135,20 @@ it("forwards same-origin credential and pending-image commands with the current 
     await result(await manage(request, context), answer);
     expect(live.manageAgent).toHaveBeenLastCalledWith(request.headers, repositoryId, command);
   }
+});
+
+it("forwards one bounded inventory cursor and withholds invalid or expired pages", async () => {
+  const cursor = "cursor_value." + "b".repeat(43);
+  const page = { agents: [], pending: [evidence], next: cursor };
+  live.listAgents.mockResolvedValueOnce(page).mockResolvedValueOnce(null);
+  const request = read("agents?cursor=" + encodeURIComponent(cursor));
+  await result(await agents(request, context), page);
+  expect(live.listAgents).toHaveBeenCalledWith(request.headers, repositoryId, cursor);
+  await denial(await agents(request, context), 404);
+  for (const query of ["cursor=", "cursor=a&cursor=b", "cursor=a&owner=1", "unknown=0", "cursor=" + "a".repeat(513)]) {
+    await denial(await agents(read("agents?" + query), context), 404);
+  }
+  expect(live.listAgents).toHaveBeenCalledTimes(2);
 });
 
 it("rejects missing or foreign origins and bounds owner requests before the service", async () => {

@@ -19,6 +19,16 @@ const agentCommands: (AgentCommand | undefined)[] = [
 ];
 
 describe("workspace access and credential requests", () => {
+  it("sends a continuation only for a scoped inventory read", async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ agents: [], pending: [] }));
+    const input = { panel: "agents", repositoryId, sessionRef, cursor: "next_123." + "b".repeat(43) } as const;
+    await workspaceAccessRequest(input, signal, send);
+    expect(send).toHaveBeenCalledWith("/api/repos/71/agents?cursor=" + input.cursor, expect.objectContaining({ method: "GET" }));
+    await expect(workspaceAccessRequest({ ...input, cursor: "../wrong" }, signal, send)).rejects.toThrow();
+    await expect(workspaceAccessRequest({ ...input, command: { action: "revoke", id } }, signal, send)).rejects.toThrow();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("pins each membership and invitation action to the reviewed session without changing the request body", async () => {
     for (const command of workspaceCommands) {
       const send = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ status: "ok" }));

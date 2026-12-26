@@ -7,7 +7,7 @@ import { workspaceAccessRequest, type AgentCommand as Command } from "../../work
 import "./agent-credentials.css";
 
 type Agent = { id: string; name: string; expiresAt: string; revoked: boolean };
-type Inventory = { agents: Agent[]; pending: AgentEvidence[] };
+type Inventory = { agents: Agent[]; pending: AgentEvidence[]; next?: string };
 type Review = { command: Exclude<Command, { action: "issue" }>; subject: string };
 
 function TokenDialog({ token, onClose }: { token: string; onClose: () => void }) {
@@ -79,7 +79,7 @@ export function AgentCredentials({ repositoryId, repositoryName, sessionRef }: {
   const create = useRef<HTMLButtonElement>(null);
   const result = useRef<HTMLParagraphElement>(null);
 
-  const load = useCallback(async (command?: Command) => {
+  const load = useCallback(async (command?: Command, cursor?: string) => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -105,7 +105,7 @@ export function AgentCredentials({ repositoryId, repositoryName, sessionRef }: {
         }
         applied = true;
       }
-      const response = await workspaceAccessRequest(scope, signal);
+      const response = await workspaceAccessRequest({ ...scope, cursor }, signal);
       if (controller.signal.aborted) return;
       if ([401, 403, 404, 409].includes(response.status)) {
         setSecret("");
@@ -115,7 +115,15 @@ export function AgentCredentials({ repositoryId, repositoryName, sessionRef }: {
       if (!response.ok) throw new Error();
       const list: Inventory = await response.json();
       if (!Array.isArray(list.agents) || !Array.isArray(list.pending)) throw new Error();
-      if (!controller.signal.aborted) setInventory(list);
+      if (controller.signal.aborted) return;
+      setInventory(previous => {
+        if (!cursor || !previous || previous === "unavailable" || previous.next !== cursor) return list;
+        return { agents: [...previous.agents, ...list.agents], pending: [...previous.pending, ...list.pending], next: list.next };
+      });
+      if (cursor) {
+        setStatus({ message: `Loaded ${list.agents.length} more credentials and ${list.pending.length} more pending uploads.` });
+        requestAnimationFrame(() => result.current?.focus());
+      }
     } catch {
       if (controller.signal.aborted) return;
       setInventory("unavailable");
@@ -194,6 +202,8 @@ export function AgentCredentials({ repositoryId, repositoryName, sessionRef }: {
         </div>
         {preview === item.asset_id && <EvidencePreview repositoryId={repositoryId} evidence={item} label="Pending upload" />}
       </div>)}
+      {inventory.next && <button className="quiet-button" type="button" disabled={busy}
+        onClick={() => void load(undefined, inventory.next)}>Load more credentials and uploads</button>}
     </div>}
     <button className="quiet-button" type="button" disabled={busy} onClick={() => void load()}>Refresh uploads</button>
     {secret && <TokenDialog token={secret} onClose={() => {

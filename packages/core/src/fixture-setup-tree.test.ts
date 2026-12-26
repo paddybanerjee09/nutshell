@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildFixtureSetupTree, buildRepositorySetupTree, upgradeManagedInstructions } from "./fixture-setup-tree.ts";
+import {
+  buildFixtureSetupTree, buildRepositorySetupTree, firstMappingRequest, isPreviousManagedUpgrade, upgradeManagedInstructions,
+} from "./fixture-setup-tree.ts";
 import { projectRepositoryTree } from "./repo-snapshot.ts";
 import { bootstrapRepositoryCoverage } from "./repository-change-validation.ts";
 
@@ -13,6 +15,7 @@ describe("portable repository instructions", () => {
     const files = buildRepositorySetupTree([{ path: "AGENTS.md", body: owner }], fixture, variant);
     const body = toMap(files).get("AGENTS.md")!;
     expect(body.startsWith(owner + "\r\n<!-- nutshell:managed:start -->\r\n")).toBe(true);
+    expect(body.split(firstMappingRequest.replaceAll("\n", "\r\n"))).toHaveLength(2);
     for (const text of ["Codex", "Claude Code", "nutshell context", ".nutshell/entities/", "baseline",
       "nutshell evidence capture", "nutshell evidence import", "nutshell evidence upload --ref NAME",
       "nutshell change add", "--evidence NAME", "--nonvisual", "nutshell impact", "nutshell validate"]) {
@@ -20,6 +23,38 @@ describe("portable repository instructions", () => {
     }
     expect(upgradeManagedInstructions(body)).toBeNull();
     expect(buildRepositorySetupTree(files, fixture, variant)).toEqual(files);
+  });
+
+  it("guides a bounded first pass from verified candidates to a reviewed baseline", () => {
+    const survey = firstMappingRequest.indexOf("nutshell map --json");
+    const mapping = firstMappingRequest.indexOf("nutshell entity add --help");
+    const capture = firstMappingRequest.indexOf("nutshell evidence capture");
+    const upload = firstMappingRequest.indexOf("nutshell evidence upload --ref NAME");
+    expect(survey).toBeGreaterThan(0);
+    expect(mapping).toBeGreaterThan(survey);
+    expect(capture).toBeGreaterThan(mapping);
+    expect(upload).toBeGreaterThan(capture);
+    for (const phrase of ["read-only", "indexed history", "controlled data", "approved states", "Keep secrets out",
+      "missing access", "nutshell evidence import", "pending until merge and indexing", "Never invent earlier history"]) {
+      expect(firstMappingRequest).toContain(phrase);
+    }
+  });
+
+  it.each(["\n", "\r\n"])("upgrades only the exact visual-history block with %j line endings", newline => {
+    const original = toMap(buildFixtureSetupTree([], fixture)).get("AGENTS.md")!.trimEnd().replaceAll("\n", newline);
+    const latest = toMap(buildRepositorySetupTree([], fixture, "github")).get("AGENTS.md")!.trimEnd().replaceAll("\n", newline);
+    const visual = latest.split(newline + newline + "### First mapping pass")[0] + newline + "<!-- nutshell:managed:end -->";
+    const decorate = (block: string) => "\uFEFF# Owner rules  \r\n\n" + block + "\n\nOther rules.  ";
+    expect(visual).toContain("nutshell evidence");
+    expect(visual).not.toContain("nutshell map");
+    expect(isPreviousManagedUpgrade(decorate(original), decorate(visual))).toBe(true);
+    expect(isPreviousManagedUpgrade(decorate(original), decorate(latest))).toBe(false);
+    expect(isPreviousManagedUpgrade(decorate(original), visual)).toBe(false);
+    expect(upgradeManagedInstructions(decorate(visual))).toEqual({ managed: latest, body: decorate(latest) });
+    expect(upgradeManagedInstructions(decorate(visual.replace("Codex", "An owner")))).toBeNull();
+    expect(upgradeManagedInstructions(visual + newline + original)).toBeNull();
+    const preserved = buildRepositorySetupTree([{ path: "AGENTS.md", body: decorate(visual) }], fixture, "github");
+    expect(toMap(preserved).get("AGENTS.md")).toBe(decorate(visual));
   });
 
   it.each(["\n", "\r\n"])("upgrades the exact prior block preserving all surrounding bytes with %j", (newline) => {

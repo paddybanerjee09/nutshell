@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 const help = `Usage:
   nutshell --version
   nutshell init [--write] [--json]
+  nutshell map [--preview] [--json]
+  nutshell entity add --help
   nutshell evidence --help
   nutshell change add --help
   nutshell validate --working-tree [--json]
@@ -24,7 +26,7 @@ function parseOptions(args: string[]): Options {
     return { kind: "help" };
   }
   const command = args[0];
-  if (command !== "validate" && command !== "impact") throw new Error("Expected init, change, validate, impact, or context. See --help.");
+  if (command !== "validate" && command !== "impact") throw new Error("Unknown command. See --help.");
   if (args.length === 2 && args[1] === "--help") return { kind: "help" };
 
   const seen = new Set<string>();
@@ -120,6 +122,14 @@ async function main(): Promise<number> {
   if (args[0] === "init") {
     const { runInitCommand } = await import("./init-command.ts");
     return runInitCommand(args.slice(1), process.cwd());
+  }
+  if (args[0] === "map") {
+    const { runMapCommand } = await import("./map-command.ts");
+    return runMapCommand(args.slice(1), process.cwd());
+  }
+  if (args[0] === "entity") {
+    const { runEntityCommand } = await import("./entity-command.ts");
+    return runEntityCommand(args.slice(1), process.cwd());
   }
   if (args[0] === "evidence") {
     const { runEvidenceCommand } = await import("./evidence-command.ts");

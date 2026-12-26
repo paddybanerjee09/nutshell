@@ -1,11 +1,8 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { hasMeaningfulRepositoryChangeText } from "@nutshell/core/change-validation";
 import { projectRepositoryTree, repositoryChangeSchema, type RepositorySnapshotIssue } from "@nutshell/core/snapshot";
 import { applyAuthoringEdits, readAuthoringTree } from "./authoring-files.ts";
+import { projectForAuthoring } from "./authoring-projection.ts";
 import { attachedEvidence } from "./evidence-cache.ts";
-import { hasOnlyHistoricalReferenceIssues, readLocalChangeHistory } from "./git-comparison.ts";
-import { resolveCommit } from "./vault-files.ts";
 
 const help = `Usage:
   nutshell change add --id <id> --type <type> --summary <text>
@@ -70,13 +67,7 @@ export async function runChangeCommand(args: readonly string[], cwd: string): Pr
   if (files.has(path)) {
     return reportIssues([{ path, code: "record-duplicate", message: "A record with this ID already exists." }], json);
   }
-  let base = projectRepositoryTree(files);
-  if (!base.ok && hasOnlyHistoricalReferenceIssues(base.issues) && existsSync(join(cwd, ".git"))) {
-    const head = resolveCommit(cwd, "HEAD");
-    const history = await readLocalChangeHistory(cwd, head);
-    if (!history.ok) return reportIssues(history.issues, json);
-    base = projectRepositoryTree(files, { acceptedChanges: history.acceptedChanges });
-  }
+  const base = await projectForAuthoring(cwd, files);
   if (!base.ok) return reportIssues(base.issues, json);
 
   const body = JSON.stringify(change, null, 2) + "\n";

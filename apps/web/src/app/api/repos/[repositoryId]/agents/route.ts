@@ -9,7 +9,10 @@ export async function GET(request: Request, { params }: RepoParams) {
     const denial = collaborationDenial(request, repositoryId);
     if (denial) return denial;
     if (!/^[A-Za-z0-9_-]{43}$/u.test(request.headers.get("x-nutshell-session") ?? "")) return privateFailure();
-    return privateJson(await listAgents(request.headers, repositoryId));
+    const query = new URL(request.url).searchParams;
+    const cursor = query.get("cursor") ?? undefined;
+    if (query.size > 0 && (query.size !== 1 || !cursor || cursor.length > 512)) return privateFailure();
+    return privateJson(await listAgents(request.headers, repositoryId, cursor));
   } catch {
     return privateFailure(503);
   }
