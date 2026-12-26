@@ -115,11 +115,35 @@ it("returns only authorized image bytes with private sandboxed delivery", async 
   const request = read("evidence/" + assetId);
   const response = await image(request, context);
   privateResponse(response, 200);
-  expect(live.getEvidenceImage).toHaveBeenCalledWith(request.headers, repositoryId, assetId);
+  expect(live.getEvidenceImage).toHaveBeenCalledWith(request.headers, repositoryId, assetId, "original");
   expect(response.headers.get("content-type")).toBe("image/png");
   expect(response.headers.get("content-length")).toBe(String(bytes.length));
   expect(response.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
   expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+});
+
+it("serves only the fixed preview size through the same private image service", async () => {
+  const bytes = Buffer.from("controlled-preview");
+  const route = "evidence/" + assetId;
+  for (const query of ["size=", "size=600", "size=thumbnail&size=thumbnail", "size=thumbnail&width=1", "url=external"]) {
+    await denial(await image(read(route + "?" + query), context), 404);
+  }
+  const foreign = read(route + "?size=thumbnail");
+  foreign.headers.set("sec-fetch-site", "cross-site");
+  await denial(await image(foreign, context), 403);
+  expect(live.getEvidenceImage).not.toHaveBeenCalled();
+  live.getEvidenceImage.mockResolvedValueOnce({ mimeType: "image/webp", bytes });
+  const request = read(route + "?size=thumbnail");
+  const response = await image(request, context);
+  privateResponse(response, 200);
+  expect(live.getEvidenceImage).toHaveBeenCalledWith(request.headers, repositoryId, assetId, "thumbnail");
+  expect(response.headers.get("content-type")).toBe("image/webp");
+  expect(response.headers.get("content-length")).toBe(String(bytes.length));
+  expect(response.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+  expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+  live.getEvidenceImage.mockResolvedValueOnce(null);
+  await denial(await image(request, context), 404);
+  expect(live.getEvidenceImage).toHaveBeenCalledTimes(2);
 });
 
 it("forwards same-origin credential and pending-image commands with the current session", async () => {
@@ -209,6 +233,7 @@ const requests = [
   ["history", () => history(read("history"), context), 404],
   ["original note", () => note(read(noteRoute), context), 404],
   ["image", () => image(read("evidence/" + assetId), context), 404],
+  ["thumbnail", () => image(read("evidence/" + assetId + "?size=thumbnail"), context), 404],
   ["agent list", () => agents(read("agents"), context), 404],
   ["agent mutation", () => manage(post("agents", JSON.stringify(issue), { origin, cookie }), context), 404],
   ["agent upload", () => upload(post("evidence", JSON.stringify(submission), { authorization }), context), 403],

@@ -112,7 +112,7 @@ function withinDimensions(width: number, height: number): boolean {
     && width <= maxRasterEdge && height <= maxRasterEdge && width * height <= maxRasterPixels;
 }
 
-export async function sanitizeRaster(input: Uint8Array, declaredMime: string): Promise<SanitizedRaster> {
+export async function sanitizeRaster(input: Uint8Array, declaredMime: string, size: "original" | "thumbnail" = "original"): Promise<SanitizedRaster> {
   if (!isRasterMimeType(declaredMime)) throw new InvalidRasterError("Use PNG, JPEG, or WebP.");
   if (input.byteLength === 0 || input.byteLength > maxRasterUploadBytes) {
     throw new InvalidRasterError("Upload an image no larger than 8 MiB.");
@@ -128,7 +128,15 @@ export async function sanitizeRaster(input: Uint8Array, declaredMime: string): P
     if (!withinDimensions(metadata.width, metadata.height)) {
       throw new InvalidRasterError(dimensionsError);
     }
-    const output = await image.autoOrient().toFormat(format, options).timeout({ seconds: 15 }).toBuffer({ resolveWithObject: true });
+    image.autoOrient();
+    if (size === "thumbnail") {
+      // The preview is at most twice the height of the 220px comparison panel.
+      const { data, info } = await image.resize(640, 440, { fit: "inside", withoutEnlargement: true })
+        .webp({ quality: 84, smartSubsample: true }).timeout({ seconds: 5 }).toBuffer({ resolveWithObject: true });
+      if (data.byteLength > 768 * 1024) throw new InvalidRasterError("Image preview too large.");
+      return { mimeType: "image/webp", bytes: data, width: info.width, height: info.height };
+    }
+    const output = await image.toFormat(format, options).timeout({ seconds: 15 }).toBuffer({ resolveWithObject: true });
     if (output.data.byteLength > maxRasterOutputBytes) throw new InvalidRasterError("The clean image exceeds the 8 MiB storage limit.");
     return { mimeType: declaredMime, bytes: output.data, width: output.info.width, height: output.info.height };
   } catch (error) {

@@ -16,6 +16,7 @@ export function EvidencePreview({ repositoryId, evidence, label }: {
   const [expanded, setExpanded] = useState(false);
   const [naturalSize, setNaturalSize] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [originalLoaded, setOriginalLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const src = "/api/repos/" + encodeURIComponent(repositoryId) + "/evidence/" + encodeURIComponent(evidence.asset_id);
   const { width, height } = evidence.viewport;
@@ -28,24 +29,28 @@ export function EvidencePreview({ repositoryId, evidence, label }: {
         setExpanded(true);
         dialog.current?.showModal();
       }}>
-      <Image src={src} unoptimized width={width} height={height} alt={description} referrerPolicy="no-referrer"
+      <Image src={src + "?size=thumbnail"} unoptimized width={width} height={height} alt={description} referrerPolicy="no-referrer"
         onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
       {loaded ? <Maximize2 size={16} strokeWidth={1.5} aria-hidden="true" /> : <span>Loading image…</span>}
     </button>}
     <dialog ref={dialog} className="evidence-dialog" aria-labelledby={title} onClose={() => {
       setExpanded(false);
       setNaturalSize(false);
+      setOriginalLoaded(false);
     }}>
       <header>
         <strong id={title}>{description} · {width} × {height}</strong>
-        <button type="button" onClick={() => setNaturalSize(value => !value)}>{naturalSize ? "Fit image" : "Actual size"}</button>
+        {!failed && <button type="button" disabled={!originalLoaded} onClick={() => setNaturalSize(value => !value)}>
+          {naturalSize ? "Fit image" : "Actual size"}
+        </button>}
         <button type="button" onClick={() => dialog.current?.close()}>
           <X size={16} strokeWidth={1.5} aria-hidden="true" />Close
         </button>
       </header>
       {expanded && (failed ? missing : <div data-natural={naturalSize} tabIndex={0} role="region" aria-label="Enlarged image">
+        {!originalLoaded && <span role="status">Loading full image…</span>}
         <Image src={src} unoptimized width={width} height={height} loading="eager" alt={description}
-          referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+          referrerPolicy="no-referrer" onLoad={() => setOriginalLoaded(true)} onError={() => setFailed(true)} />
       </div>)}
     </dialog>
   </div>;

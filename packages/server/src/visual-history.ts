@@ -7,6 +7,7 @@ import {
   deletePendingEvidence, issueAgent, listAgentEvidence, readAgentImage, revokeAgent, type EvidenceScope,
 } from "./agent-evidence.ts";
 import { loadConfig } from "./config.ts";
+import { InvalidRasterError, sanitizeRaster } from "./raster.ts";
 import { submitAgentUpload, withLiveWorkspace } from "./runtime.ts";
 import { agentCredential, agentImage, githubAcceptedChange as event, githubIndexState as index, githubSnapshot as snapshot } from "./schema.ts";
 
@@ -48,8 +49,18 @@ export async function uploadEvidence(id: string, token: string, body: unknown) {
   return submitAgentUpload(id, token, { ...input, bytes });
 }
 
-export function getEvidenceImage(headers: Headers, id: string, assetId: string) {
-  return withLiveWorkspace(headers, id, scope => readAgentImage(scope, assetId));
+export function getEvidenceImage(headers: Headers, id: string, assetId: string, size: "original" | "thumbnail" = "original") {
+  return withLiveWorkspace(headers, id, async scope => {
+    // Derive only from digest-verified bytes while the same access grant is pinned.
+    const image = await readAgentImage(scope, assetId);
+    if (!image || size === "original") return image;
+    try {
+      return await sanitizeRaster(image.bytes, image.mimeType, size);
+    } catch (error) {
+      if (error instanceof InvalidRasterError) return null;
+      throw error;
+    }
+  });
 }
 
 function accepted(scope: EvidenceScope) {
