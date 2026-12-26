@@ -28,7 +28,8 @@ export async function POST(request: Request, { params }: RouteContext) {
   try {
     const config = loadConfig();
     if (config.mode !== "live") return reply({ status: "unavailable" }, 404);
-    if (request.headers.get("origin") !== config.origin) return reply({ status: "forbidden" }, 403);
+    if (request.headers.get("origin") !== config.origin ||
+        !/^[A-Za-z0-9_-]{43}$/u.test(request.headers.get("x-nutshell-session") ?? "")) return reply({ status: "forbidden" }, 403);
     if (request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
       return reply({ status: "unavailable" }, 415);
     }

@@ -10,6 +10,7 @@ import { SiteHeader } from "../../../brand";
 import { entryMode } from "../../../entry-mode";
 import { SignOut } from "../../sign-out";
 import { WorkspacePeople } from "../../workspace-access";
+import { RepositoryConnection } from "../../repository-connection";
 import { RefreshWorkspaceAccess } from "../../refresh-workspace-access";
 import { GitHubIndexRequest } from "./github-index-request";
 import { GitHubSetup } from "./github-setup";
@@ -55,7 +56,7 @@ export default async function RepositoryPage({ params }: { params: Promise<{ rep
         <h2 id="github-access">GitHub access</h2>
         {"role" in repository && typeof repository.role === "string" && <p>GitHub role · {repository.role}</p>}
       </section>
-      <GitHubSetup repositoryId={repository.id} canConfigure={canConfigure} />
+      <GitHubSetup repositoryId={repository.id} canConfigure={canConfigure} sessionRef={access.sessionRef} />
       <section className="repository-setup" aria-labelledby="workspace-index">
         <h2 id="workspace-index">Workspace</h2>
         <p role="status">{snapshot ? liveIndexStatus[snapshot.status] : "Workspace indexing is unavailable."}</p>
@@ -63,11 +64,15 @@ export default async function RepositoryPage({ params }: { params: Promise<{ rep
           <dl className="setup-revision"><dt>Indexed revision</dt><dd><code>{snapshot.revision}</code></dd></dl>
           <a className="back-link" href={"/app/repos/" + encodeURIComponent(repository.id) + "/workspace"}>Open workspace</a>
         </>}
-        {canConfigure && snapshot?.status !== "current" && <GitHubIndexRequest repositoryId={repository.id} />}
+        {canConfigure && snapshot?.status !== "current" &&
+          <GitHubIndexRequest key={access.sessionRef} repositoryId={repository.id} sessionRef={access.sessionRef} />}
       </section>
       <WorkspacePeople repositoryId={repository.id} repositoryName={repository.name} access={access} admin={admin} />
-      {access.role === "owner" && <AgentCredentials key={access.githubId + ":" + repository.id}
-        repositoryId={repository.id} repositoryName={repository.name} />}
+      {access.role === "owner" && <AgentCredentials key={[access.githubId, repository.id, access.sessionRef].join(":")}
+        repositoryId={repository.id} repositoryName={repository.name} sessionRef={access.sessionRef} />}
+      {access.role === "owner" && access.disconnect && <RepositoryConnection
+        key={[repository.id, repository.name, access.disconnect.connectionEpoch, access.disconnect.sessionRef].join(":")}
+        repositoryId={repository.id} repositoryName={repository.name} confirmation={access.disconnect} />}
     </>;
   } else if (process.env.NUTSHELL_WEB_TARGET !== "live") {
     const { RepositorySetup } = await import("./setup-panel");

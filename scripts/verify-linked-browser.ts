@@ -79,9 +79,17 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   stage("GitHub first reader signup");
   const reader = await teammate(browser, "reader");
 
+  async function expectDeniedConnection(guidance: string) {
+    const [denial] = await Promise.all([
+      reader.waitForResponse(response => response.url() === app + "/api/github/connections" && response.request().method() === "POST"),
+      connect(reader),
+    ]);
+    assert.equal(denial.status(), 403);
+    assert.deepEqual(await denial.json(), { status: "denied" });
+    await reader.getByRole("alert").filter({ hasText: guidance }).waitFor();
+  }
   stage("reader bootstrap denial");
-  await connect(reader);
-  await reader.getByRole("alert").filter({ hasText: "Only a repository administrator" }).waitFor();
+  await expectDeniedConnection("Check GitHub administrator access");
   stage("mobile Owner connection");
   await connect(owner);
   await owner.waitForURL(app + repositoryPath);
@@ -123,8 +131,10 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   assert.equal(await button(reader, "Create setup pull request").count(), 0);
   assert.equal(await reader.getByRole("heading", { name: "Invite a teammate" }).count(), 0);
   assert.equal(await reader.getByRole("button", { name: /Index current revision|Transfer ownership|Remove member/ }).count(), 0);
+  const readerRef = (await (await reader.request.get(app + "/api/repos/8123/notifications")).json()).sessionRef;
   const unauthorized = await reader.request.post(app + "/api/workspace-access", {
-    headers: { origin: app }, maxRedirects: 0, data: { repositoryId: "8123", command: { action: "remove", githubId: "7101" } },
+    headers: { origin: app, "x-nutshell-session": readerRef }, maxRedirects: 0,
+    data: { repositoryId: "8123", command: { action: "remove", githubId: "7101" } },
   });
   assert.equal(unauthorized.status(), 403);
   await checkWidth(reader);
@@ -160,6 +170,11 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
     const { verifyMessaging } = await import("./verify-messaging.ts");
     const artist = await teammate(browser, "artist");
     await verifyMessaging(owner, reader, artist, stage);
+    const { verifyLifecycle } = await import("./verify-lifecycle.ts");
+    await verifyLifecycle(owner, reader, artist, stage);
+    await artist.goto("/app");
+    await button(artist, "Sign out").click();
+    await artist.waitForURL(app + "/login");
     await artist.context().close();
   }
 
@@ -225,8 +240,8 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   await reader.goto("/app");
   await reader.getByText("No repositories are available yet.", { exact: true }).waitFor();
   assert.equal(await reader.getByRole("heading", { name: "Workspace invitations" }).count(), 0);
-  await connect(reader);
-  await reader.getByRole("alert").filter({ hasText: "ask the Owner" }).waitFor();
+  stage("removed reader needs a new invitation");
+  await expectDeniedConnection("ask the Owner");
   await checkWidth(reader);
   await verifyAccountControls(browser, owner, reader, inbox, viewerKey, stage);
   await button(reader, "Sign out").click();

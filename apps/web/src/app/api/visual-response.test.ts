@@ -28,6 +28,7 @@ const noteRoute = "history/" + changeId + "?path=" + encodeURIComponent(path);
 const token = "nsa_" + "x".repeat(43);
 const authorization = "Bearer " + token;
 const cookie = "session=controlled";
+const agentHeaders = { "x-nutshell-session": "r".repeat(43) };
 const issue = { action: "issue", name: "Calendar upkeep", days: 7 };
 const capture = {
   entity_id: "calendar", source_revision: "a".repeat(40), source_digest: "b".repeat(64), route: "/calendar",
@@ -55,11 +56,13 @@ afterEach(() => {
 });
 
 function read(route: string) {
-  return new Request(base + route, { headers: { cookie } });
+  return new Request(base + route, { headers: { cookie, ...(route === "agents" && agentHeaders) } });
 }
 
 function post(route: "agents" | "evidence", body: BodyInit, headers: Record<string, string>) {
-  return new Request(base + route, { method: "POST", body, headers: { "content-type": "application/json; charset=utf-8", ...headers } });
+  return new Request(base + route, { method: "POST", body, headers: {
+    "content-type": "application/json; charset=utf-8", ...(route === "agents" && agentHeaders), ...headers,
+  } });
 }
 
 function privateResponse(response: Response, status: number) {
@@ -94,6 +97,16 @@ it("uses the linked session and the exact repository, entity, cursor and origina
   expect(live.getOriginalMemory).toHaveBeenCalledWith(request.headers, repositoryId, changeId, path);
   for (const route of ["history/" + changeId, noteRoute + "&path=other"]) await denial(await note(read(route), context), 404);
   expect(live.getOriginalMemory).toHaveBeenCalledOnce();
+});
+
+it("requires a workspace reference for both the agent inventory and credential changes", async () => {
+  const list = read("agents");
+  list.headers.delete("x-nutshell-session");
+  await denial(await agents(list, context), 404);
+  const request = post("agents", JSON.stringify(issue), { origin, cookie, "x-nutshell-session": "invalid" });
+  await denial(await manage(request, context), 403);
+  expect(live.listAgents).not.toHaveBeenCalled();
+  expect(live.manageAgent).not.toHaveBeenCalled();
 });
 
 it("returns only authorized image bytes with private sandboxed delivery", async () => {

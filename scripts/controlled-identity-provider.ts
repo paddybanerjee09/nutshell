@@ -56,9 +56,13 @@ globalThis.fetch = async (input, init) => {
   // The second repository is tested without indexing. Keep the first tree isolated.
   if (request.method === "GET" && auth === "Bearer ghs_controlled_studio") {
     if (pathname === studioPath || pathname === "/repositories/" + studio.id) return Response.json(studio);
+    const head = "c".repeat(40);
+    const empty = "d".repeat(40);
     if (pathname === studioPath + "/git/ref/heads/main") {
-      return Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: "c".repeat(40) } });
+      return Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: head } });
     }
+    if (pathname === studioPath + "/git/commits/" + head) return Response.json({ sha: head, tree: { sha: empty } });
+    if (pathname === studioPath + "/git/trees/" + empty) return Response.json({ sha: empty, truncated: false, tree: [] });
   }
   if (request.method === "GET" && auth === "Bearer ghs_controlled_installation") {
     if (pathname === path || pathname === "/repositories/" + repository.id) return Response.json(repository);

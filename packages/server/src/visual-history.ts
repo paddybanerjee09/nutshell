@@ -2,9 +2,11 @@ import { agentCaptureSchema } from "@nutshell/core/snapshot";
 import type { VisualHistory, VisualState } from "@nutshell/core/visual-history";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import { workspaceReference } from "./account-controls.ts";
 import {
   deletePendingEvidence, issueAgent, listAgentEvidence, readAgentImage, revokeAgent, type EvidenceScope,
 } from "./agent-evidence.ts";
+import { loadConfig } from "./config.ts";
 import { submitAgentUpload, withLiveWorkspace } from "./runtime.ts";
 import { agentCredential, agentImage, githubAcceptedChange as event, githubIndexState as index, githubSnapshot as snapshot } from "./schema.ts";
 
@@ -19,7 +21,10 @@ const upload = z.strictObject({
 });
 
 export function listAgents(headers: Headers, id: string) {
-  return withLiveWorkspace(headers, id, listAgentEvidence);
+  return withLiveWorkspace(headers, id, async scope => {
+    if (headers.get("x-nutshell-session") !== workspaceReference(loadConfig().authSecret, scope)) return null;
+    return listAgentEvidence(scope);
+  });
 }
 
 export async function manageAgent(headers: Headers, id: string, body: unknown) {
@@ -27,6 +32,7 @@ export async function manageAgent(headers: Headers, id: string, body: unknown) {
   if (!parsed.success) return null;
   const command = parsed.data;
   return withLiveWorkspace(headers, id, async scope => {
+    if (headers.get("x-nutshell-session") !== workspaceReference(loadConfig().authSecret, scope)) return null;
     if (command.action === "issue") return issueAgent(scope, command.name, command.days);
     const ok = command.action === "revoke" ? await revokeAgent(scope, command.id) : await deletePendingEvidence(scope, command.assetId);
     return ok ? { status: "ok" as const } : null;

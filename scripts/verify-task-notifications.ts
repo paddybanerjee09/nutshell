@@ -7,7 +7,6 @@ import { checkWidth } from "./verify-account-review.ts";
 const origin = "https://127.0.0.1:3443";
 const repo = origin + "/app/repos/8123";
 const api = origin + "/api/repos/8123";
-const headers = { origin };
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true, disabled: false });
 
 async function read(page: Page): Promise<TaskInbox> {
@@ -72,11 +71,13 @@ export async function verifyTaskNotifications(owner: Page, manager: Page, viewer
   const original = listing.tasks.find((task: { id: string }) => task.id === taskId);
   assert.ok(original);
   const created = await manager.request.post(api + "/tasks", {
-    headers, data: { title: "Check weekly layout", assigneeId: original.assigneeId, deadline: "2032-03-02" },
+    headers: { origin, "x-nutshell-session": listing.sessionRef },
+    data: { title: "Check weekly layout", assigneeId: original.assigneeId, deadline: "2032-03-02" },
   });
   assert.equal(created.status(), 201);
   const { task } = await created.json();
   const edit = async (page: Page, version: number, changes: Record<string, string>) => {
+    const headers = { origin, "x-nutshell-session": (await read(page)).sessionRef };
     const result = await page.request.patch(api + "/tasks/" + task.id, { headers, data: { version, changes } });
     assert.equal(result.status(), 200);
   };

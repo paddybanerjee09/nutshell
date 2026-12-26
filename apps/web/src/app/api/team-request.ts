@@ -28,7 +28,8 @@ export function teamRequestDenial(request: Request, repositoryId: string, write 
   }
   const origin = request.headers.get("origin");
   const site = request.headers.get("sec-fetch-site");
-  if (((write || origin !== null) && origin !== config.origin) || (site && site !== "same-origin" && site !== "none")) {
+  if (((write || origin !== null) && origin !== config.origin) || (site && site !== "same-origin" && (write || site !== "none")) ||
+      (write && config.mode === "live" && !/^[A-Za-z0-9_-]{43}$/u.test(request.headers.get("x-nutshell-session") ?? ""))) {
     return teamResponse({ status: "forbidden" });
   }
   return null;

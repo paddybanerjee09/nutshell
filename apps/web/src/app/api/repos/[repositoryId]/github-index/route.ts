@@ -15,7 +15,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ rep
   try {
     const config = loadConfig();
     if (config.mode !== "live") return response({ status: "unavailable" }, 404);
-    if (request.headers.get("origin") !== config.origin) return response({ status: "forbidden" }, 403);
+    if (request.headers.get("origin") !== config.origin ||
+        !/^[A-Za-z0-9_-]{43}$/u.test(request.headers.get("x-nutshell-session") ?? "")) return response({ status: "forbidden" }, 403);
     if (!(await readBoundedBody(request, 0))) return response({ status: "unavailable" }, 400);
     const { repositoryId } = await params;
     const result = await requestGitHubReconciliation(request.headers, repositoryId);

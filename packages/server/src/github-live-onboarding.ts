@@ -1,4 +1,4 @@
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { validGitHubAppToken } from "./github-app-auth.ts";
 import type { GitHubAppUserTokenResult } from "./github-app-auth-tokens.ts";
@@ -17,8 +17,10 @@ type GitHub = {
 type Discovery = Awaited<ReturnType<GitHub["repository"]["discoverConnections"]>>;
 type Unavailable = { status: "unavailable" | "reauthorize" };
 type ConnectFailure = Unavailable | { status: "denied" | "conflict" };
-export type GitHubConnectionsResult = { status: "ready" } & Pick<Discovery, "installationUrl" | "candidates"> | Unavailable;
+type Candidate = Discovery["candidates"][number] & { reconnectEpoch?: number };
+export type GitHubConnectionsResult = { status: "ready"; installationUrl: string; candidates: Candidate[] } | Unavailable;
 export type ConnectGitHubRepositoryInput = { repositoryId: number; installationId: number };
+export type ReconnectGitHubRepositoryInput = ConnectGitHubRepositoryInput & { connectionEpoch: number };
 export type ConnectGitHubRepositoryResult = { status: "connected"; repositoryId: string } | ConnectFailure;
 
 class ConnectionConflict extends Error {}
@@ -54,14 +56,25 @@ function providerFailure(error: unknown): ConnectFailure["status"] {
   return "unavailable";
 }
 
+async function lockConnection(tx: Transaction, repositoryId: number) {
+  const lease = await tx.execute<{ locked: boolean }>(sql`select pg_catalog.pg_try_advisory_xact_lock(
+    pg_catalog.hashtextextended(${`nutshell/live-connection/${repositoryId}`}, 0)) as locked`);
+  if (lease.rows[0]?.locked !== true) throw new ConnectionConflict();
+}
+
+async function createInstallation(tx: Transaction, installationId: number) {
+  const [created] = await tx.insert(installation).values({ id: installationId }).onConflictDoNothing().returning({ id: installation.id });
+  if (created) return;
+  const [current] = await tx.select({ active: installation.active }).from(installation)
+    .where(eq(installation.id, installationId)).for("update");
+  if (!current?.active) throw new ConnectionConflict();
+}
+
 async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess, actor: Actor,
   previousEpoch: number | undefined): Promise<ConnectGitHubRepositoryResult> {
   const { id: repositoryId, installationId, ownerId, nodeId, owner, name } = access.identity;
   const githubId = String(access.userId);
   const connected = { status: "connected", repositoryId: String(repositoryId) } as const;
-  const lease = await tx.execute<{ locked: boolean }>(sql`select pg_catalog.pg_try_advisory_xact_lock(
-    pg_catalog.hashtextextended(${`nutshell/live-connection/${repositoryId}`}, 0)) as locked`);
-  if (lease.rows[0]?.locked !== true) return { status: "conflict" };
 
   const [appInstallation] = await tx.select({ active: installation.active }).from(installation)
     .where(eq(installation.id, installationId)).for("update");
@@ -93,14 +106,7 @@ async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess
     connectionEpoch = stored.epoch;
   } else {
     if (!isGitHubRepositoryAdmin(access)) return { status: "denied" };
-    if (!appInstallation) {
-      const [created] = await tx.insert(installation).values({ id: installationId }).onConflictDoNothing().returning({ id: installation.id });
-      if (!created) {
-        const [current] = await tx.select({ active: installation.active }).from(installation)
-          .where(eq(installation.id, installationId)).for("update");
-        if (!current?.active) return { status: "conflict" };
-      }
-    }
+    if (!appInstallation) await createInstallation(tx, installationId);
     const [created] = await tx.insert(repository).values({ id: repositoryId, installationId, name: `${owner}/${name}`, description: "" })
       .onConflictDoNothing().returning({ epoch: repository.connectionEpoch });
     if (!created) throw new ConnectionConflict();
@@ -117,6 +123,59 @@ async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess
   await tx.insert(workspaceAudit).values({ repositoryId, connectionEpoch, action: "bootstrap",
     actorGithubId: githubId, targetGithubId: githubId, role: "owner" });
   return connected;
+}
+
+function disconnected(tx: Transaction, actor: Actor, githubId: string, ids: number[]) {
+  return tx.select({
+    id: repository.id, epoch: repository.connectionEpoch, installationId: repository.installationId,
+    ownerId: githubRepositoryAssociation.ownerId, nodeId: githubRepositoryAssociation.repositoryNodeId,
+  }).from(repository)
+    .innerJoin(installation, eq(installation.id, repository.installationId))
+    .innerJoin(githubRepositoryAssociation, eq(githubRepositoryAssociation.repositoryId, repository.id))
+    .innerJoin(membership, eq(membership.repositoryId, repository.id))
+    .where(and(inArray(repository.id, ids), or(eq(repository.active, false), eq(installation.active, false)),
+      eq(membership.active, true), eq(membership.role, "owner"),
+      eq(membership.userId, actor.userId), eq(membership.githubId, githubId)));
+}
+
+async function restoreConnection(tx: Transaction, access: GitHubRepositoryAccess, actor: Actor,
+  prior: { epoch: number; installationId: number }): Promise<ConnectGitHubRepositoryResult> {
+  const { id: repositoryId, installationId, ownerId, nodeId, owner, name } = access.identity;
+  const githubId = String(access.userId);
+  // Follow revocation's installation-before-repository lock order, including
+  // a reinstall where both the old and replacement installations still exist.
+  const installations = await tx.select().from(installation).where(inArray(installation.id, [prior.installationId, installationId]))
+    .orderBy(asc(installation.id)).for("update");
+  const [stored] = await disconnected(tx, actor, githubId, [repositoryId]).for("update");
+  if (!stored || stored.epoch !== prior.epoch || stored.installationId !== prior.installationId ||
+      stored.ownerId !== ownerId || stored.nodeId !== nodeId) return { status: "conflict" };
+
+  const destination = installations.find(row => row.id === installationId);
+  if (!destination) await createInstallation(tx, installationId);
+  // Never revive a different account or a fixture through an installation
+  // shared with the selected repository. Roll back any new installation too.
+  const [unrelated] = await tx.select({ id: repository.id }).from(repository)
+    .leftJoin(githubRepositoryAssociation, eq(githubRepositoryAssociation.repositoryId, repository.id))
+    .where(and(eq(repository.installationId, installationId),
+      or(isNull(githubRepositoryAssociation.repositoryId), ne(githubRepositoryAssociation.ownerId, ownerId)))).limit(1);
+  if (unrelated) throw new ConnectionConflict();
+  if (destination?.active === false) {
+    // Installation revocation can leave repository.active true. Turn off
+    // every such association before restoring the shared installation.
+    await tx.update(repository).set({ active: false })
+      .where(and(eq(repository.installationId, installationId), eq(repository.active, true)));
+    await tx.update(installation).set({ active: true }).where(eq(installation.id, installationId));
+  }
+  // Membership predates connection epochs. Also retire grants left behind
+  // by a revocation that occurred before the withdrawal trigger existed.
+  await tx.update(membership).set({ active: false }).where(and(eq(membership.repositoryId, repositoryId),
+    eq(membership.active, true), ne(membership.userId, actor.userId)));
+  const [restored] = await tx.update(repository).set({ active: true, installationId, name: `${owner}/${name}`, description: "" })
+    .where(eq(repository.id, repositoryId)).returning({ epoch: repository.connectionEpoch });
+  if (!restored || restored.epoch <= prior.epoch) throw new ConnectionConflict();
+  await tx.insert(workspaceAudit).values({ repositoryId, connectionEpoch: restored.epoch, action: "reconnect",
+    actorGithubId: githubId, targetGithubId: githubId, role: "owner" });
+  return { status: "connected", repositoryId: String(repositoryId) };
 }
 
 export function createGitHubLiveOnboarding(db: NodePgDatabase, github: GitHub, { requireProof = false } = {}) {
@@ -142,6 +201,30 @@ export function createGitHubLiveOnboarding(db: NodePgDatabase, github: GitHub, {
     });
   }
 
+  async function establish(actor: Actor, { repositoryId, installationId }: ConnectGitHubRepositoryInput,
+    reconnect: { connectionEpoch: number } | null): Promise<ConnectGitHubRepositoryResult> {
+    if (!positiveId(repositoryId) || !positiveId(installationId) ||
+        (reconnect && (!positiveId(reconnect.connectionEpoch) || reconnect.connectionEpoch >= 2_147_483_647))) return { status: "denied" };
+    try {
+      const identity = await credentials(actor);
+      if (identity.status !== "ready") return identity;
+      const [previous] = await db.select({ epoch: repository.connectionEpoch, installationId: repository.installationId })
+        .from(repository).where(eq(repository.id, repositoryId));
+      const access = await github.repository.verifyCurrentUserAccess(identity.token, installationId, repositoryId);
+      if (!access || access.canRead !== true || String(access.userId) !== identity.linked.accountId ||
+          access.identity.id !== repositoryId || access.identity.installationId !== installationId ||
+          (reconnect && !isGitHubRepositoryAdmin(access))) return { status: "denied" };
+      return await withCurrentActor<ConnectGitHubRepositoryResult>(actor, identity.linked, async tx => {
+        await lockConnection(tx, repositoryId);
+        if (!reconnect) return persistConnection(tx, access, actor, previous?.epoch);
+        if (!previous || previous.epoch !== reconnect.connectionEpoch) return { status: "conflict" };
+        return restoreConnection(tx, access, actor, previous);
+      });
+    } catch (error) {
+      return { status: providerFailure(error) };
+    }
+  }
+
   return {
     async list(actor: Actor): Promise<GitHubConnectionsResult> {
       try {
@@ -149,25 +232,26 @@ export function createGitHubLiveOnboarding(db: NodePgDatabase, github: GitHub, {
         if (identity.status !== "ready") return identity;
         const { userId, installationUrl, candidates } = await github.repository.discoverConnections(identity.token);
         if (String(userId) !== identity.linked.accountId) return { status: "reauthorize" };
-        return await withCurrentActor(actor, identity.linked, async () => ({ status: "ready", installationUrl, candidates } as const));
+        return await withCurrentActor(actor, identity.linked, async tx => {
+          const rows = await disconnected(tx, actor, identity.linked.accountId, candidates.map(row => row.repositoryId));
+          const epochs = new Map(rows.map(row => [row.id, row.epoch]));
+          const choices = candidates.map(row => {
+            const reconnectEpoch = epochs.get(row.repositoryId);
+            return reconnectEpoch === undefined ? row : { ...row, reconnectEpoch };
+          });
+          return { status: "ready", installationUrl, candidates: choices } as const;
+        });
       } catch (error) {
         return { status: providerFailure(error) === "reauthorize" ? "reauthorize" : "unavailable" };
       }
     },
 
-    async connect(actor: Actor, { repositoryId, installationId }: ConnectGitHubRepositoryInput): Promise<ConnectGitHubRepositoryResult> {
-      if (!positiveId(repositoryId) || !positiveId(installationId)) return { status: "denied" };
-      try {
-        const identity = await credentials(actor);
-        if (identity.status !== "ready") return identity;
-        const [previous] = await db.select({ epoch: repository.connectionEpoch }).from(repository).where(eq(repository.id, repositoryId));
-        const access = await github.repository.verifyCurrentUserAccess(identity.token, installationId, repositoryId);
-        if (!access || access.canRead !== true || String(access.userId) !== identity.linked.accountId ||
-            access.identity.id !== repositoryId || access.identity.installationId !== installationId) return { status: "denied" };
-        return await withCurrentActor(actor, identity.linked, (tx) => persistConnection(tx, access, actor, previous?.epoch));
-      } catch (error) {
-        return { status: providerFailure(error) };
-      }
+    connect(actor: Actor, input: ConnectGitHubRepositoryInput) {
+      return establish(actor, input, null);
+    },
+
+    reconnect(actor: Actor, input: ReconnectGitHubRepositoryInput) {
+      return establish(actor, input, { connectionEpoch: input.connectionEpoch });
     },
   };
 }

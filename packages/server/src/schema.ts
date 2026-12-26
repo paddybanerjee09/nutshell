@@ -255,7 +255,7 @@ export const workspaceAudit = pgTable("workspace_audit", {
   repositoryId: numericId("repository_id").notNull().references(() => githubRepositoryAssociation.repositoryId, { onDelete: "cascade" }),
   connectionEpoch: integer("connection_epoch").notNull(),
   action: text("action", { enum: ["bootstrap", "invite", "accept", "decline", "revoke", "role", "remove",
-    "transfer", "accept-transfer", "cancel-transfer"] }).notNull(),
+    "transfer", "accept-transfer", "cancel-transfer", "disconnect", "reconnect"] }).notNull(),
   actorGithubId: text("actor_github_id").notNull(),
   targetGithubId: text("target_github_id").notNull(),
   role: text("role").$type<WorkspaceRole>(),

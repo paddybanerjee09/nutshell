@@ -3,11 +3,11 @@
 import type { AgentEvidence } from "@nutshell/core/snapshot";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { EvidencePreview } from "./evidence-preview";
+import { workspaceAccessRequest, type AgentCommand as Command } from "../../workspace-access-request";
 import "./agent-credentials.css";
 
 type Agent = { id: string; name: string; expiresAt: string; revoked: boolean };
 type Inventory = { agents: Agent[]; pending: AgentEvidence[] };
-type Command = { action: "issue"; name: string; days: number } | { action: "revoke"; id: string } | { action: "discard"; assetId: string };
 type Review = { command: Exclude<Command, { action: "issue" }>; subject: string };
 
 function TokenDialog({ token, onClose }: { token: string; onClose: () => void }) {
@@ -63,9 +63,10 @@ function ConfirmRemoval({ review, onConfirm, onClose }: { review: Review; onConf
   </dialog>;
 }
 
-export function AgentCredentials({ repositoryId, repositoryName }: { repositoryId: string; repositoryName: string }) {
+export function AgentCredentials({ repositoryId, repositoryName, sessionRef }: {
+  repositoryId: string; repositoryName: string; sessionRef: string;
+}) {
   const title = useId();
-  const base = "/api/repos/" + encodeURIComponent(repositoryId) + "/agents";
   const [inventory, setInventory] = useState<Inventory | "unavailable" | null>(null);
   const [status, setStatus] = useState<{ message: string; error?: true }>();
   const [secret, setSecret] = useState("");
@@ -83,16 +84,14 @@ export function AgentCredentials({ repositoryId, repositoryName }: { repositoryI
     const controller = new AbortController();
     request.current = controller;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(45_000)]);
-    const options = { signal, credentials: "same-origin", redirect: "error", cache: "no-store" } as const;
+    const scope = { panel: "agents", repositoryId, sessionRef } as const;
     setBusy(true);
     setStatus(undefined);
     setPreview("");
     let applied = false;
     try {
       if (command) {
-        const response = await fetch(base, {
-          ...options, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command),
-        });
+        const response = await workspaceAccessRequest({ ...scope, command }, signal);
         if (!response.ok) throw new Error();
         const value = await response.json();
         if (controller.signal.aborted) return;
@@ -106,7 +105,13 @@ export function AgentCredentials({ repositoryId, repositoryName }: { repositoryI
         }
         applied = true;
       }
-      const response = await fetch(base, options);
+      const response = await workspaceAccessRequest(scope, signal);
+      if (controller.signal.aborted) return;
+      if ([401, 403, 404, 409].includes(response.status)) {
+        setSecret("");
+        setReview(undefined);
+        setStatus(undefined);
+      }
       if (!response.ok) throw new Error();
       const list: Inventory = await response.json();
       if (!Array.isArray(list.agents) || !Array.isArray(list.pending)) throw new Error();
@@ -123,7 +128,7 @@ export function AgentCredentials({ repositoryId, repositoryName }: { repositoryI
         if (command && (command.action !== "issue" || !applied)) requestAnimationFrame(() => result.current?.focus());
       }
     }
-  }, [base]);
+  }, [repositoryId, sessionRef]);
 
   useEffect(() => {
     void load();
@@ -132,7 +137,7 @@ export function AgentCredentials({ repositoryId, repositoryName }: { repositoryI
 
   function issue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !name.trim() || inventory === "unavailable") return;
+    if (busy || !name.trim() || !inventory || inventory === "unavailable") return;
     void load({ action: "issue", name: name.trim(), days: Number(days) });
   }
 

@@ -53,7 +53,7 @@ Live workspace pages and the private snapshot API verify current linked user rea
 
 Manual live indexing and opening a setup proposal require a same-origin request from the Owner with current GitHub administrator and write access. The runtime rechecks the role under lock before enqueueing a revision or requesting a proposal. An archived repository cannot pass the write requirement.
 
-Signed GitHub deauthorization invalidates the exact linked account's stored credentials and application sessions while preserving its user and collaboration records. Signed installation and repository revocations deactivate the affected scopes and increment their repository epochs. Old cached snapshots and queued work then lose authority. Access-granting webhooks do not restore the archived association.
+Signed GitHub deauthorization invalidates the exact linked account's stored credentials and application sessions while preserving its user and collaboration records. Signed installation and repository revocations deactivate the affected scopes and increment their repository epochs. Old cached snapshots and queued work then lose authority. Access-granting webhooks do not restore the archived association. Only [explicit reconnect](../github-sync/CONTEXT.md) can start a new connection. Message and task inbox requests bind the signed-in session to the repository and connection epoch. A stale tab cannot create a room or change notification preferences for a replacement workspace.
 
 GitHub repository discovery matches the App's JWT-authenticated identity and uses the linked user's token to list installations and readable private repositories. It bounds pagination and excludes suspended installations and mismatched owners. The install link uses the verified App slug and the fixed GitHub.com destination. [GitHub App installation API](https://docs.github.com/en/rest/apps/installations?apiVersion=2026-03-10) and [installation URL format](https://docs.github.com/en/apps/using-github-apps/installing-a-github-app-from-a-third-party).
 
@@ -74,6 +74,8 @@ Controlled Better Auth HTTP and refresh tests cover valid and rejected state bin
 Controlled authorization tests cover mismatched accounts, provider denial, ownership transfer, reconnects, and revocation between requests.
 
 The repository list shows the current GitHub user ID and verified invitations. A provider outage shows an availability message and withholds offers until a successful refresh. Only the Owner sees the roster and pending invitations. Open live repository pages revalidate on focus, browser history restoration and once a minute while visible. A displayed page can lag a role change until revalidation. Mutations always check current access on the server.
+
+Live workspace commands use a session reference tied to the signed-in account, session, repository ID and connection version. The server checks it against the same access grant used for the command. Previously loaded invitations, credential forms, setup and index requests cannot act on the replacement connection. An open setup PR on GitHub can still appear with its original base and proposed revision. Disconnecting does not withdraw a GitHub PR.
 
 ## Affected files
 

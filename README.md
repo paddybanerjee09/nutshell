@@ -30,6 +30,12 @@ Open [Nutshell](https://127.0.0.1:3443), choose **Get started**, then **Continue
 
 Accounts persist in an isolated PostgreSQL cluster with no sample data. Open **Account settings** to edit your profile, set your time zone, verify a first email address after GitHub signup or sign out another browser. [Linked account review](nutshell-vault/workflows/LOCAL_SETUP.md#linked-account-review) requires fresh GitHub sign-in after each email login. The first connecting repository administrator becomes Owner. Other users need an invitation and current GitHub read access. Run `node scripts/review.ts verify-linked` with the review service stopped to exercise the two-account flow locally with controlled GitHub responses. The [GitHub-only configuration](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) is separate. Genuine provider testing remains pending.
 
+### Disconnect or reconnect
+
+The Owner can choose **Disconnect repository** from the repository overview. This ends workspace access for everyone, withdraws pending invitations and revokes upload credentials. It leaves GitHub files and installation settings alone. Prior private records remain in local storage and backups. They cannot be read from the replacement workspace.
+
+To reconnect, sign in as the same Owner, restore GitHub App access if necessary, refresh the repository list and choose **Reconnect repository**. Nutshell verifies current GitHub administrator rights and the original repository and owner IDs. A transfer to another account requires separate review. Reconnection starts a fresh workspace. Index the current GitHub revision, invite teammates again and issue new agent credentials.
+
 ### Work with teammates
 
 Open **Notifications** from a connected repository to follow tasks, mark updates read and adjust email or reminder preferences. [Task alerts](nutshell-vault/features/tasks-notes/CONTEXT.md) use the time zone in **Account settings**. The local viewer shows recent email in HTML and text. Anyone with the viewer key can see captured messages and sign-in codes.

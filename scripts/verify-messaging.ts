@@ -15,7 +15,8 @@ const displayed = (page: Page, body: string) => page.getByText(body, { exact: tr
 
 async function membership(page: Page, repositoryId: string, command: WorkspaceCommand) {
   const response = await page.request.post(origin + "/api/workspace-access", {
-    headers: { origin }, data: { repositoryId, command }, maxRedirects: 0,
+    headers: { origin, "x-nutshell-session": (await board(page, repositoryId)).sessionRef },
+    data: { repositoryId, command }, maxRedirects: 0,
   });
   assert.equal(response.status(), 200);
   assert.deepEqual(await response.json(), { status: "ok" });
@@ -64,6 +65,8 @@ async function command(page: Page, id: string, sessionRef: string, data: BoardCo
     assert.equal((await response.json()).status, "ok");
   }
 }
+
+export const messagingChecks = { board, command, membership, unavailable };
 
 async function submit(page: Page, control: Locator) {
   const [response] = await Promise.all([
@@ -129,6 +132,7 @@ export async function verifyMessaging(owner: Page, manager: Page, artist: Page, 
   });
   assert.equal(connection.status(), 201);
   await join(artist, manager, "7102", studio, "review-studio");
+  assert.equal(await manager.getByRole("button", { name: "Disconnect repository", exact: true }).count(), 0);
   await unavailable(owner, studio);
   await manager.goto(repo);
   await manager.getByRole("link", { name: "Messages", exact: true }).press("Enter");
@@ -197,6 +201,8 @@ export async function verifyMessaging(owner: Page, manager: Page, artist: Page, 
   stage("same direct participants isolated by repository");
   const elsewhere = await board(manager, studio);
   assert.notEqual(elsewhere.room.id, first.room.id);
+  assert.ok(elsewhere.sessionRef !== second.sessionRef);
+  await command(manager, studio, second.sessionRef, { action: "create", name: "Wrong repository", nonce: randomUUID() }, true);
   assert.equal(elsewhere.people.some(person => person.githubId === first.viewer.githubId), false);
   await command(manager, studio, elsewhere.sessionRef, { action: "direct", userId: third.viewer.userId });
   const other = (await board(artist, studio)).rooms.find(room => room.kind === "direct");
@@ -274,9 +280,6 @@ export async function verifyMessaging(owner: Page, manager: Page, artist: Page, 
   assert.deepEqual((await board(artist, studio, other.id)).messages.map(msg => msg.body), [otherBody]);
   await membership(artist, studio, { action: "remove", githubId: "7102" });
   await unavailable(manager, studio);
-  await artist.goto("/app");
-  await button(artist, "Sign out").click();
-  await artist.waitForURL(origin + "/login");
   await manager.goto(repo);
   await manager.getByText("Your Nutshell role · Manager", { exact: false }).waitFor();
   console.log("Verified board refresh, retries, unread state, private access, reconnect and two-repository isolation.");

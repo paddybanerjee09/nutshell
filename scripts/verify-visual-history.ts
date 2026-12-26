@@ -62,7 +62,10 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
   const publish = async (manual: boolean) => {
     const revision = publishControlledTree(directory, cwd);
     if (manual) {
-      const result = await owner.request.post(api + "/github-index", { headers: { origin } });
+      const inbox = await owner.request.get(api + "/notifications");
+      assert.equal(inbox.status(), 200);
+      const headers = { origin, "x-nutshell-session": (await inbox.json()).sessionRef };
+      const result = await owner.request.post(api + "/github-index", { headers });
       assert.equal((await result.json()).status, "queued");
     } else {
       const data = JSON.stringify({ ref: "refs/heads/main", after: revision, installation: { id: 8484 },
@@ -118,7 +121,8 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
   assert.ok(/^nsa_[a-zA-Z0-9_-]{43}$/u.test(token));
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   stage("Manager cannot list agent credentials");
-  assert.equal((await reader.request.get(api + "/agents")).status(), 404);
+  const readerRef = (await (await reader.request.get(api + "/notifications")).json()).sessionRef;
+  assert.equal((await reader.request.get(api + "/agents", { headers: { "x-nutshell-session": readerRef } })).status(), 404);
   const server = createServer((request, response) => {
     if (request.url !== "/calendar") return response.writeHead(404).end();
     response.writeHead(200, { "Content-Type": "text/html" }).end(readFileSync(join(cwd, "calendar.html")));

@@ -96,7 +96,9 @@ export async function verifyConnectedWork(owner: Page, manager: Page, stage: (na
 }
 
 export async function verifyReadOnlyWork(page: Page, work: Awaited<ReturnType<typeof verifyConnectedWork>>) {
-  const headers = { origin };
+  const listing = await page.request.get(api + "/tasks");
+  assert.equal(listing.status(), 200);
+  const headers = { origin, "x-nutshell-session": (await listing.json()).sessionRef };
   assert.equal((await page.request.patch(api + work.endpoint, {
     headers, data: { version: 3, changes: { status: "done" } },
   })).status(), 403);

@@ -13,7 +13,7 @@ const id = "7a729868-ee2e-48c3-a7b2-15849eeaeb79";
 const invite = { repositoryId, command: { action: "invite", githubId, role } };
 
 function request(data: unknown = invite, source: string | null = origin, type = "application/json") {
-  const headers = new Headers({ "Content-Type": type });
+  const headers = new Headers({ "Content-Type": type, "x-nutshell-session": "r".repeat(43) });
   if (source) headers.set("Origin", source);
   return new Request(origin + "/api/workspace-access", {
     method: "POST", headers, body: typeof data === "string" ? data : JSON.stringify(data),
@@ -26,6 +26,9 @@ beforeEach(() => {
 });
 
 it("rejects cross-origin, oversized, malformed and non-GitHub requests before runtime", async () => {
+  const unbound = request();
+  unbound.headers.delete("x-nutshell-session");
+  expect((await POST(unbound)).status).toBe(403);
   expect((await POST(request(invite, null))).status).toBe(403);
   expect((await POST(request(invite, "https://foreign.invalid"))).status).toBe(403);
   expect((await POST(request(invite, origin, "text/plain"))).status).toBe(415);

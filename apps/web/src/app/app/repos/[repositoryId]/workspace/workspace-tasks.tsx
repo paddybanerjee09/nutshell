@@ -3,7 +3,7 @@
 import type { CreateTeamTaskInput, TeamTask, TeamTaskConflict, TeamTaskList, TeamTaskStatus } from "@nutshell/server/team-tasks";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { matchesProvider, taskControls, taskSelection } from "./workspace-work";
+import { matchesProvider, taskControls, taskSelection, teamMutation } from "./workspace-work";
 
 export const taskStatusLabels: Record<TeamTaskStatus, string> = {
   todo: "To do", in_progress: "In progress", blocked: "Blocked", done: "Done",
@@ -97,8 +97,8 @@ async function taskError(response: Response) {
   return messageFor(response.status);
 }
 
-export function WorkspaceTasksProvider({ repositoryId, initialTask, live, children }: {
-  repositoryId: string; initialTask?: string | null; live: boolean; children: ReactNode;
+export function WorkspaceTasksProvider({ repositoryId, initialTask, live, sessionRef, children }: {
+  repositoryId: string; initialTask?: string | null; live: boolean; sessionRef?: string; children: ReactNode;
 }) {
   const endpoint = "/api/repos/" + encodeURIComponent(repositoryId) + "/tasks";
   const [data, setData] = useState<ListResult | null>(null);
@@ -148,16 +148,16 @@ export function WorkspaceTasksProvider({ repositoryId, initialTask, live, childr
     setError("");
     try {
       const query = target.current ? "?" + new URLSearchParams({ task: target.current }) : "";
-      const response = await fetch(endpoint + query, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+      const response = await fetch(endpoint + query, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000) });
       if (!response.ok) {
         if (response.status === 403 || response.status === 404) clearAccess();
         setError(messageFor(response.status));
         return;
       }
       const list = await response.json() as ListResult;
-      if (!matchesProvider(list, live)) {
+      if (!matchesProvider(list, live, sessionRef)) {
         clearAccess();
-        setError("Team tasks are unavailable.");
+        setError("Team tasks are unavailable. Reload the workspace.");
         return;
       }
       setData(list);
@@ -167,7 +167,7 @@ export function WorkspaceTasksProvider({ repositoryId, initialTask, live, childr
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [clearAccess, endpoint, live]);
+  }, [clearAccess, endpoint, live, sessionRef]);
 
   function replaceTask(task: TeamTask) {
     setData((current) => current && {
@@ -271,10 +271,8 @@ export function WorkspaceTasksProvider({ repositoryId, initialTask, live, childr
     setError("");
     setStatus("");
     try {
-      const response = await fetch(task ? endpoint + "/" + encodeURIComponent(task.id) : endpoint, {
-        method: task ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input), signal: AbortSignal.timeout(15_000),
-      });
+      const response = await fetch(task ? endpoint + "/" + encodeURIComponent(task.id) : endpoint,
+        teamMutation(data, task ? "PATCH" : "POST", input));
       if (response.status === 409) {
         const conflict = await response.json() as TeamTaskConflict;
         replaceTask(conflict.task);
@@ -312,10 +310,7 @@ export function WorkspaceTasksProvider({ repositoryId, initialTask, live, childr
     setPending(true);
     setError("");
     try {
-      const response = await fetch(endpoint + "/" + encodeURIComponent(id), {
-        method: "DELETE", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version }), signal: AbortSignal.timeout(15_000),
-      });
+      const response = await fetch(endpoint + "/" + encodeURIComponent(id), teamMutation(data, "DELETE", { version }));
       if (response.status === 409) {
         const { task } = await response.json() as TeamTaskConflict;
         replaceTask(task);

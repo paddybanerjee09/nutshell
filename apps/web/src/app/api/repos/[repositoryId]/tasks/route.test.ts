@@ -25,6 +25,7 @@ describe.each([
     const url = method === "POST" ? endpoint : endpoint + "/" + taskId;
     return new Request(url, { method, headers: {
       origin: options.origin ?? origin, "content-type": options.contentType ?? "application/json", cookie: "test-session=1",
+      ...(config.mode === "live" && { "x-nutshell-session": "x".repeat(43) }),
     }, body: options.raw ? String(body) : JSON.stringify(body) });
   }
 
@@ -33,8 +34,22 @@ describe.each([
     services.config.mockReturnValue(config);
   });
 
+  it.runIf(config.mode === "live")("rejects missing or malformed task view references before reading the body", async () => {
+    const create = mutation("POST", { title: "Outdated" });
+    create.headers.delete("x-nutshell-session");
+    const update = mutation("PATCH", { version: 1, changes: { title: "Outdated" } });
+    update.headers.set("x-nutshell-session", "x".repeat(42) + "!");
+    const remove = mutation("DELETE", { version: 1 });
+    remove.headers.append("x-nutshell-session", "x".repeat(43));
+    const denied = await Promise.all([POST(create, params), PATCH(update, item), DELETE(remove, item)]);
+    expect(denied.map(row => row.status)).toEqual([403, 403, 403]);
+    expect([create, update, remove].every(row => !row.bodyUsed)).toBe(true);
+    for (const service of [services.create, services.update, services.remove]) expect(service).not.toHaveBeenCalled();
+  });
+
   it("returns current authorized list data with private cache control", async () => {
     const ready = { status: "ready", tasks: [], members: [{ id: "reader", name: "Reader" }], viewerId: "reader",
+      ...(config.mode === "live" && { sessionRef: "x".repeat(43) }),
       canManage: false, entities: [], sourceRevision: null, truncated: false };
     services.list.mockResolvedValueOnce({ status: "unavailable" }).mockResolvedValueOnce(ready);
     expect((await GET(new Request(endpoint), params)).status).toBe(404);

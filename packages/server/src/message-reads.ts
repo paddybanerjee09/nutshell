@@ -1,7 +1,7 @@
 import type { BoardView, ChatPerson, ChatRoom } from "@nutshell/core/messaging";
 import { canInWorkspace } from "@nutshell/core/workspace-access";
 import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
-import { sessionReference } from "./account-controls.ts";
+import { workspaceReference } from "./account-controls.ts";
 import { loadConfig } from "./config.ts";
 import type { withLiveWorkspace } from "./runtime.ts";
 import {
@@ -130,6 +130,6 @@ export async function readBoard(scope: BoardScope, roomId?: string, before?: num
     ...(selected.kind === "group" && { participationId: mine!.participationId }),
     before: page.length > pageSize ? messages[0]!.sequence : null, readThrough: mine?.readThrough ?? 0,
     people: contact ? await suggestions(scope) : [], invitations: contact ? await invitations(scope) : [],
-    sessionRef: sessionReference(loadConfig().authSecret, scope, scope.sessionId),
+    sessionRef: workspaceReference(loadConfig().authSecret, scope),
   };
 }

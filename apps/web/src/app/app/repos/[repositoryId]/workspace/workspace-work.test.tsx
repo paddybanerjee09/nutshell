@@ -9,7 +9,7 @@ import { WorkspaceTaskPanel } from "./workspace-task-panel";
 import { fieldsFor, requestFields, useWorkspaceTasks } from "./workspace-tasks";
 import { WorkspaceTeamNotePanel } from "./workspace-team-note-panel";
 import { useWorkspaceTeamNotes } from "./workspace-team-notes";
-import { matchesProvider, noteControls, taskControls, taskHref, taskSelection, taskTarget } from "./workspace-work";
+import { matchesProvider, noteControls, taskControls, taskHref, taskSelection, taskTarget, teamMutation } from "./workspace-work";
 
 vi.mock("./workspace-tasks", async (original) => ({
   ...await original<typeof import("./workspace-tasks")>(), useWorkspaceTasks: vi.fn(),
@@ -28,8 +28,11 @@ const repository: WorkspaceData = {
   canEdit: false, layoutKey: "workspace", revision: "b".repeat(40), headRevision: null, initialItemId: null, items: [], changes: [],
 };
 
+const sessionRef = "v".repeat(43);
+
 function tasks(role?: WorkspaceRole): TeamTaskList {
-  return { status: "ready", viewerId: "user", workspaceRole: role, canManage: role === "owner" || role === "manager",
+  return { status: "ready", viewerId: "user", workspaceRole: role, sessionRef: role ? sessionRef : undefined,
+    canManage: role === "owner" || role === "manager",
     members: [
       { id: "user", name: "GitHub user 7101", role },
       { id: "artist", name: "GitHub user 7102", role: "member" },
@@ -38,7 +41,8 @@ function tasks(role?: WorkspaceRole): TeamTaskList {
 }
 
 function notes(role?: WorkspaceRole): TeamNoteList {
-  return { status: "ready", viewerId: "user", workspaceRole: role, canManage: role === "owner" || role === "manager",
+  return { status: "ready", viewerId: "user", workspaceRole: role, sessionRef: role ? sessionRef : undefined,
+    canManage: role === "owner" || role === "manager",
     notes: [note], truncated: false };
 }
 
@@ -57,12 +61,28 @@ describe("connected workspace collaboration", () => {
   it("keeps fixture authority separate from live roles", () => {
     expect(matchesProvider(tasks(), true)).toBe(false);
     expect(matchesProvider(notes("member"), false)).toBe(false);
-    expect(matchesProvider(tasks("viewer"), true)).toBe(true);
+    expect(matchesProvider(tasks("viewer"), true, sessionRef)).toBe(true);
     expect(matchesProvider(notes(), false)).toBe(true);
     expect(taskControls(tasks(), { ...task, assigneeId: "artist" })).toMatchObject({
       details: true, status: true, remove: true, unassign: false,
     });
     expect(noteControls(notes(), note)).toEqual({ edit: true, remove: true });
+  });
+
+  it("binds both lists to the displayed workspace and uses its reference for each write method", () => {
+    for (const list of [tasks("manager"), notes("member")]) {
+      expect(matchesProvider(list, true, sessionRef)).toBe(true);
+      expect(matchesProvider(list, true)).toBe(false);
+      expect(matchesProvider(list, true, "z".repeat(43))).toBe(false);
+      expect(matchesProvider({ ...list, sessionRef: undefined }, true, sessionRef)).toBe(false);
+      expect(matchesProvider({ ...list, sessionRef: "short" }, true, "short")).toBe(false);
+      for (const method of ["POST", "PATCH", "DELETE"] as const) {
+        const init = teamMutation(list, method, { version: 1 });
+        expect(new Headers(init.headers).get("x-nutshell-session")).toBe(sessionRef);
+        expect(init).toMatchObject({ method, body: '{"version":1}', credentials: "same-origin", redirect: "error", cache: "no-store" });
+      }
+    }
+    expect(new Headers(teamMutation(notes(), "POST", {}).headers).has("x-nutshell-session")).toBe(false);
   });
 
   it("defaults to self, round trips null and only offers a Member their own identity for new tasks", () => {
