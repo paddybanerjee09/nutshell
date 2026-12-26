@@ -52,6 +52,7 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 
 | Area | Evidence class | Result |
 | --- | --- | --- |
+| CLI package | Local offline install | Built `dist/nutshell-cli-0.1.0.tgz` and installed with npm offline and lifecycle scripts disabled. In a separate Git repository the installed binary reported version 0.1.0, previewed and wrote initial files with JSON output, and passed working tree validation. No registry publication. |
 | Agent visual metadata | Local core tests | 39 tests in the source digest, repository snapshot and change validation suites passed. Cases included metadata-only changes, source changes, malformed captures, distinct states, duplicate states, nonvisual explanations and legacy references. Focused ESLint passed. No provider or image upload in this check. |
 | Workspace access integration | Source GitHub | [PR #37](https://github.com/paddybanerjee09/nutshell/pull/37) passed the trusted source status and all GitHub checks at `7f3cd38` and merged at `9591d0c`. The guarded one-file cleanup at `403099e` restored idle revision 191. |
 | Workspace regression | Local and simulated | All 525 Vitest tests across 68 suites passed serially with the PostgreSQL verification lock on the isolated database. The suite includes invitation outage recovery, current identity checks, fixture isolation and collaboration regressions. Full lint, types and working tree vault validation passed. The 53 account build client JavaScript files had no matches for the checked fixture or controlled-token markers. |

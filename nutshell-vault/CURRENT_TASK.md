@@ -4,13 +4,13 @@ date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
 task_id: agent-visual-history
-task_state: in_progress
-task_revision: 192
+task_state: pr_open
+task_revision: 193
 repository_id: 1467144605
 branch: feature/agent-visual-history
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 38
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/38
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Use an installable, in-session CLI with local capture and import. Keep only port
 
 ## Consequences
 
-Verified the PR #37 merge, guarded cleanup and clean source preflight. Extend the existing evidence contract, then bind the feature PR and verify the CLI, private asset service and connected history using controlled providers and separate local repositories.
+Draft PR #38 contains the portable capture schema. The core suite passed 39 tests. An offline CLI package installed in a separate checkout and ran repository initialization and validation. Integrate private uploads, change attachment and browser comparisons with the worker and controlled GitHub responses.
 
 ## Affected files
 

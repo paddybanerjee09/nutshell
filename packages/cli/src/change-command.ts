@@ -7,7 +7,7 @@ import { hasOnlyHistoricalReferenceIssues, readLocalChangeHistory } from "./git-
 import { resolveCommit } from "./vault-files.ts";
 
 const help = `Usage:
-  pnpm nutshell change add --id <id> --type <type> --summary <text>
+  nutshell change add --id <id> --type <type> --summary <text>
     --impact <user_visible|internal|none> --rationale <text> --technical-summary <text>
     [--entity <id> ...] [--memory <path> ...] [--corrects <id> | --reverses <id>] [--json]
 

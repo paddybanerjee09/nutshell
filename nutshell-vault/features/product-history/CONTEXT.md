@@ -31,6 +31,8 @@ The [source digest](../../../packages/core/src/agent-source.ts) compares the sor
 
 ## Consequences
 
+Build the offline CLI from a checkout with installed workspace dependencies using `node scripts/pack-cli.ts`. Install `dist/nutshell-cli-0.1.0.tgz` in a separate private directory using `npm install --offline --no-audit --no-fund --ignore-scripts --prefix <directory> <archive>`. Run `<directory>/node_modules/.bin/nutshell --version` from the destination repository under Node 24. On Windows use the `.cmd` executable. The package includes Playwright libraries. It does not install browser executables.
+
 Human review and deployment each require separate evidence. Product events come from repository change records. The [acceptance ledger](../../runs/ACCEPTANCE.md) records graph, history, and media evidence.
 
 ## Affected files
