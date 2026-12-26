@@ -65,6 +65,26 @@ describe("trusted repository change validation", () => {
       changedPaths: [...diff(base, head).reverse(), trackedCode] })).toEqual(result);
   });
 
+  it("treats route parameters as literal names in both coverage and entity mappings", () => {
+    const base = fixture();
+    const route = "src/app/(studio)/[id]/page.tsx";
+    const other = "src/app/(studio)/i/page.tsx";
+    const optional = "src/app/[[...slug]]/index.ts";
+    const entity = repositoryEntitySchema.parse(JSON.parse(base.get(entityPath)!));
+    base.set(entityPath, JSON.stringify({ ...entity, code_paths: [route, "src/app/[[...slug]]/*.ts"] }));
+    coverage(base, ["src/app/(studio)/[id]/**", optional]);
+    const head = new Map(base);
+    for (const path of [route, other, optional]) head.set(path, "new source");
+    expect(validate(base, head).issues).toContainEqual(expect.objectContaining({ code: "covered-undeclared", path: route }));
+    const change = addChange(head);
+    const result = validate(base, head);
+    expect(result.ok).toBe(true);
+    for (const path of [route, optional]) {
+      expect(mapping(result, path)).toMatchObject({ covered: true, entityIds: [entityId], changeIds: [change.id] });
+    }
+    expect(mapping(result, other)).toMatchObject({ covered: false, entityIds: [], changeIds: [] });
+  });
+
   it("retains base coverage and rejects new exclusions or removal of trusted includes", () => {
     const base = fixture();
     const head = new Map(base);

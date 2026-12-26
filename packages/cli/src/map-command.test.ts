@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { buildFixtureSetupTree } from "@nutshell/core/fixture-setup-tree";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { runEntityCommand } from "./entity-command.ts";
+import { inspectSource } from "./evidence-source.ts";
 import { runMapCommand } from "./map-command.ts";
 import { isMappingPath } from "./map-source.ts";
 
@@ -90,6 +92,30 @@ test("reports only safe tracked paths and declared mappings at one HEAD without 
   expect(existsSync(join(cwd, "unexpected-filter-run"))).toBe(false);
 });
 
+test("maps literal route files in a clean checkout and retains capture provenance through the mapping commit", { timeout: 45_000 }, async () => {
+  const { cwd, git, write, commit, output } = checkout();
+  const routes = ["src/app/(studio)/[projectId]/page.tsx", "src/pages/[...slug].tsx", "src/app/[[...week]]/page.tsx"];
+  git("init", "-b", "main");
+  git("remote", "add", "origin", "https://github.com/example/studio.git");
+  for (const { path, body } of setup) write(path, body);
+  for (const path of [...routes, "src/app/(auth)/[token]/page.tsx"]) write(path, sensitive);
+  commit();
+  const initial = inspectSource(cwd);
+  const options = ["add", "--id", "week", "--kind", "screen", "--title", "Weekly planner", "--summary", "Review tasks by week",
+    "--memory", memory, ...routes.flatMap(path => ["--code", path]), "--json"];
+  expect(await runEntityCommand(options, cwd)).toBe(0);
+  expect(output().entity.code_paths).toEqual(routes);
+  commit();
+  expect(inspectSource(cwd)).toMatchObject({ source_digest: initial.source_digest, dirty: false });
+  expect(await runMapCommand(["--json"], cwd)).toBe(0);
+  const result = output();
+  for (const path of routes) expect(result.candidates).toContainEqual({ type: "route", path, entityIds: ["planner", "week"] });
+  expect(JSON.stringify(result)).not.toContain("[token]");
+  write(routes[0]!, "updated source");
+  commit();
+  expect(inspectSource(cwd).source_digest).not.toBe(initial.source_digest);
+});
+
 test("reports absent or corrupt records and bounded omissions without claiming authoritative matches", { timeout: 45_000 }, async () => {
   const { cwd, git, write, commit, output } = checkout();
   git("init", "-b", "main");
@@ -114,6 +140,8 @@ test("reports absent or corrupt records and bounded omissions without claiming a
 test("rejects unsafe path labels, unavailable roots and write flags without echoing inputs", async () => {
   const { cwd, log, output } = checkout();
   for (const path of ["../owner.js", "src/.env.local", ".nutshell/config.json", "nutshell-vault/secrets.md", "src/private_key.ts",
+    "src/(auth)/view.ts", "src/[...token]/page.tsx", "src/[[...login]]/page.tsx", "src/[env].ts", "src/[key].pem",
+    "src/(vendor)/page.tsx", "src/(a && b)/file.ts", "src/[id*]/file.ts", "src/[...slug]/../hidden.ts",
     "key.pem", "auth/index.ts", "passwords.ts", "src/token.js", "src/a\n.ts", "src/$(command).js", "src/*.gd", "src/README.md.bak"]) {
     expect(isMappingPath(path)).toBe(false);
   }

@@ -5,7 +5,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isLiteralPath } from "@nutshell/core/vault";
+import { literalPath, trackedPath } from "@nutshell/core/snapshot";
 import { archivePrefix, checkVaultDocumentPath, listWorkingVault, maxFileBytes, readWorkingVaultDocument } from "./vault-files.ts";
 
 export type AuthoringEdit = { path: string; body: string; previousBody?: string };
@@ -22,12 +22,10 @@ const maxPaths = 5_000;
 const maxManagedBytes = 8 * 1024 * 1024;
 const safetyFlags = (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 
-function literal(path: string) {
-  if (typeof path !== "string" || !path.isWellFormed() || Buffer.byteLength(path) > 512 ||
-      !isLiteralPath(path) || /[<>"|?*[\]{}]|%(?:00|2e|2f|5c)/iu.test(path)) return false;
+function literal(path: string, schema = literalPath) {
+  if (!schema.safeParse(path).success || Buffer.byteLength(path) > 512) return false;
   const parts = path.split("/");
-  return parts.length <= 16 && parts.every((part) => !/[. ]$/u.test(part) &&
-    !/^(?:\.git|git~1)$/iu.test(part) && !windowsDevice.test(part));
+  return parts.length <= 16 && parts.every(part => !windowsDevice.test(part));
 }
 
 function filePath(path: string) {
@@ -162,7 +160,7 @@ function inspectRecordRoot(root: string) {
 function addSourcePaths(root: string, tree: Map<string, string>) {
   let remaining = maxPaths;
   function visit(path: string) {
-    if (remaining-- <= 0 || tree.size >= maxPaths || !literal(path)) return;
+    if (remaining-- <= 0 || tree.size >= maxPaths || !literal(path, trackedPath)) return;
     const absolute = join(root, ...path.split("/"));
     const stat = current(absolute);
     if (!stat || stat.isSymbolicLink() || realpathSync.native(absolute) !== absolute) return;

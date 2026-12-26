@@ -1,4 +1,4 @@
-import { canonicalRepositoryChange, projectRepositoryTree, repositoryChangeSchema, repositoryEntitySchema } from "./repo-snapshot.ts";
+import { canonicalRepositoryChange, projectRepositoryTree, repositoryChangeSchema, trackedPath } from "./repo-snapshot.ts";
 import type { RepositoryChange, RepositoryEntity, RepositoryProjection } from "./repo-snapshot.ts";
 
 export const repositoryChangePolicyVersion = 1;
@@ -7,7 +7,6 @@ const configPath = ".nutshell/config.json";
 const changesDirectory = ".nutshell/changes/";
 const handoff = new Set(["AGENTS.md", "README.md", "SPEC.md"]);
 const placeholders = new Set(["none", "na", "notapplicable", "todo", "tbd", "placeholder", "noimpact", "noproductimpact", "nochange", "unchanged"]);
-const pathSchema = repositoryEntitySchema.shape.code_paths.element;
 const maxPaths = 5_000;
 const maxIssues = 200;
 const maxWork = 2_000_000;
@@ -55,8 +54,7 @@ export type RepositoryChangeValidationResult = {
 type Report = (path: string, code: string, message: string, severity?: RepositoryChangeValidationIssue["severity"]) => void;
 
 function literalPath(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 512 && value.isWellFormed() && !value.includes("*")
-    && value.split("/").length <= 32 && pathSchema.safeParse(value).success;
+  return typeof value === "string" && trackedPath.safeParse(value).success && value.split("/").length <= 32;
 }
 
 function protectedPath(path: string) {

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { agentSourceDigest } from "@nutshell/core/agent-source";
+import { trackedPath } from "@nutshell/core/snapshot";
 import { z } from "zod";
 import { GitHubTransportError, type GitHubAppTransport, type GitHubInstallationPermissions } from "./github-app-transport.ts";
 
@@ -24,10 +25,7 @@ const gitBranch = z.string().min(1).max(255).refine((value) => value.isWellForme
 export function isGitHubBranch(value: unknown): value is string {
   return gitBranch.safeParse(value).success;
 }
-const treePath = z.string().min(1).max(512).refine((value) => value.isWellFormed()
-  && !/[\\:<>"|?*[\]{}\p{Cc}]|%(?:00|2e|2f|5c)/iu.test(value)
-  && value.split("/").length <= 32
-  && value.split("/").every((segment) => segment && !/[. ]$/u.test(segment) && !/^(?:\.git|git~1)$/iu.test(segment)));
+const treePath = trackedPath.refine(value => value.split("/").length <= 32);
 
 const account = z.object({ id: numericId, login });
 const appIdentity = z.object({ id: numericId, slug: z.string().regex(/^[a-z\d][a-z\d-]{0,99}$/u) });

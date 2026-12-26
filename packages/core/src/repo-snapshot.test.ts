@@ -114,6 +114,20 @@ describe("repository projection", () => {
     },
   );
 
+  it("limits bracket syntax to literal source parameters outside managed files", () => {
+    for (const path of ["nutshell-vault/[id]/note.md", ".nutshell/entities/[id].json", "src/[../x]/page.tsx",
+      "src/[[id]]/page.tsx", "src/[...]/page.tsx", "src/[abc*]/page.tsx", "src/[]/page.tsx", "src/[id]/%2e%2e/file"]) {
+      const files = fixture();
+      files.set(path, "");
+      expect(codes(files)).toEqual(["tree-path"]);
+    }
+    const files = fixture();
+    files.set(".nutshell/entities/" + entity.id + ".json", JSON.stringify({
+      ...entity, code_paths: ["src/[id*]/file.ts"], memory_paths: ["nutshell-vault/[id]/note.md"],
+    }));
+    expect(codes(files)).toEqual(["record-schema", "record-schema", "change-entity"]);
+  });
+
   it("rejects malformed globs, wildcard links, and memory links to inactive or missing documents", () => {
     const files = fixture();
     files.set(configPath, JSON.stringify({ ...config, coverage: { include: ["src/a**b"], exclude: ["src/{a,b}"] } }));

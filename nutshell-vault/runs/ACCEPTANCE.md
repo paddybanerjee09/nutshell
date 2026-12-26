@@ -52,6 +52,7 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 
 | Area | Evidence class | Result |
 | --- | --- | --- |
+| Dynamic source routes | Local Git and controlled provider | 103 tests in ten CLI, core and GitHub adapter suites passed, including grouped and parameterized routes, optional catch-all paths, sensitive label exclusion, strict managed writes, stable mapping-only commits and a changed capture digest after a source edit. Scoped lint and root type checks passed. |
 | Reinstall recovery | Controlled GitHub and PostgreSQL | The 16 tests in `github-reconnect.test.ts` and `github-live-onboarding.test.ts` passed on the separate verification database. With the webhook omitted, discovery offered recovery to the original Owner. The transaction withdrew grants, offers, tokens and queued mail for the selected repository only. Stale confirmation, transfer, changed node, lost administration and a racing revocation were rejected. |
 | History links | Local CLI | Six tests in `packages/cli/src/change-command.test.ts` passed, including repeatable PR numbers, preview without writing, duplicate and invalid number rejection and the 64-link limit. The CLI does not contact GitHub. |
 | Private providers | Source GitHub | [PR #47](https://github.com/paddybanerjee09/nutshell/pull/47) passed the [trusted replacement run](https://github.com/paddybanerjee09/nutshell/actions/runs/51991803888) at `270586e`. A simultaneous run was cancelled. Merge `db73ddf` and the one-file guarded cleanup `22c7f29` were verified on main at idle revision 235. |

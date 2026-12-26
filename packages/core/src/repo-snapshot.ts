@@ -7,14 +7,20 @@ const references = ["AGENTS.md", "README.md", "SPEC.md"];
 const defaultKinds = ["feature", "screen", "service", "module"];
 const recordPath = /^\.nutshell\/(entities|changes)\/([^/]+)\.json$/u;
 
-function safeRelativePath(value: string) {
-  return !/[\\:<>"|?[\]{}\p{Cc}]|%(?:00|2e|2f|5c)/iu.test(value) &&
+// Framework parameters such as [id], [...slug] and [[...slug]] are literal
+// Git names. Only * and a whole ** segment have wildcard meaning.
+const parameter = /^(?:\[(?:\.\.\.)?\w[\w-]*\]|\[\[\.\.\.\w[\w-]*\]\])(?:\.[\w-]+)*$/u;
+function safeRelativePath(value: string, source = true) {
+  const parameters = source && !/^(?:\.nutshell|nutshell-vault)\//iu.test(value);
+  return value.isWellFormed() && !/[\\:<>"|?{}\p{Cc}]|%(?:00|2e|2f|5c)/iu.test(value) &&
     value.split("/").every((segment) =>
-      segment && !/[. ]$/u.test(segment) && !/^(?:\.git|git~1)$/iu.test(segment));
+      segment && !/[. ]$/u.test(segment) && !/^(?:\.git|git~1)$/iu.test(segment) &&
+      (!/[[\]]/u.test(segment) || (parameters && parameter.test(segment))));
 }
 
-export const literalPath = z.string().min(1).max(512).refine((value) => safeRelativePath(value) && !value.includes("*"));
-// A single * stays within a path segment. Only a whole ** segment can cross directories.
+export const trackedPath = z.string().min(1).max(512).refine((value) => safeRelativePath(value) && !value.includes("*"));
+// Managed document references and writes never use framework path syntax.
+export const literalPath = z.string().min(1).max(512).refine(value => safeRelativePath(value, false) && !value.includes("*"));
 const pathPattern = z.string().min(1).max(512).refine((value) => safeRelativePath(value) &&
   value.split("/").every((segment) => !segment.includes("**") || segment === "**"));
 const memoryPath = literalPath.refine((value) => value.startsWith(vaultRoot + "/") && /\.md$/iu.test(value));
@@ -286,7 +292,7 @@ export function projectRepositoryTree(files: ReadonlyMap<string, string>, option
   let managedLength = 0;
 
   for (const path of [...files.keys()].sort()) {
-    if (!literalPath.safeParse(path).success) {
+    if (!trackedPath.safeParse(path).success) {
       report(path.slice(0, 512), "tree-path", "Use a safe, literal, repository-relative POSIX path.");
       continue;
     }

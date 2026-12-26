@@ -234,6 +234,17 @@ describe("GitHub App immutable repository reads", () => {
     expect(requests.filter(({ url }) => url.pathname.endsWith("/access_tokens"))).toHaveLength(2);
   });
 
+  it("includes literal framework routes in evidence identity without reading the source blobs", async () => {
+    const paths = ["src/app/(studio)/[id]/page.tsx", "src/app/[[...slug]]/page.tsx", "src/pages/[...item].tsx"];
+    const entries = paths.map(path => file(path, gitBlob("private source")));
+    const directory = { path: "src/app/(studio)/[id]", type: "tree", mode: "040000", sha: otherRevision };
+    const { repo, requests } = fakeGitHub(request => gitResponses(request, [directory, ...entries]));
+    expect(await repo.readImmutableTree(identity, revision)).toMatchObject({
+      paths, sourceDigest: agentSourceDigest(entries), files: [],
+    });
+    expect(requests.some(({ url }) => url.pathname.includes("/git/blobs/"))).toBe(false);
+  });
+
   it("fails closed on truncated trees, oversized files, managed symlinks and conflicting tree paths before blob reads", async () => {
     const managed = file("AGENTS.md", gitBlob("# owner"));
     for (const [entries, truncated, code] of [
@@ -242,6 +253,9 @@ describe("GitHub App immutable repository reads", () => {
       [[{ ...managed, path: "nutshell-vault/features", mode: "120000" }], false, "unsupported"],
       [[managed, { ...managed, path: "AGENTS.md/_INDEX.md" }], false, "invalid_response"],
       [[{ ...managed, path: "../AGENTS.md" }], false, "invalid_response"],
+      [[{ ...managed, path: "nutshell-vault/[id]/note.md" }], false, "invalid_response"],
+      [[{ ...managed, path: ".nutshell/changes/[id].json" }], false, "invalid_response"],
+      [[{ ...managed, path: "src/[id]/../note.md" }], false, "invalid_response"],
     ] as const) {
       const { repo, requests } = fakeGitHub((request) => gitResponses(request, entries, undefined, truncated));
       await expect(repo.readImmutableTree(identity, revision)).rejects.toMatchObject({ code });
