@@ -3,34 +3,34 @@ id: control-current-task
 date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
-task_id: null
-task_state: idle
-task_revision: 240
-repository_id: null
-branch: null
-base_branch: null
+task_id: visual-history-continuity
+task_state: in_progress
+task_revision: 241
+repository_id: 1467144605
+branch: feature/visual-history-continuity
+base_branch: main
 pr_number: null
 pr_url: null
 last_verified_head: null
-lead_agent: null
-integration_checkout: null
+lead_agent: Codex
+integration_checkout: 'C:\Users\paddy\dev\nutshell'
 cleanup_pr_url: null
 ---
 # Current task
 
 ## Context
 
-No feature is currently active. Every agent reads [_INDEX.md](_INDEX.md) first, then this file, before selecting relevant context.
+Preserve private visual comparisons when multiple changes reach the default branch between observations. Keep Product Map preview reads lightweight and permission checked.
 
 ## Decision
 
-The lead starts the next feature only after verifying the canonical idle task and confirming the source preflight remains valid.
+Use verified first-parent ancestry and the existing connection, projection and image authorization. Do not publish interim states as the current workspace. The lead owns projection, publication and integration. Delegates own adapter traversal, private thumbnails and controlled browser evidence.
 
 ## Consequences
 
-See [ACCEPTANCE.md](runs/ACCEPTANCE.md) for observed verification and [GIT_WORKFLOW.md](workflows/GIT_WORKFLOW.md) for the feature and cleanup procedure.
+PR #48 and its one-file reset are confirmed. Source access and draft PR preflight passed. Exercise delayed sync, gaps and recovery with isolated providers. No deployment or use of live customer credentials.
 
 ## Affected files
 
-- [Task template](templates/TASK.md)
-- [Vault index](_INDEX.md)
+- [Sync](features/github-sync/CONTEXT.md), [visual history](features/product-history/CONTEXT.md), [acceptance](runs/ACCEPTANCE.md)
+- [Worker](../packages/server/src/github-live-sync.ts) and [provider](../packages/server/src/github-app-repository.ts)

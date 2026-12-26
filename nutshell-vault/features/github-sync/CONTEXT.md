@@ -51,6 +51,8 @@ Manual discovery also offers recovery when the installation ID changed without a
 
 The [connection controls](../../../apps/web/src/app/app/repository-connection.tsx) require a confirmation bound to the session, action, repository and epoch. Reconnect also binds the selected installation. The [connection endpoint](../../../apps/web/src/app/api/repos/%5BrepositoryId%5D/connection/route.ts) accepts only an explicit same-origin command. After a lost response, refresh discovery to check the outcome.
 
+The [history planner](../../../packages/server/src/project-history.ts) validates a verified first-parent interval in chronological order. It retains separate projections for newly introduced changes and the tip. An implementation commit immediately followed by metadata on the same source tree can describe one change. A separate merge or different source state can interrupt continuity. An invalid tip yields no publishable batch.
+
 ## Consequences
 
 The connected setup page shows proposed file contents before submission. The optional instruction upgrade requires an exact prior managed block and preserves surrounding text. Ambiguous or edited blocks stay untouched. A configured repository shows a copyable first mapping request with its verified repository ID and observed revision. A coding session can follow the same request in the managed instructions. No runner starts. The two previous managed versions must match exactly to qualify for an upgrade. Only an existing verified GitHub PR can retain a previous managed version. See [agent setup and capture](../product-history/CONTEXT.md) for the offline package and evidence workflow.
