@@ -23,7 +23,9 @@ The [fixture read guard](../../../apps/web/src/app/api/fixture-read.ts) rejects 
 
 [Web builds](../../../apps/web/next.config.ts) default to real-account entry. Fixture entry components and simulated merge controls require an explicit local-alpha build. Server configuration rejects mismatched web and runtime modes.
 
-Email review uses the Better Auth email OTP plugin with an explicit route allowlist, origin and size limits, hashed codes, three attempts and a five-minute expiry. Only the HttpOnly cookie carries the session token to the browser. A delivery error invalidates the code. Per-process throttling resets on restart. Review requires a dedicated local database, loopback TLS and no GitHub App credentials. Linking identities and verifying ownership of a real mailbox are pending.
+Email review uses the Better Auth email OTP plugin with an explicit route allowlist, origin and size limits, hashed codes, three attempts and a five-minute expiry. Only the HttpOnly cookie carries the session token to the browser. A delivery error invalidates the code. Per-process throttling resets on restart. Review requires a dedicated local database and loopback TLS. The default email-only configuration rejects GitHub credentials.
+
+Explicit linked review also requires full App settings. The [confirmation endpoint](../../../packages/server/src/identity-auth.ts) rotates the session and binds provider proof only after consent. A stale confirmation must not clear a newer cookie. Every linked review repository request checks this proof before provider operations. Discovery and linking do not create membership. Until the initial ownership policy lands, connection in linked review requires prior membership. Live provider consent and external mailbox ownership are unverified.
 
 Follow [R-08 accounts and access](../../../SPEC.md#11-r-08-accounts-access-and-github-integration) and [R-11 security](../../../SPEC.md#14-r-11-security-and-correctness-constraints). Local personas must exercise real centralized authorization; live GitHub acceptance remains separate.
 

@@ -34,7 +34,7 @@ export type ReviewMail = { origin: string; captureKey: string; ca: string };
 export type LiveConfig = CommonConfig & {
   mode: "live";
   deployment: Deployment;
-} & ({ githubApp: GitHubAppSettings; reviewMail?: never } | { githubApp?: never; reviewMail: ReviewMail });
+} & ({ githubApp: GitHubAppSettings; reviewMail?: ReviewMail } | { githubApp?: never; reviewMail: ReviewMail });
 
 export type RuntimeConfig = LocalAlphaConfig | LiveConfig;
 
@@ -153,8 +153,8 @@ function liveConfig(env: Env, deployment: Deployment): LiveConfig {
   };
 }
 
-// A captured email code proves access to the local viewer only. Never let it
-// authenticate a GitHub workspace or an account in another deployment.
+// A captured email code proves access to the local viewer only. A linked
+// configuration additionally checks GitHub proof for each repository session.
 function accountReviewConfig(env: Env, deployment: Deployment): LiveConfig {
   const origin = readOrigin(env.NUTSHELL_ORIGIN, "live");
   const databaseUrl = requireLiveDatabaseUrl(env.DATABASE_URL);
@@ -162,10 +162,11 @@ function accountReviewConfig(env: Env, deployment: Deployment): LiveConfig {
   const authSecret = readAuthSecret(env, "live");
   const captureKey = env.NUTSHELL_REVIEW_CAPTURE_KEY ?? "";
   const ca = env.NUTSHELL_REVIEW_CERT ?? "";
+  const linked = env.NUTSHELL_LINKED_REVIEW === "1";
   if (deployment !== "local" || origin !== "https://127.0.0.1:3443" ||
       uri.hostname !== "127.0.0.1" || uri.pathname !== "/nutshell_account_review" || uri.search ||
-      Object.keys(env).some(key => key.startsWith("GITHUB_APP_") && env[key])) {
-    throw new Error("Account review requires the dedicated loopback database and origin without GitHub credentials.");
+      (!linked && Object.keys(env).some(key => key.startsWith("GITHUB_APP_") && env[key]))) {
+    throw new Error("Account review requires the dedicated loopback database, origin and explicit provider selection.");
   }
   if (!/^[A-Za-z0-9_-]{32,128}$/u.test(captureKey) || captureKey === authSecret) {
     throw new Error("Account review requires an independent mail capture key.");
@@ -178,11 +179,15 @@ function accountReviewConfig(env: Env, deployment: Deployment): LiveConfig {
     throw new Error("Account review requires a current loopback TLS certificate.");
   }
   return { mode: "live", deployment, origin, databaseUrl, authSecret,
+    githubApp: linked ? readGitHubAppSettings(env) : undefined,
     reviewMail: { origin: "https://127.0.0.1:3444", captureKey, ca } };
 }
 
 export function loadConfig(env: Env = process.env): RuntimeConfig {
   const mode = readMode(env);
+  if (env.NUTSHELL_LINKED_REVIEW !== undefined && (env.NUTSHELL_LINKED_REVIEW !== "1" || env.NUTSHELL_ACCOUNT_REVIEW !== "1")) {
+    throw new Error("Linked review requires explicit account review.");
+  }
   if (env.NUTSHELL_ACCOUNT_REVIEW !== undefined && (env.NUTSHELL_ACCOUNT_REVIEW !== "1" || mode !== "live")) {
     throw new Error("Account review requires explicit real-account mode.");
   }

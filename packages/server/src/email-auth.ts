@@ -4,6 +4,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { z } from "zod";
 import { isConfiguredSecret } from "./github-app-settings.ts";
+import { clearIdentityCookie } from "./github-identity-flow.ts";
 
 const basePath = "/api/auth";
 const send = "/email-otp/send-verification-otp";
@@ -24,15 +25,16 @@ function denied(status: number, code = "UNAVAILABLE") {
   return { response: Response.json({ code }, { status, headers: privateHeaders }) };
 }
 
-function emailBoundary(origin: string): BetterAuthPlugin {
+function emailBoundary(origin: string, linked: boolean): BetterAuthPlugin {
   return {
     id: "nutshell-email-boundary",
     async onRequest(request) {
       const url = new URL(request.url);
       const path = url.pathname.slice(basePath.length);
       const read = request.method === "GET" && path === "/get-session";
+      const post = allowed.has(path) || (linked && path === "/github-confirm");
       if (!url.pathname.startsWith(basePath + "/") || url.search ||
-          (!read && (request.method !== "POST" || !allowed.has(path)))) return denied(404);
+          (!read && (request.method !== "POST" || !post))) return denied(404);
       const source = request.headers.get("origin");
       if (url.origin !== origin || ((!read || source !== null) && source !== origin)) return denied(403);
       if (!read && request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
@@ -56,6 +58,16 @@ function emailBoundary(origin: string): BetterAuthPlugin {
         return denied(result.status, publicErrors.has(body?.code) ? body.code : "UNAVAILABLE");
       }
       const headers = new Headers(privateHeaders);
+      if (linked && result.headers.get("x-nutshell-identity") === "1") {
+        const status = z.enum(["ready", "conflict", "cancelled", "unavailable"]).catch("unavailable").parse(body?.status);
+        // A late replay may present an obsolete session cookie. Do not clear
+        // the newer browser session or replace its pending confirmation.
+        if (status === "ready") {
+          for (const cookie of result.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
+        }
+        if (status !== "unavailable") headers.append("Set-Cookie", clearIdentityCookie);
+        return { response: Response.json({ status }, { headers }) };
+      }
       for (const cookie of result.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
       const data = body === null || body?.session ? { signedIn: Boolean(body?.session) } : { success: true };
       return { response: Response.json(data, { headers }) };
@@ -66,6 +78,7 @@ function emailBoundary(origin: string): BetterAuthPlugin {
 export function createEmailAuthOptions(config: { origin: string; authSecret: string }, options: {
   database: NonNullable<BetterAuthOptions["database"]>;
   sendCode: (email: string, otp: string) => Promise<void>;
+  identity?: BetterAuthPlugin;
 }): BetterAuthOptions {
   const url = URL.parse(config.origin);
   if (!url || url.protocol !== "https:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
@@ -84,7 +97,7 @@ export function createEmailAuthOptions(config: { origin: string; authSecret: str
     session: { cookieCache: { enabled: false } },
     verification: { storeIdentifier: "hashed" },
     rateLimit: { enabled: true, storage: "memory", customRules: { [send]: { window: 60, max: 4 } } },
-    plugins: [emailBoundary(origin), emailOTP({
+    plugins: [emailBoundary(origin, !!options.identity), ...(options.identity ? [options.identity] : []), emailOTP({
       otpLength: 6, expiresIn: 300, allowedAttempts: 3, resendStrategy: "rotate", rateLimit: { window: 60, max: 12 },
       storeOTP: {
         async hash(otp) {

@@ -146,6 +146,8 @@ Submission creates/updates an idempotent branch and PR using current user author
 
 ### GitHub identities and access
 
+The [private release account decision](../decisions/2026-12-25-account-and-workspace-access.md) narrows the alpha enrollment policy below. In linked review, require confirmed GitHub identity proof for this session and active Nutshell membership in addition to current repository read access. A new email session, a provider grant alone and an unconfirmed callback cannot grant workspace access. The original GitHub-only adapter retains its alpha enrollment behavior pending the independent membership rollout.
+
 For the private release candidate, follow the [account and workspace decision](../decisions/2026-12-25-account-and-workspace-access.md). A linked account and current repository read access are mandatory for all workspace activity. They do not automatically enroll a user. Evaluate Nutshell membership and resource permissions independently, and additionally check provider authority for source operations. The coordinator and grant-based enrollment rules below describe the original alpha only.
 
 Use a GitHub App. Its user token is bounded by both the user's and app's access; its installation token represents the app independently. Use user tokens for user-requested branches, commits, PRs and future issue writes; use installation tokens for authorized background reads and app-owned Checks. Never retry a failed user operation with installation authority. [GH1, GH2]

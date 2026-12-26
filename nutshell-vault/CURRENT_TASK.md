@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: rc-linked-identities
 task_state: in_progress
-task_revision: 179
+task_revision: 180
 repository_id: 1467144605
 branch: feature/rc-linked-identities
 base_branch: main
@@ -28,7 +28,7 @@ Use the [approved flow](decisions/2026-12-25-account-and-workspace-access.md) an
 
 ## Consequences
 
-Draft #35 is open. The controlled flow and database tests cover explicit confirmation, stale requests, cross-account conflicts, encrypted tokens and competing claims. Next, finish runtime and UI integration, verify membership isolation and build the ordinary app. Genuine provider use remains deferred.
+Draft #35 is open. Linked identity, runtime, membership and entry checks passed (72 tests). Next, verify the optimized browser journey and return the private launcher to normal email review. Genuine provider use remains deferred.
 
 ## Affected files
 
