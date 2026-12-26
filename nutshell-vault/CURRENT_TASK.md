@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: release-review
-task_state: pr_open
-task_revision: 228
+task_state: ready_for_review
+task_revision: 229
 repository_id: 1467144605
 branch: feature/release-review
 base_branch: main
@@ -28,7 +28,7 @@ Keep app, database and captured mail on loopback. Exercise browser and recovery 
 
 ## Consequences
 
-PR #46 passed clean-source production signup, controlled team and recovery checks. The complete run found a stale installation suspension assertion. Both affected suites now pass with stricter notice retirement checks and three pages of timeline data. Rerun all gates and verify the ordinary account service in separate Windows browsers before review. External testing remains deferred.
+PR #46 passed the 106-suite rerun, lint, types, vault checks, optimized account and controlled team journeys, backup restore, worker restart, signed revocation replays and Windows browser trust checks. The ordinary local account service is running without a connected GitHub App. Real provider acceptance, product repository selection and external delivery are deferred. Verify the final head and checks, then confirm the merge and guarded cleanup.
 
 ## Affected files
 
