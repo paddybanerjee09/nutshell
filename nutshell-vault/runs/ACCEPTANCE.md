@@ -52,6 +52,7 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 
 | Area | Evidence class | Result |
 | --- | --- | --- |
+| External mail state | Isolated PostgreSQL and mocked transport | 32 tests passed across task delivery and notification suites with migration 0026. An accepted event stayed unread and another poll did not send it again. No external message was submitted. |
 | Connected Product Map and History | Local component tests | 35 tests passed across workspace data, visual comparisons, graph selection and entry surfaces. Web typechecking and changed-file lint passed. Covered missing and stale images, nonvisual changes, state matching, connected credentials and isolated fixture controls. |
 | Setup preview and agent instructions | Controlled adapter, tree builder and component tests | 36 tests passed. Covered creating files, appending to existing owner instructions, an optional exact-block upgrade and refusing ambiguous changes. No GitHub product PR was created. |
 | Evidence versus coverage | Local CLI tests | The full run exposed an outdated expectation of a single error. The CLI regression now requires the missing-image warning and the blocking unmapped-code error together. All five change authoring tests passed on rerun. |

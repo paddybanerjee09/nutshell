@@ -55,6 +55,8 @@ A connected task mutation and its [notification events](../../../packages/server
 
 Both channels default on. Use the account time zone or UTC. Poll in batches of 100 and skip locked rows. Do not generate missed due-soon alerts after that day. Active contributors can receive notices. A deleted task leaves no title or link. The [acceptance ledger](../../runs/ACCEPTANCE.md) records which collaboration paths have been verified.
 
+[Migration 0026](../../../packages/server/migrations/0026_mail_acceptance.sql) distinguishes a local capture from an external server accepting a message. Both outcomes finish the delivery job without changing the inbox read position. A provider acknowledgement cannot establish delivery to the inbox.
+
 ## Affected files
 
 - [SPEC.md](../../../SPEC.md) and [SYSTEM.md](../../architecture/SYSTEM.md).

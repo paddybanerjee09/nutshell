@@ -9,7 +9,7 @@ import { sendTaskMail } from "./task-mail.ts";
 type Job = typeof alert.$inferSelect;
 type Task = typeof teamTask.$inferSelect;
 type Verify = ReturnType<typeof getTaskDeliveryRuntime>["verify"];
-type Sender = (payload: Parameters<typeof sendTaskMail>[1]) => Promise<void>;
+type Sender = (payload: Parameters<typeof sendTaskMail>[1]) => Promise<void | "accepted">;
 const delays = [5, 30, 120, 600];
 
 function recipient(db: NodePgDatabase, job: Job) {
@@ -105,9 +105,9 @@ export async function deliverNext(db: NodePgDatabase, verify: Verify, send?: Sen
     if (!await stillApplies(tx, locked, task, profile?.timeZone ?? "UTC")) return finish("cancelled");
     if (!send) return finish("failed");
     try {
-      await send({ id: job.id, kind: job.kind, email: person.email, taskId: job.taskId, repositoryId: String(job.repositoryId) });
+      const outcome = await send({ id: job.id, kind: job.kind, email: person.email, taskId: job.taskId, repositoryId: String(job.repositoryId) });
+      return finish(outcome === "accepted" ? "accepted" : "captured", locked.attempts + 1);
     } catch { return retry(); }
-    return finish("captured", locked.attempts + 1);
   });
 }
 
