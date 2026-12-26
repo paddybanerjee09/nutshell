@@ -7,7 +7,7 @@ tags: [feature, messaging, access, collaboration]
 
 ## Context
 
-Every connected repository needs a shared conversation, direct messages and invitation-only groups. The [workspace policy](../../decisions/2026-12-25-account-and-workspace-access.md) requires an active membership and current GitHub read access, including for messages and counts.
+Every connected repository needs a shared conversation, direct messages and invitation-only groups. The [workspace policy](../../decisions/2026-12-26-account-sign-in.md) requires an active membership and current GitHub read access, including for messages and counts.
 
 ## Decision
 

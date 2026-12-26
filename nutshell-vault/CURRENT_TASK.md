@@ -3,34 +3,33 @@ id: control-current-task
 date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
-task_id: null
-task_state: idle
-task_revision: 257
-repository_id: null
-branch: null
-base_branch: null
+task_id: account-sign-in
+task_state: in_progress
+task_revision: 258
+repository_id: 1467144605
+branch: feature/account-sign-in
+base_branch: main
 pr_number: null
 pr_url: null
 last_verified_head: null
-lead_agent: null
-integration_checkout: null
+lead_agent: Codex
+integration_checkout: 'C:\Users\paddy\dev\nutshell'
 cleanup_pr_url: null
 ---
 # Current task
 
 ## Context
 
-No feature is currently active. Every agent reads [_INDEX.md](_INDEX.md) first, then this file, before selecting relevant context.
+Replace typed email codes with Better Auth email and password, Google and GitHub. Verify addresses and reset passwords by link. Keep GitHub repository proof separate and require proof of both identities for linking.
 
 ## Decision
 
-The lead starts the next feature only after verifying the canonical idle task and confirming the source preflight remains valid.
+The lead integrates configuration, sessions, mail, browser tests and shared decisions. Delegates own Better Auth boundaries, account email and sign-in UI. Preserve account and repository data. Remove all active email code paths.
 
 ## Consequences
 
-See [ACCEPTANCE.md](runs/ACCEPTANCE.md) for observed verification and [GIT_WORKFLOW.md](workflows/GIT_WORKFLOW.md) for the feature and cleanup procedure.
+Source access and branch preflight passed. Open the feature PR, verify changes locally and record the tested head. Keep the app undeployed.
 
 ## Affected files
 
-- [Task template](templates/TASK.md)
-- [Vault index](_INDEX.md)
+- [Account permissions](features/auth-permissions/CONTEXT.md), [private review](runs/PRIVATE_RELEASE.md) and [acceptance](runs/ACCEPTANCE.md)

@@ -1,7 +1,8 @@
 ---
 id: decision-account-and-workspace-access
 date: "2026-12-25"
-status: accepted
+status: superseded
+superseded_by: nutshell-vault/decisions/2026-12-26-account-sign-in.md
 tags: [decision, accounts, github, permissions]
 decision_key: accounts.workspace-eligibility
 ---
