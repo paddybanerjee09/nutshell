@@ -22,6 +22,18 @@ async function checkWidth(page: Page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
 }
 
+async function verifyProductGuide(page: Page, narrow: boolean) {
+  if (narrow) await page.locator(".marketing-mobile-menu summary").press("Enter");
+  await page.getByRole("link", { name: "Agents & CLI" }).press("Enter");
+  await page.waitForURL(app + "/#agents-and-cli");
+  await page.getByRole("link", { name: "CLI commands" }).press("Enter");
+  await page.waitForURL(app + "/#cli");
+  await page.locator("#cli summary").press("Enter");
+  await page.locator("#cli pre").filter({ hasText: "nutshell evidence capture" }).waitFor();
+  await checkWidth(page);
+  await page.goto("/");
+}
+
 async function sendWithHeldResponse(page: Page) {
   const endpoint = app + "/api/auth/email-otp/send-verification-otp";
   const gate = Promise.withResolvers<void>();
@@ -107,6 +119,9 @@ export async function verifyAccountReview(viewerKey: string): Promise<void> {
         const page = await isolatedPage(browser, app, !signup);
         await page.goto("/");
         await checkWidth(page);
+        stage = journey + " product guide";
+        await verifyProductGuide(page, !signup);
+        stage = journey + " account entry";
         await page.getByRole("link", { name: signup ? "Get started" : "Sign in", exact: true }).click();
         await page.waitForURL(app + (signup ? "/login?intent=signup" : "/login"));
         assert.equal(await page.getByRole("list", { name: "Local fixture identities" }).count(), 0);

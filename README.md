@@ -20,6 +20,8 @@ Start with a new account in [private local review](nutshell-vault/runs/PRIVATE_R
 
 ## Real accounts and local testing
 
+With the account app running, open [Agents & CLI](https://127.0.0.1:3443/#agents-and-cli) for a calendar example, the [CLI commands](https://127.0.0.1:3443/#cli) and [personal download scopes](https://127.0.0.1:3443/#access). No sign-in is required to read this guide. See [private CLI installation](nutshell-vault/runs/PRIVATE_RELEASE.md#try-the-full-workflow-with-isolated-data) for the local package.
+
 To connect a private GitHub App and a real SMTP account, start with [provider setup](nutshell-vault/runs/PRIVATE_RELEASE.md#connect-github-and-external-email). The default launcher below keeps mail local.
 
 The ordinary web build excludes the synthetic preview, persona chooser and simulated merge buttons. For a new local email account, use Node 24.18+, pnpm 11.25.0, PostgreSQL 18 tools and OpenSSL. See [private account setup](nutshell-vault/workflows/LOCAL_SETUP.md#private-account-review) for prerequisites and recovery.

@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: personal-data-downloads
 task_state: ready_for_review
-task_revision: 254
+task_revision: 256
 repository_id: 1467144605
 branch: feature/personal-data-downloads
 base_branch: main
@@ -28,9 +28,10 @@ Separate account and workspace authority. Recheck current sessions, GitHub acces
 
 ## Consequences
 
-The product changes in PR #51 passed local application, database, browser and recovery checks. The ordinary HTTPS app and local viewer are running. Confirm the final GitHub status and the tested head in PR metadata before any authorized merge. Keep this task active until the exact merge is confirmed and complete guarded cleanup afterward. The app remains undeployed. No retention or provider settings changed.
+The download implementation and signed-out product guide are ready for review in PR #51. The guide documents the agent workflow, CLI commands, access and personal files. The final local build, focused checks, Firefox review, backup restore and Edge navigation passed. The ordinary HTTPS account service is running locally. Keep the task active until GitHub confirms an authorized merge at the tested head. Verify the current task and branch again before guarded cleanup. No deployment, retention or provider changes.
 
 ## Affected files
 
 - [Account controls](features/auth-permissions/CONTEXT.md), [tasks and notes](features/tasks-notes/CONTEXT.md), [conversation access](features/messaging/CONTEXT.md)
+- [Product overview](product/OVERVIEW.md) and [landing page](../apps/web/src/app/landing-page.tsx)
 - [Private review](runs/PRIVATE_RELEASE.md) and [acceptance](runs/ACCEPTANCE.md)

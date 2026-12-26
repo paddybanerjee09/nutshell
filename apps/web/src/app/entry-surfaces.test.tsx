@@ -89,13 +89,19 @@ describe("mode-specific entry surfaces", () => {
     for (const config of [{ mode: "live" }, { mode: "live", reviewMail: {} }, combined] as const) {
       loadConfig.mockReturnValue(config);
       const page = renderToStaticMarkup(await HomePage());
-      for (const id of ["guide", "about", "guide-vault", "guide-memory-graph", "guide-product-map", "guide-changes"]) {
+      for (const id of ["guide", "about", "guide-vault", "guide-memory-graph", "guide-product-map", "guide-changes",
+        "agents-and-cli", "workspace", "agent-workflow", "cli", "access"]) {
         expect(page).toContain(`href="#${id}"`);
         expect(page.split(`id="${id}"`)).toHaveLength(2);
       }
       expect(page).toContain("About Nutshell");
       expect(page).toContain("Memory Graph");
       expect(page).toContain("Product Map");
+      expect(page).toContain("Copy mapping request");
+      expect(page).toContain("nutshell map --json");
+      expect(page).toContain("nutshell validate --base origin/main --head HEAD");
+      expect(page).toMatch(/nutshell evidence capture [^<]* --preview<\/code>/u);
+      expect(page.includes("download your profile and session summaries")).toBe("reviewMail" in config);
       expect(page).toContain('href="/login">Sign in');
       expect(page.includes('href="/login?intent=signup">Sign up with email')).toBe("reviewMail" in config);
       expect(page.includes("GitHub connections are currently off")).toBe("reviewMail" in config && !("githubApp" in config));

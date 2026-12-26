@@ -21,7 +21,8 @@ export default async function HomePage() {
             <span>Nutshell</span>
           </a>
           {account && <MarketingSectionLinks sections={[
-            { label: "Features", href: "#guide" }, { label: "About", href: "#about" },
+            { label: "Features", href: "#guide" }, { label: "Agents & CLI", href: "#agents-and-cli" },
+            { label: "About", href: "#about" },
           ]} />}
           {Preview && <MarketingSectionLinks sections={[
             { label: "Product", href: "#product" }, { label: "How it works", href: "#how-it-works" },

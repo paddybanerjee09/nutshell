@@ -1,4 +1,5 @@
 import { ArrowRight, BookOpen, GitCommitHorizontal, Network, Workflow } from "lucide-react";
+import { ProductGuide } from "./product-guide";
 
 const features = [
   {
@@ -63,6 +64,7 @@ export function LandingPage({ email, github }: { email: boolean; github: boolean
           ))}
         </dl>
       </section>
+      <ProductGuide email={email} github={github} />
       <section className="landing-section" id="about" aria-labelledby="about-heading" tabIndex={-1}>
         <h2 id="about-heading">About Nutshell</h2>
         <div>
