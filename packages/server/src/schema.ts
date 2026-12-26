@@ -385,9 +385,10 @@ export const teamTaskStatuses = ["todo", "in_progress", "blocked", "done"] as co
 
 export const teamTask = pgTable("team_task", {
   id: uuid("id").primaryKey(),
+  connectionEpoch: integer("connection_epoch").notNull().default(0),
   repositoryId: numericId("repository_id").notNull().references(() => repository.id, { onDelete: "cascade" }),
   creatorId: text("creator_id").notNull().references(() => user.id),
-  assigneeId: text("assignee_id").notNull().references(() => user.id),
+  assigneeId: text("assignee_id").references(() => user.id),
   title: text("title").notNull(),
   description: text("description").notNull().default(""),
   deadline: date("deadline", { mode: "string" }),
@@ -399,10 +400,11 @@ export const teamTask = pgTable("team_task", {
   version: integer("version").notNull().default(1),
   createdAt: time("created_at").notNull().defaultNow(),
   updatedAt: time("updated_at").notNull().defaultNow(),
-}, (table) => [index("team_task_scope_idx").on(table.repositoryId, table.updatedAt, table.id)]);
+}, (table) => [index("team_task_scope_idx").on(table.repositoryId, table.connectionEpoch, table.updatedAt, table.id)]);
 
 export const teamNote = pgTable("team_note", {
   id: uuid("id").primaryKey(),
+  connectionEpoch: integer("connection_epoch").notNull().default(0),
   repositoryId: numericId("repository_id").notNull().references(() => repository.id, { onDelete: "cascade" }),
   creatorId: text("creator_id").notNull().references(() => user.id),
   title: text("title").notNull(),
@@ -410,7 +412,7 @@ export const teamNote = pgTable("team_note", {
   version: integer("version").notNull().default(1),
   createdAt: time("created_at").notNull().defaultNow(),
   updatedAt: time("updated_at").notNull().defaultNow(),
-}, (table) => [index("team_note_scope_idx").on(table.repositoryId, table.updatedAt, table.id)]);
+}, (table) => [index("team_note_scope_idx").on(table.repositoryId, table.connectionEpoch, table.updatedAt, table.id)]);
 
 export const screenshotAsset = pgTable("screenshot_asset", {
   id: text("id").primaryKey(),

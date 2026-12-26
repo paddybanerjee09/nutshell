@@ -11,6 +11,8 @@ The isolated alpha stores repository tasks and structured team notes in PostgreS
 
 ## Decision
 
+[Migration 0018](../../../packages/server/migrations/0018_connected_work.sql) reserves epoch zero for existing fixture tasks and notes. Connected work belongs to the current positive connection epoch. Removing a contributor or reducing their role to Viewer releases unfinished assignments in that connection. The version increases and the deadline, blocker, creator and references survive. An invitation or promotion never restores a released assignment automatically. Completed records retain their assignee.
+
 Follow [R-10 tasks and notes](../../../SPEC.md#13-r-10-tasks-and-team-notes). The specification owns editor and storage choices. Database collaboration records are distinct from CURRENT_TASK and from committed agent knowledge.
 
 Tasks use the stable repository identity and require the current installation, local membership, and repository grant on each operation. A reader may create and self-assign a task. The creator can edit or delete its details. Its assignee can change status and blocker, and a verified repository writer can manage other records or assign eligible members. Deadlines are stored as SQL dates. Conflicts return the current task and the submitted changes.
