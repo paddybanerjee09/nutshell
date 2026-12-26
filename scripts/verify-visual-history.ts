@@ -31,7 +31,7 @@ function calendar(grid: boolean) {
 }
 
 export async function verifyVisualHistory(owner: Page, reader: Page,
-  { directory, webhookKey }: { directory: string; webhookKey: string }, stage: (name: string) => void) {
+  { directory, webhookKey, workOnly }: { directory: string; webhookKey: string; workOnly: boolean }, stage: (name: string) => void) {
   const cli = process.env.NUTSHELL_VERIFY_CLI;
   if (!cli || !isAbsolute(cli)) throw new Error("An installed CLI path is required.");
   const cwd = join(directory, "calendar");
@@ -94,6 +94,12 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
   record(".nutshell/entities/reminders.json", { ...entity, id: "reminders", kind: "service", title: "Reminders",
     summary: "Schedule reminders.", code_paths: ["reminders.js"] });
   const base = await commit("Initialize the calendar test workspace", "AGENTS.md", "SPEC.md", "README.md", ".nutshell", "nutshell-vault");
+  if (workOnly) {
+    stage("Index initial workspace for team checks");
+    assert.equal(await publish(true), base);
+    await owner.setViewportSize({ width: 1440, height: 900 });
+    return;
+  }
   stage("Owner loads private agent inventory");
   await owner.setViewportSize({ width: 1440, height: 900 });
   await owner.reload();

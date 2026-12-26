@@ -4,8 +4,8 @@ date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
 task_id: connected-work
-task_state: pr_open
-task_revision: 199
+task_state: ready_for_review
+task_revision: 200
 repository_id: 1467144605
 branch: feature/connected-work
 base_branch: main
@@ -28,7 +28,7 @@ Use the existing task and note validation, editors and conflict recovery with a 
 
 ## Consequences
 
-PR #39 contains the scoped migration and role-change regression. Sixteen isolated migration, membership and credential checks passed. Verify shared service authorization, deep links, concurrent edits and connected workspace actions. Run a controlled browser test before review.
+Browser verification passed assignment across two sessions, direct links, concurrent edits, role downgrade in a second open tab and denial after removal. Focused PostgreSQL, HTTP and UI tests, lint, type checks and the optimized build passed. Record the tested head on PR #39 and confirm GitHub merge and one-file cleanup. Live provider acceptance is deferred.
 
 ## Affected files
 
