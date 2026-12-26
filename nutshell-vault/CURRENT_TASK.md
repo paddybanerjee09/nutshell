@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: account-controls
-task_state: pr_open
-task_revision: 203
+task_state: ready_for_review
+task_revision: 204
 repository_id: 1467144605
 branch: feature/account-controls
 base_branch: main
@@ -28,7 +28,7 @@ Use the local mail viewer for verification. Require current GitHub proof before 
 
 ## Consequences
 
-PR #40 introduces the account command contract and session-bound verification storage. The contract, identity and credential suites passed 17 tests on the isolated cluster. Integrate protected commands and local email enrollment, then verify active sessions, profile changes and unlink safeguards with controlled accounts.
+Implemented profile, time zone, independent first email, session controls and confirmed unlink. Bound identity changes, access offers and account commands to their original session or link. Isolated PostgreSQL and focused UI tests, lint, both TypeScript projects, vault validation, optimized Webpack, email-only and controlled GitHub Firefox journeys, test restore and normal Edge and Chrome TLS checks passed. No live provider access or external mail. Check the full suite and current source gates before merging. Keep the active task until GitHub confirms the exact PR and use a guarded one-file reset.
 
 ## Affected files
 
