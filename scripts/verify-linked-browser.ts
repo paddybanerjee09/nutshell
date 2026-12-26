@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { verifyConnectedWork, verifyReadOnlyWork, verifyWorkSearch } from "./verify-connected-work.ts";
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "playwright";
-import { checkWidth, isolatedPage, readCode } from "./verify-account-review.ts";
+import { checkWidth, isolatedPage, passwordLogin } from "./verify-account-review.ts";
 import { verifyAccountControls } from "./verify-account-controls.ts";
 import { verifyTaskNotifications } from "./verify-task-notifications.ts";
 import { denyWorkspaceFile, personalFile } from "./verify-personal-download.ts";
@@ -263,7 +263,16 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   stage("removed reader needs a new invitation");
   await expectDeniedConnection("ask the Owner");
   await checkWidth(reader);
-  await verifyAccountControls(browser, owner, reader, inbox, viewerKey, stage);
+  await verifyAccountControls(browser, owner, reader, inbox, viewerKey, stage, async () => {
+    const confirmed = await controlledAuthorization(reader, "controlled-reader");
+    await reader.goto("/login");
+    await button(reader, "Continue with GitHub").press("Enter");
+    await reader.waitForURL(app + "/login/confirm");
+    confirmed();
+    await button(reader, "Confirm sign-in").press("Enter");
+    await reader.waitForURL(app + "/app");
+    await reader.goto("/app/account");
+  });
   await button(reader, "Sign out").click();
   await reader.waitForURL(app + "/login");
   await reader.context().close();
@@ -304,6 +313,7 @@ export async function verifyLinkedBrowser(viewerKey: string, visual?: VisualOpti
     const browser = await firefox.launch({ headless: true, timeout: 30_000 });
     try {
       const inbox = await isolatedPage(browser, viewer);
+      const password = randomUUID();
       for (const signup of [true, false]) {
         const journey = signup ? "desktop linking" : "narrow returning sign-in";
         stage = journey + " email entry";
@@ -313,19 +323,10 @@ export async function verifyLinkedBrowser(viewerKey: string, visual?: VisualOpti
         await page.goto("/");
         await page.getByRole("link", { name: signup ? "Get started" : "Sign in", exact: true }).click();
         await button("Continue with GitHub").waitFor();
-        await button("Continue with email").click();
-        const address = page.getByLabel("Email address");
-        await address.fill(email);
-        await address.press("Enter");
-        stage = journey + " protected mail";
-        const code = page.getByLabel("One-time code");
-        await code.waitFor();
-        await code.fill(await readCode(inbox, viewerKey, email));
-        await button(signup ? "Verify and create account" : "Sign in").press("Enter");
-
+        await passwordLogin(page, inbox, viewerKey, email, password, signup);
         stage = journey + " unverified session";
         await page.waitForURL(app + "/app");
-        await page.getByRole("heading", { name: signup ? "No repositories yet" : "Confirm your GitHub identity" }).waitFor();
+        await page.getByRole("heading", { name: signup ? "Connect GitHub to continue" : "Confirm your GitHub identity" }).waitFor();
         await page.getByText(email, { exact: true }).waitFor();
         assert.equal(await button("Find GitHub repositories").count(), 0);
         const discovery = await page.request.get(app + "/api/github/connections", { maxRedirects: 0 });

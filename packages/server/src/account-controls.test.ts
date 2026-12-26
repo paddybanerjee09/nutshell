@@ -83,6 +83,17 @@ test.skipIf(process.env.NUTSHELL_VERIFY !== "1")("account changes require the cu
     await db.insert(membership).values({ userId: outsider.userId, githubId: "55070252", repositoryId: 55070122, role: "owner" });
     await db.insert(session).values({ id: other.sessionId, userId: actor.userId, token: randomUUID(), expiresAt });
     expect(await changeControls(db, other, secret, unlink)).toBe("denied");
+    expect(await read()).toMatchObject({ passwordSet: false, googleLinked: false, unlinkBlock: "method" });
+    expect(await changeControls(db, actor, secret, unlink)).toBe("denied");
+    await db.insert(account).values({ id: randomUUID(), providerId: "google", userId: actor.userId, accountId: "123456789" });
+    expect(await read()).toMatchObject({ googleLinked: true, unlinkBlock: "method" });
+    expect(await readControls(db, actor, secret, true, true)).toMatchObject({ googleLinked: true, unlinkBlock: null });
+    expect(await changeControls(db, actor, secret, unlink)).toBe("denied");
+    await db.insert(account).values({ id: randomUUID(), providerId: "credential", userId: actor.userId,
+      accountId: actor.userId, password: "test-hash" });
+    const methods = await read();
+    expect(methods).toMatchObject({ passwordSet: true, googleLinked: true, unlinkBlock: null });
+    expect(JSON.stringify(methods)).not.toMatch(/test-hash|123456789/u);
     expect(await changeControls(db, actor, secret, { ...unlink, leaveCount: 0 })).toBe("denied");
     expect(await changeControls(db, actor, secret, unlink)).toBe("ok");
     expect(await read()).toMatchObject({ linked: false, leaveCount: 0, sessions: [{ current: true }] });

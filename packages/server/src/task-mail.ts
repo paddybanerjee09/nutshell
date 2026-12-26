@@ -16,7 +16,7 @@ export function endpoint({ origin, captureKey }: MailEndpoint) {
   throw new Error("Invalid local mail configuration.");
 }
 
-// All local mail, including one-time codes, uses the same private HTTPS transport.
+// All local mail, including account links, uses the same private HTTPS transport.
 export async function postReviewCapture(config: MailEndpoint & { ca: string }, body: string): Promise<void> {
   const url = endpoint(config);
   const size = Buffer.byteLength(body);

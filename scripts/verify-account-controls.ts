@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "playwright";
-import { checkWidth, isolatedPage, readCode } from "./verify-account-review.ts";
+import { checkWidth, isolatedPage, readLink, passwordLogin, resetPassword } from "./verify-account-review.ts";
 
 const app = "https://127.0.0.1:3443";
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true, disabled: false });
@@ -27,7 +27,7 @@ async function denied(page: Page, ref: string, data: Record<string, unknown>) {
 }
 
 export async function verifyAccountControls(browser: Browser, owner: Page, reader: Page, inbox: Page,
-  viewerKey: string, stage: (name: string) => void) {
+  viewerKey: string, stage: (name: string) => void, reconnect: () => Promise<void>) {
   stage("load Owner account settings");
   const settings = await owner.context().newPage();
   await settings.goto("/app/account");
@@ -57,26 +57,28 @@ export async function verifyAccountControls(browser: Browser, owner: Page, reade
   stage("verify a first email address from GitHub");
   const email = "profile-" + randomUUID() + "@example.test";
   await reader.getByLabel("Email address").fill(email);
-  await button(reader, "Send code").press("Enter");
-  const codeField = reader.getByLabel("One-time code");
-  await codeField.waitFor();
+  await Promise.all([
+    reader.waitForResponse(r => r.url() === app + "/api/account" && r.request().method() === "POST"),
+    button(reader, "Send verification link").press("Enter"),
+  ]);
   await checkWidth(reader);
-  const code = await readCode(inbox, viewerKey, email);
-  await codeField.fill(code);
-  await button(reader, "Verify email").press("Enter");
+  const link = await readLink(inbox, viewerKey, email, "address");
+  await reader.goto(link);
+  await button(reader, "Confirm email address").press("Enter");
   await reader.getByText("Email verified.", { exact: true }).waitFor();
-  await denied(reader, ref, { action: "verify-email", email, code });
+  await denied(reader, ref, { action: "verify-email", token: new URL(link).hash.split("=")[1] });
   await checkWidth(reader);
-
-  stage("new email session needs GitHub proof");
+  stage("protect the last login until a password has been set");
+  assert.equal(await button(reader, "Unlink GitHub").count(), 0);
+  await Promise.all([
+    reader.waitForResponse(r => r.url() === app + "/api/auth/request-password-reset"),
+    button(reader, "Set a password").click(),
+  ]);
   const other = await isolatedPage(browser, app);
-  await other.goto("/login");
-  await button(other, "Continue with email").click();
-  await other.getByLabel("Email address").fill(email);
-  await other.getByLabel("Email address").press("Enter");
-  await other.getByLabel("One-time code").waitFor();
-  await other.getByLabel("One-time code").fill(await readCode(inbox, viewerKey, email));
-  await button(other, "Sign in").press("Enter");
+  const password = await resetPassword(other, inbox, viewerKey, email);
+  await reconnect();
+  stage("new password session needs GitHub proof");
+  await passwordLogin(other, inbox, viewerKey, email, password, false);
   await other.getByRole("heading", { name: "Confirm your GitHub identity" }).waitFor();
   await denied(other, ref, { action: "revoke-others" });
   await other.getByRole("link", { name: "Account settings" }).click();

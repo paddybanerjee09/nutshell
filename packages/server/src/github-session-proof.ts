@@ -22,7 +22,7 @@ export async function hasGitHubProof(db: NodePgDatabase, actor: Actor, lock = fa
 }
 
 // Mint proof only on a newly rotated session after the confirmed identity has
-// been saved. Neither a previous login nor possession of an email code suffices.
+// been saved. Neither a previous login nor a password or Google session suffices.
 export async function bindGitHubProof(db: NodePgDatabase, actor: Actor, githubId: string, rotation?: Rotation) {
   return db.transaction(async tx => {
     // Serialize with unlink and revocation. The initiating session may have

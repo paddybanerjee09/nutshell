@@ -35,6 +35,7 @@ export type ReviewMail = { origin: string; captureKey: string; ca: string };
 export type LiveConfig = CommonConfig & {
   mode: "live";
   deployment: Deployment;
+  google?: { clientId: string; clientSecret: string };
 } & ({ githubApp: GitHubAppSettings; smtp?: SmtpSettings; reviewMail?: never }
   | { githubApp?: GitHubAppSettings; reviewMail: ReviewMail; smtp?: never });
 
@@ -155,7 +156,7 @@ function liveConfig(env: Env, deployment: Deployment): LiveConfig {
   };
 }
 
-// A captured email code proves access to the local viewer only. A linked
+// Local mail is for isolated accounts only. A linked
 // configuration additionally checks GitHub proof for each repository session.
 function accountReviewConfig(env: Env, deployment: Deployment): LiveConfig {
   const origin = readOrigin(env.NUTSHELL_ORIGIN, "live");
@@ -206,7 +207,24 @@ export function loadConfig(env: Env = process.env): RuntimeConfig {
   const webTarget = process.env.NUTSHELL_WEB_TARGET;
   if (webTarget && webTarget !== mode) throw new Error("Rebuild the web app for the selected NUTSHELL_MODE.");
   const deployment = readDeployment(env);
-  return mode === "local-alpha" ? localConfig(env, deployment) : liveConfig(env, deployment);
+  if (mode === "local-alpha") return localConfig(env, deployment);
+  const config = liveConfig(env, deployment);
+  if (env.NUTSHELL_HOSTED_MAIL !== undefined) {
+    if (deployment !== "hosted" || env.NUTSHELL_HOSTED_MAIL !== "1" || !config.githubApp) {
+      throw new Error("Hosted mail requires explicit hosted GitHub configuration.");
+    }
+    config.smtp = readSmtpSettings(env);
+  }
+  const clientId = env.GOOGLE_CLIENT_ID;
+  const clientSecret = env.GOOGLE_CLIENT_SECRET;
+  if (clientId !== undefined || clientSecret !== undefined) {
+    if (!(config.reviewMail || config.smtp) || !clientId || !/^[a-zA-Z0-9_.-]{5,240}\.apps\.googleusercontent\.com$/u.test(clientId) ||
+        !clientSecret || !/^[a-zA-Z0-9_-]{16,256}$/u.test(clientSecret) || clientSecret === config.authSecret) {
+      throw new Error("Google sign-in requires email delivery and both Google OAuth settings.");
+    }
+    config.google = { clientId, clientSecret };
+  }
+  return config;
 }
 
 export function loadLocalConfig(env: Env = process.env): LocalAlphaConfig {

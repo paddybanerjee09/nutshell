@@ -5,7 +5,7 @@ import { personalFile } from "./verify-personal-download.ts";
 
 const app = "https://127.0.0.1:3443";
 const viewer = "https://127.0.0.1:3444";
-export { isolatedPage, readCode, checkWidth };
+export { isolatedPage, readLink, checkWidth, passwordLogin, resetPassword };
 
 async function isolatedPage(browser: Browser, origin: typeof app | typeof viewer, narrow = false) {
   // Cookies are shared across ports on one host. Keep the viewer in its own context.
@@ -34,64 +34,61 @@ async function verifyProductGuide(page: Page, narrow: boolean) {
   await page.goto("/");
 }
 
-async function sendWithHeldResponse(page: Page) {
-  const endpoint = app + "/api/auth/email-otp/send-verification-otp";
-  const gate = Promise.withResolvers<void>();
-  let attempts = 0;
-  await page.route(endpoint, async (route) => {
-    if (++attempts > 1) return route.abort();
-    const response = await route.fetch({ maxRedirects: 0 });
-    await gate.promise;
-    await route.fulfill({ response });
-  });
-  try {
-    const address = page.getByLabel("Email address");
-    await Promise.all([page.waitForRequest(endpoint), address.press("Enter")]);
-    await page.getByRole("status").filter({ hasText: "Sending code…" }).waitFor();
-    const sending = page.getByRole("button", { name: "Sending…", exact: true });
-    assert.ok(await sending.isDisabled());
-    assert.ok(!await address.isEditable());
-    await sending.press("Enter");
-    await checkWidth(page);
-  } finally {
-    gate.resolve();
-  }
-  await page.getByLabel("One-time code").waitFor();
-  assert.equal(attempts, 1);
-  await page.unroute(endpoint);
-}
-
-async function checkViewerHelp(page: Page) {
-  const field = page.getByLabel("One-time code");
-  const help = page.locator("details.email-viewer-help");
-  const summary = help.locator("summary");
-  const address = help.getByText(viewer, { exact: true });
-  await field.press("Shift+Tab");
-  assert.ok(await summary.evaluate((element) => element === document.activeElement));
-  await page.keyboard.press("Enter");
-  await address.waitFor();
-  await help.getByText(".local/account-review/viewer-key.txt", { exact: true }).waitFor();
-  assert.ok((await help.innerText()).includes("separate browser profile"));
-  assert.equal(await help.locator("a").count(), 0);
-  await checkWidth(page);
-  await page.keyboard.press("Space");
-  await address.waitFor({ state: "hidden" });
-  await page.keyboard.press("Tab");
-  assert.ok(await field.evaluate((element) => element === document.activeElement));
-}
-
-async function readCode(inbox: Page, viewerKey: string, email: string) {
+async function readLink(inbox: Page, viewerKey: string, email: string, purpose: "verify" | "reset" | "address") {
   await inbox.goto("/");
-  const messages = inbox.locator("article[data-message]");
+  const messages = inbox.locator('article[data-message="' + purpose + '"]');
   assert.equal(await messages.count(), 0);
   await inbox.getByLabel("Viewer key").fill(viewerKey);
   await inbox.getByRole("button", { name: "Open inbox" }).click();
   const message = messages.filter({ hasText: email }).first();
-  const otp = await message.locator("code[data-otp]").innerText();
-  assert.ok(/^\d{6}$/u.test(otp) && (await message.locator("pre").textContent())?.includes(otp));
+  const link = await message.getByRole("link").getAttribute("href");
+  assert.ok(link && new URL(link).origin === app && (await message.locator("pre").textContent())?.includes(link));
   await inbox.getByRole("link", { name: "Lock inbox" }).click();
   await inbox.getByLabel("Viewer key").waitFor();
-  return otp;
+  return link;
+}
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true, disabled: false });
+
+async function passwordLogin(page: Page, inbox: Page, viewerKey: string, email: string, password: string, signup: boolean) {
+  const trace = (name: string) => { if (process.env.NUTSHELL_CHECK_STEPS) console.log(name); };
+  if (process.env.NUTSHELL_CHECK_STEPS) page.on("response", response => {
+    if (new URL(response.url()).pathname.startsWith("/api/auth/")) console.log("Account response", response.status());
+  });
+  if (signup) {
+    trace("signup fields");
+    await page.getByLabel("Name", { exact: true }).fill("Reviewer");
+    await page.getByLabel("Email address").fill(email);
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    trace("signup submission");
+    await button(page, "Create account").press("Enter");
+    await page.getByRole("heading", { name: "Check your email" }).waitFor();
+    await checkWidth(page);
+    trace("read verification link");
+    const href = await readLink(inbox, viewerKey, email, "verify");
+    trace("open verification link");
+    await page.goto(href);
+    await page.waitForURL(app + "/login?verified=1");
+  }
+  trace("password login fields");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  trace("password submission");
+  await button(page, "Sign in").press("Enter");
+  await page.waitForURL(app + "/app");
+}
+
+async function resetPassword(page: Page, inbox: Page, viewerKey: string, email: string) {
+  const password = randomUUID();
+  const link = await readLink(inbox, viewerKey, email, "reset");
+  await page.goto(link);
+  await page.waitForURL(app + "/login?intent=reset");
+  await page.getByLabel("New password", { exact: true }).fill(password);
+  await button(page, "Reset password").press("Enter");
+  await page.waitForURL(app + "/login?password=changed");
+  const replay = await page.request.get(link, { maxRedirects: 0 });
+  assert.ok(!replay.headers().location?.includes("token="));
+  return password;
 }
 
 async function verifyFixtureDenial(page: Page) {
@@ -113,6 +110,7 @@ export async function verifyAccountReview(viewerKey: string): Promise<void> {
     const browser = await firefox.launch({ headless: true, timeout: 30_000 });
     try {
       const inbox = await isolatedPage(browser, viewer);
+      let password = randomUUID();
       for (const signup of [true, false]) {
         const journey = signup ? "desktop signup" : "narrow returning sign-in";
         stage = journey + " entry";
@@ -125,29 +123,9 @@ export async function verifyAccountReview(viewerKey: string): Promise<void> {
         await page.getByRole("link", { name: signup ? "Get started" : "Sign in", exact: true }).click();
         await page.waitForURL(app + (signup ? "/login?intent=signup" : "/login"));
         assert.equal(await page.getByRole("list", { name: "Local fixture identities" }).count(), 0);
-        await page.getByRole("button", { name: "Continue with email" }).click();
-
-        stage = journey + " code request";
-        const address = page.getByLabel("Email address");
-        await address.fill(email);
-        if (signup) await address.press("Enter");
-        else {
-          stage = journey + " pending code request";
-          await sendWithHeldResponse(page);
-        }
-        const field = page.getByLabel("One-time code");
-        await field.waitFor();
-        await checkWidth(page);
-        stage = journey + " local viewer keyboard help";
-        await checkViewerHelp(page);
-        stage = journey + " protected mail viewer";
-        const otp = await readCode(inbox, viewerKey, email);
-        stage = journey + " code verification";
-        await field.fill(otp);
-        const submit = page.getByRole("button", { name: signup ? "Verify and create account" : "Sign in", exact: true });
-        await submit.press("Enter");
-        await page.waitForURL(app + "/app");
-        await page.getByRole("heading", { name: "No repositories yet" }).waitFor();
+        stage = journey + " verification and password";
+        await passwordLogin(page, inbox, viewerKey, email, password, signup);
+        await page.getByRole("heading", { name: "Connect GitHub to continue" }).waitFor();
         await page.getByText(email, { exact: true }).waitFor();
         await checkWidth(page);
 
@@ -183,12 +161,14 @@ export async function verifyAccountReview(viewerKey: string): Promise<void> {
         stage = journey + " sign-out";
         await page.getByRole("button", { name: "Sign out" }).click();
         await page.waitForURL(app + "/login");
-        stage = journey + " used code refusal";
-        const replay = await page.request.post(app + "/api/auth/sign-in/email-otp", {
-          headers: { origin: app }, data: { email, otp }, maxRedirects: 0,
-        });
-        assert.equal(replay.status(), 400);
-        assert.equal((await replay.json()).code, "INVALID_OTP");
+        if (signup) {
+          stage = journey + " password recovery";
+          await page.getByRole("link", { name: "Forgot password?" }).click();
+          await page.getByLabel("Email address").fill(email);
+          await button(page, "Send reset link").press("Enter");
+          await page.getByRole("heading", { name: "Check your email" }).waitFor();
+          password = await resetPassword(page, inbox, viewerKey, email);
+        }
         await page.goto("/app");
         await page.waitForURL(app + "/login");
         await page.context().close();

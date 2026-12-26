@@ -73,7 +73,9 @@ export function linkedIdentityHandler(origin: string, flow: Flow,
       if (url.pathname === "/api/auth/sign-in/social") {
         if (request.method !== "POST" || url.search || request.headers.get("origin") !== origin) return reject(403);
         if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") return reject(415);
-        if (!start.safeParse(await request.json().catch(() => null)).success) return reject(400);
+        const input: unknown = await request.clone().json().catch(() => null);
+        if (z.strictObject({ provider: z.literal("google") }).safeParse(input).success) return delegate(request);
+        if (!start.safeParse(input).success) return reject(400);
         starts = starts.filter(t => Date.now() - t < 60_000);
         if (starts.length >= 12) return reject(429);
         starts.push(Date.now());

@@ -9,7 +9,7 @@ Start with a new account in [private local review](nutshell-vault/runs/PRIVATE_R
 | Capability | Verification |
 | --- | --- |
 | [Personal data downloads](nutshell-vault/runs/PRIVATE_RELEASE.md#download-your-data) | Account details, tasks and notes you created, and your own visible messages in a selected conversation. Local account and workspace checks use isolated data |
-| Email code signup, sign-in and sign-out | Working locally with PostgreSQL and a protected mail viewer |
+| Better Auth signup and sign-in | Email and password with verification and reset links. Google and GitHub require separate configuration. Live consent and delivery remain unverified |
 | Identity linking, repository discovery, membership and setup | Private App registration available. Controlled tests passed. Live consent and installation unverified |
 | Product Map and visual history | Installed CLI, private PR comparison and delayed synchronization verified with an isolated checkout, real worker and controlled GitHub responses |
 | Tasks and team notes | Connected service and editor checks with local PostgreSQL and controlled GitHub roles |
@@ -22,7 +22,7 @@ Start with a new account in [private local review](nutshell-vault/runs/PRIVATE_R
 
 With the account app running, open [Agents & CLI](https://127.0.0.1:3443/#agents-and-cli) for a calendar example, the [CLI commands](https://127.0.0.1:3443/#cli) and [personal download scopes](https://127.0.0.1:3443/#access). No sign-in is required to read this guide. See [private CLI installation](nutshell-vault/runs/PRIVATE_RELEASE.md#try-the-full-workflow-with-isolated-data) for the local package.
 
-To connect a private GitHub App and a real SMTP account, start with [provider setup](nutshell-vault/runs/PRIVATE_RELEASE.md#connect-github-and-external-email). The default launcher below keeps mail local.
+For a private GitHub App and real SMTP account, start with [provider setup](nutshell-vault/runs/PRIVATE_RELEASE.md#connect-github-and-external-email). [Google sign-in](nutshell-vault/runs/PRIVATE_RELEASE.md#configure-google-sign-in) requires separate OAuth settings. The default launcher below keeps mail local.
 
 The ordinary web build excludes the synthetic preview, persona chooser and simulated merge buttons. For a new local email account, use Node 24.18+, pnpm 11.25.0, PostgreSQL 18 tools and OpenSSL. See [private account setup](nutshell-vault/workflows/LOCAL_SETUP.md#private-account-review) for prerequisites and recovery.
 
@@ -31,9 +31,9 @@ pnpm install --frozen-lockfile
 pnpm review
 ```
 
-Open [Nutshell](https://127.0.0.1:3443), choose **Get started**, then **Continue with email**. Request a code for a test address. Open the [local viewer](https://127.0.0.1:3444) in a separate browser profile and enter the key from `.local/account-review/viewer-key.txt`. If a browser warns, stop and check local certificate trust before entering data. Check all services with `pnpm review:health`. Keep the key private. No external mail is sent. Stop with `pnpm review:stop` in another terminal.
+Open [Nutshell](https://127.0.0.1:3443) and choose **Get started**. Enter a name, test email and a password of 12–128 characters. Choose **Create account**. In a separate browser profile, open the [local viewer](https://127.0.0.1:3444) and enter the key from `.local/account-review/viewer-key.txt`. If a browser warns, stop and check certificate trust first. Copy the verification link to the app profile, lock the viewer and sign in with your password. Use **Forgot password?** to request a reset link. Keep the key and links private. No external mail is sent. Check services with `pnpm review:health` and stop with `pnpm review:stop` in another terminal.
 
-Accounts persist in an isolated PostgreSQL cluster with no sample data. Open **Account settings** to edit your profile, set your time zone, verify a first email address after GitHub signup or sign out another browser. [Linked account review](nutshell-vault/workflows/LOCAL_SETUP.md#linked-account-review) requires fresh GitHub sign-in after each email login. The first connecting repository administrator becomes Owner. Other users need an invitation and current GitHub read access. Run `node scripts/review.ts verify-linked` with the review service stopped to exercise the two-account flow locally with controlled GitHub responses. The [GitHub-only configuration](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) is separate. Genuine provider testing remains pending.
+Accounts persist in an isolated PostgreSQL cluster with no sample data. The first step after password or Google sign-in is to [connect or confirm GitHub](nutshell-vault/workflows/LOCAL_SETUP.md#linked-account-review). Without GitHub you can still use **Account settings** to edit your profile, manage sign-in methods or sign out another browser. The first connecting repository administrator becomes Owner. Other users need an invitation and current GitHub read access. Run `node scripts/review.ts verify-linked` with the review service stopped to exercise the two-account flow locally with controlled GitHub responses. The [separate runtime](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) defaults to GitHub only. Genuine provider testing remains pending.
 
 ### Disconnect or reconnect
 
@@ -43,7 +43,7 @@ To reconnect, sign in as the same Owner, restore GitHub App access if necessary,
 
 ### Work with teammates
 
-Open **Notifications** from a connected repository to follow tasks, mark updates read and adjust email or reminder preferences. [Task alerts](nutshell-vault/features/tasks-notes/CONTEXT.md) use the time zone in **Account settings**. The local viewer shows recent email in HTML and text. Anyone with the viewer key can see captured messages and sign-in codes.
+Open **Notifications** from a connected repository to follow tasks, mark updates read and adjust email or reminder preferences. [Task alerts](nutshell-vault/features/tasks-notes/CONTEXT.md) use the time zone in **Account settings**. The local viewer shows recent email in HTML and text. Anyone with the viewer key can read captured messages and reset local passwords.
 
 Open **Team tasks** in the indexed workspace. Choose **New task** to enter an assignee, calendar deadline and related product records. Owners and Managers can delegate work. Members can claim their own unassigned tasks. Select **Copy task brief** for the current version, indexed revision and a direct task link. In **Team notes**, write a shared note or checklist. Tasks and notes stay in the workspace database. They never overwrite the source vault's current task.
 

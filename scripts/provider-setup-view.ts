@@ -59,7 +59,7 @@ function providers(state: SetupState, token: string) {
   const install = "After signup, install the app on GitHub and select only the private repository you want to connect.";
   if (state.activated) return `<h1>GitHub and email are active</h1>
     <p>Create an account in the separate database, or sign in if you already have one there.
-    Look for sign-in codes in your email inbox.</p>
+    Check your inbox for verification and password reset links.</p>
     <p>${install}</p>
     <div class="actions"><a class="primary" href="https://127.0.0.1:3443/login?intent=signup">Create an account</a>
       <a href="https://127.0.0.1:3443/login">Sign in</a></div>`;

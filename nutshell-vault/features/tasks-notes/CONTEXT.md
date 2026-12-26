@@ -7,7 +7,7 @@ tags: [feature, tasks, notes, collaboration]
 
 ## Context
 
-Connected repositories and the isolated alpha store tasks and structured team notes in PostgreSQL. Tasks support a single assignee, calendar deadlines, blocker reasons and entity links. Both records carry optimistic versions. The reader and coordinator behavior below describes those fixtures only. Connected collaboration uses [fixed workspace roles](../../decisions/2026-12-25-account-and-workspace-access.md).
+Connected repositories and the isolated alpha store tasks and structured team notes in PostgreSQL. Tasks support a single assignee, calendar deadlines, blocker reasons and entity links. Both records carry optimistic versions. The reader and coordinator behavior below describes those fixtures only. Connected collaboration uses [fixed workspace roles](../../decisions/2026-12-26-account-sign-in.md).
 
 ## Decision
 

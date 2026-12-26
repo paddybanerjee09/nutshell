@@ -66,6 +66,10 @@ export const account = pgTable("auth_account", {
   index("auth_account_user_id_idx").on(table.userId),
   uniqueIndex("auth_github_identity_unique").on(table.accountId).where(sql`${table.providerId} = 'github'`),
   uniqueIndex("auth_github_user_unique").on(table.userId).where(sql`${table.providerId} = 'github'`),
+  uniqueIndex("auth_google_identity_unique").on(table.accountId).where(sql`${table.providerId} = 'google'`),
+  uniqueIndex("auth_google_user_unique").on(table.userId).where(sql`${table.providerId} = 'google'`),
+  uniqueIndex("auth_credential_user_unique").on(table.userId).where(sql`${table.providerId} = 'credential'`),
+  uniqueIndex("auth_credential_identity_unique").on(table.accountId).where(sql`${table.providerId} = 'credential'`),
 ]);
 
 export const githubSessionProof = pgTable("github_session_proof", {

@@ -28,7 +28,7 @@ import {
   applyWorkspaceCommand, listPendingInvites, readPendingInvite, readWorkspaceAccess, type WorkspaceActor,
 } from "./workspace-membership.ts";
 import { identityActor, identityConfirmation, linkedIdentityHandler } from "./identity-auth.ts";
-import { sendReviewCode } from "./review-mail.ts";
+import { sendAccountLink } from "./review-mail.ts";
 import {
   createGitHubAppAdapter, createGitHubAppAuthOptions, createGitHubAppDrizzleTokenStore, createGitHubAppUserTokens,
 } from "./github-app.ts";
@@ -89,7 +89,7 @@ function createRuntime() {
   const flow = app && mail ? createGitHubIdentityFlow({ db, app, origin: config.origin, authSecret: config.authSecret }) : undefined;
   const baseAuth = config.mode === "live"
     ? betterAuth(mail
-      ? createEmailAuthOptions(config, { database, sendCode: (email, otp) => sendReviewCode(mail, email, otp),
+      ? createEmailAuthOptions(config, { database, sendLink: (email, purpose, url) => sendAccountLink(mail, email, purpose, url, config.origin),
         identity: flow ? identityConfirmation(db, flow) : undefined })
       : createGitHubAppAuthOptions({ origin: config.origin, authSecret: config.authSecret, app: config.githubApp! }, { database }))
     : betterAuth({
@@ -145,7 +145,7 @@ export async function getAccountControls(headers: Headers) {
   const { db, config, flow } = getRuntime();
   if (config.mode !== "live" || !(config.smtp ?? config.reviewMail)) return null;
   const actor = identityActor(await getSession(headers));
-  return actor ? readControls(db, actor, config.authSecret, !!flow) : null;
+  return actor ? readControls(db, actor, config.authSecret, !!flow, !!config.google) : null;
 }
 
 // Bound authenticated writes on this private instance. Email challenges additionally
@@ -186,19 +186,20 @@ export async function getPersonalDownload(headers: Headers, request: DownloadReq
 export async function updateAccountControls(headers: Headers, input: unknown): Promise<AccountResult> {
   const { db, config, flow } = getRuntime();
   const mail = config.mode === "live" ? config.smtp ?? config.reviewMail : undefined;
-  if (!mail || headers.get("origin") !== config.origin) return { status: "denied" };
+  if (config.mode !== "live" || !mail || headers.get("origin") !== config.origin) return { status: "denied" };
   const actor = identityActor(await getSession(headers));
   if (!actor || !matchesAccountSession(config.authSecret, actor, headers.get("x-nutshell-session"))) return { status: "denied" };
   if (!allowAccountChange(actor.userId)) return { status: "limited" };
   const parsed = accountCommandSchema.safeParse(input);
   if (!parsed.success) return { status: "invalid" };
   const command = parsed.data;
-  if (!flow && ["unlink", "send-code", "verify-email"].includes(command.action)) return { status: "denied" };
-  const status = command.action === "send-code" || command.action === "verify-email"
-    ? await accountEmail(db, actor, command, config.authSecret, (email, code) => sendReviewCode(mail, email, code, "verify-email"))
-    : await changeControls(db, actor, config.authSecret, command);
+  if (!flow && ["unlink", "send-link", "verify-email"].includes(command.action)) return { status: "denied" };
+  const status = command.action === "send-link" || command.action === "verify-email"
+    ? await accountEmail(db, actor, command, config.authSecret, config.origin,
+      (email, purpose, url) => sendAccountLink(mail, email, purpose, url, config.origin))
+    : await changeControls(db, actor, config.authSecret, command, !!config.google);
   if (status !== "ok") return { status };
-  const account = await readControls(db, actor, config.authSecret, !!flow);
+  const account = await readControls(db, actor, config.authSecret, !!flow, !!config.google);
   return account ? { status, account } : { status: "denied" };
 }
 

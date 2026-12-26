@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import type { SendMailOptions } from "nodemailer";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { loadConfig } from "./config.ts";
-import { sendReviewCode } from "./review-mail.ts";
+import { sendAccountLink } from "./review-mail.ts";
 import { sendTaskMail } from "./task-mail.ts";
 
 // Exercise real configuration, rendering, envelope selection and failure handling.
@@ -85,18 +85,36 @@ test("keeps the provider database separate from capture, hosted and fixture mode
   expect(loadConfig({ ...githubOnly, DATABASE_URL: "postgresql://isolated@db.example.test/hosted" })).not.toHaveProperty("smtp");
 });
 
+test("Google needs a complete credential pair and hosted SMTP requires explicit activation", () => {
+  const google = { GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: secret() };
+  const hosted = { ...env, DATABASE_URL: "postgresql://isolated@db.example.test/hosted",
+    NUTSHELL_ORIGIN: "https://app.example.test", NUTSHELL_DEPLOYMENT: "hosted",
+    NUTSHELL_ACCOUNT_REVIEW: undefined, NUTSHELL_LINKED_REVIEW: undefined, NUTSHELL_PROVIDER_REVIEW: undefined,
+    NUTSHELL_REVIEW_CERT: undefined };
+  expect(() => loadConfig({ ...env, GOOGLE_CLIENT_ID: google.GOOGLE_CLIENT_ID })).toThrow(/Google/u);
+  expect(() => loadConfig({ ...env, GOOGLE_CLIENT_SECRET: google.GOOGLE_CLIENT_SECRET })).toThrow(/Google/u);
+  expect(() => loadConfig({ ...env, NUTSHELL_HOSTED_MAIL: "1" })).toThrow(/Hosted/u);
+  expect(() => loadConfig({ ...hosted, ...google })).toThrow(/Google/u);
+  expect(loadConfig({ ...hosted, ...google, NUTSHELL_HOSTED_MAIL: "1" })).toMatchObject({
+    google: { clientId: google.GOOGLE_CLIENT_ID, clientSecret: google.GOOGLE_CLIENT_SECRET },
+    smtp: { host: env.SMTP_HOST, recipients: [email] },
+  });
+  expect(loadConfig({ ...env, ...google })).toHaveProperty("google.clientId", google.GOOGLE_CLIENT_ID);
+});
+
 test.each([
-  { purpose: undefined, subject: "Your Nutshell sign-in code", intro: "sign in to Nutshell" },
-  { purpose: "verify-email" as const, subject: "Verify your email for Nutshell", intro: "account settings" },
-])("sends only the intended one-time code template for $subject", async ({ purpose, subject, intro }) => {
-  await sendReviewCode(provider().smtp!, email, "935108", purpose);
+  { purpose: "verify" as const, subject: "Verify your Nutshell email", intro: "Confirm your address", path: "/api/auth/verify-email?token=sample" },
+  { purpose: "reset" as const, subject: "Set your Nutshell password", intro: "new password", path: "/api/auth/reset-password/sample" },
+  { purpose: "address" as const, subject: "Confirm your email for Nutshell", intro: "account settings", path: "/app/account#verify-address=" + "t".repeat(43) },
+])("sends the intended account link for $subject", async ({ purpose, subject, intro, path }) => {
+  await sendAccountLink(provider().smtp!, email, purpose, env.NUTSHELL_ORIGIN + path, env.NUTSHELL_ORIGIN);
   expect(outbound.send).toHaveBeenCalledOnce();
   const [message] = outbound.send.mock.calls[0]!;
   expect(message).toMatchObject({ envelope: { from: env.SMTP_FROM, to: [email] }, to: email, subject });
   for (const content of [message.text, message.html]) {
     expect(content).toContain(intro);
-    expect(content).toContain("935108");
-    expect(content).toContain("5 minutes");
+    expect(content).toContain(env.NUTSHELL_ORIGIN + path);
+    expect(content).toContain("Keep this link private");
   }
   expect(JSON.stringify(message)).not.toContain(env.SMTP_PASSWORD);
 });
@@ -117,16 +135,16 @@ test("returns SMTP acceptance separately from capture and preserves task identit
 test("propagates provider failures without exposing diagnostics or sending to the viewer", async () => {
   const smtp = provider().smtp!;
   outbound.send.mockRejectedValue(new Error("535 " + email + " " + env.SMTP_PASSWORD));
-  await expect(sendReviewCode(smtp, email, "935108")).rejects.toThrow(/^SMTP delivery failed\.$/u);
-  await expect(sendReviewCode(smtp, email, "935108", "verify-email")).rejects.toThrow(/^SMTP delivery failed\.$/u);
+  await expect(sendAccountLink(smtp, email, "verify", env.NUTSHELL_ORIGIN + "/api/auth/verify-email?token=sample", env.NUTSHELL_ORIGIN)).rejects.toThrow(/^SMTP delivery failed\.$/u);
+  await expect(sendAccountLink(smtp, email, "reset", env.NUTSHELL_ORIGIN + "/api/auth/reset-password/sample", env.NUTSHELL_ORIGIN)).rejects.toThrow(/^SMTP delivery failed\.$/u);
   await expect(sendTaskMail(smtp, task)).rejects.toThrow(/^SMTP delivery failed\.$/u);
   expect(outbound.send).toHaveBeenCalledTimes(3);
 });
 
-test("withholds codes and task mail from addresses outside the private recipient list", async () => {
+test("withholds account links and task mail from addresses outside the private recipient list", async () => {
   const smtp = provider().smtp!;
   const outside = "outside@example.test";
-  await expect(sendReviewCode(smtp, outside, "935108")).rejects.toThrow(/^Invalid SMTP message\.$/u);
+  await expect(sendAccountLink(smtp, outside, "verify", env.NUTSHELL_ORIGIN + "/api/auth/verify-email?token=sample", env.NUTSHELL_ORIGIN)).rejects.toThrow(/^Invalid SMTP message\.$/u);
   await expect(sendTaskMail(smtp, { ...task, email: outside })).rejects.toThrow(/^Invalid SMTP message\.$/u);
   expect(outbound.send).not.toHaveBeenCalled();
 });

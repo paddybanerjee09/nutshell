@@ -11,7 +11,7 @@ const ref = "a".repeat(43);
 const profile = { action: "profile", name: "River", timeZone: "UTC" };
 const session = { ref, current: true, createdAt: "2026-12-01T09:00:00Z", expiresAt: "2026-12-08T09:00:00Z", browser: "Firefox" };
 const account = { name: "River", email: "river@example.test", timeZone: "UTC", linked: true, githubId: "8123",
-  unlinkBlock: null, leaveCount: 1, sessions: [session], truncated: false };
+  googleLinked: false, passwordSet: true, unlinkBlock: null, leaveCount: 1, sessions: [session], truncated: false };
 
 function request(body: unknown = profile, query = "") {
   return new Request(origin + "/api/account" + query, {
@@ -54,7 +54,7 @@ it("disables account controls without email authentication before parsing input"
 
 it("accepts a session-bound verification request in external mail mode", async () => {
   config.mockReturnValue({ mode: "live", origin, smtp: { password: "private" }, githubApp: {} });
-  const command = { action: "send-code", email: "river@example.test" };
+  const command = { action: "send-link", email: "river@example.test" };
   const input = request(command);
   update.mockResolvedValue({ status: "sent", provider: "private" });
   await expectStatus(await POST(input), 200, "sent");
@@ -86,7 +86,7 @@ it("limits declared and streamed bytes and rejects query parameters, malformed U
   await expectStatus(await POST(declared), 413, "invalid");
   expect(declared.bodyUsed).toBe(false);
   await expectStatus(await POST(request("雪".repeat(1366))), 413, "invalid");
-  await expectStatus(await POST(request(profile, "?code=000000")), 400, "invalid");
+  await expectStatus(await POST(request(profile, "?token=secret")), 400, "invalid");
   await expectStatus(await POST(request(Uint8Array.of(0xc3, 0x28))), 400, "invalid");
   await expectStatus(await POST(request("{")), 400, "invalid");
   const form = request();
@@ -95,12 +95,12 @@ it("limits declared and streamed bytes and rejects query parameters, malformed U
   expect(update).not.toHaveBeenCalled();
 });
 
-it("refuses forged account fields, private aliases, invalid codes and unsafe session handles", async () => {
+it("refuses forged account fields, private aliases, invalid tokens and unsafe session handles", async () => {
   for (const input of [
     null, [], { ...profile, userId: "someone" }, { ...profile, emailVerified: true }, { ...profile, name: "x\u202Ey" },
     { ...profile, name: " " }, { ...profile, timeZone: "not-a-zone" }, { action: "delete-account" },
-    { action: "send-code", email: "someone@GITHUB.NUTSHELL.INVALID" },
-    { action: "verify-email", email: "name@example.test", code: "1234" },
+    { action: "send-link", email: "someone@GITHUB.NUTSHELL.INVALID" },
+    { action: "verify-email", token: "short" },
     { action: "revoke-session", ref: "../session" }, { action: "revoke-others", includeCurrent: true },
     { action: "unlink", githubId: "012", leaveCount: 1 }, { action: "unlink", githubId: "12", leaveCount: -1 },
   ]) await expectStatus(await POST(request(input)), 400, "invalid");
@@ -111,11 +111,11 @@ it("uses the original session and only the validated command in email and linked
   update.mockResolvedValue({ status: "ok" });
   const email = "river@example.test";
   for (const command of [
-    profile, { action: "send-code", email }, { action: "verify-email", email, code: "012345" },
+    profile, { action: "send-link", email }, { action: "verify-email", token: "t".repeat(43) },
     { action: "revoke-session", ref }, { action: "revoke-others" }, { action: "unlink", githubId: "8123", leaveCount: 1 },
   ]) {
     if (command.action === "unlink") config.mockReturnValueOnce({ ...enabled, githubApp: {} });
-    const input = request(command.action === "send-code" ? { ...command, email: email.toUpperCase() } : command);
+    const input = request(command.action === "send-link" ? { ...command, email: email.toUpperCase() } : command);
     input.headers.delete("sec-fetch-site");
     await expectStatus(await POST(input), 200, "ok");
     expect(update).toHaveBeenLastCalledWith(input.headers, command);
@@ -123,7 +123,7 @@ it("uses the original session and only the validated command in email and linked
 });
 
 it("projects account and session fields without leaking identity, token or verification internals", async () => {
-  update.mockResolvedValueOnce({ status: "ok", code: "000000", account: { ...account, id: "private", secret: "private",
+  update.mockResolvedValueOnce({ status: "ok", token: "private", account: { ...account, id: "private", secret: "private",
     sessions: [{ ...session, id: "private", token: "private", ipAddress: "private" }] } });
   const response = await POST(request());
   expect(response.status).toBe(200);
@@ -133,7 +133,7 @@ it("projects account and session fields without leaking identity, token or verif
 
 it.each([["sent", 200], ["invalid", 400], ["conflict", 409], ["denied", 403], ["limited", 429], ["unavailable", 503]] as const)(
   "returns only the %s result, even when a backend error includes private data", async (status, code) => {
-    update.mockResolvedValueOnce({ status, account, code: "000000", diagnostic: "private" });
+    update.mockResolvedValueOnce({ status, account, token: "private", diagnostic: "private" });
     await expectStatus(await POST(request()), code, status);
   },
 );

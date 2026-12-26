@@ -18,10 +18,11 @@ export function accountEntry() {
     const email = emailEnabled(config);
     return {
       email,
+      google: config.mode === "live" && Boolean(config.google),
       externalMail: config.mode === "live" && Boolean(config.smtp),
       github: config.mode === "live" && (!email || Boolean(config.githubApp)),
     };
   } catch {
-    return { email: false, externalMail: false, github: false };
+    return { email: false, google: false, externalMail: false, github: false };
   }
 }

@@ -1,6 +1,6 @@
 ---
 id: architecture-github-contract
-date: "2026-12-25"
+date: "2026-12-26"
 status: active
 tags: [architecture, github, repository-format, provenance]
 ---
@@ -146,7 +146,7 @@ Submission creates/updates an idempotent branch and PR using current user author
 
 ### GitHub identities and access
 
-For the private release candidate, follow the [account and workspace decision](../decisions/2026-12-25-account-and-workspace-access.md). Require fresh GitHub identity proof for the current session, a linked account and current repository read access for every workspace action. Email login, a provider grant or an unconfirmed callback alone cannot enroll a user. Evaluate Nutshell membership and resource permissions independently, and additionally check provider authority for source operations. The coordinator and grant-based enrollment rules below describe the original alpha and its GitHub-only adapter.
+For the private release candidate, follow the [account and workspace decision](../decisions/2026-12-26-account-sign-in.md). Immediately after password or Google sign-in, prompt users to connect or confirm GitHub. Require fresh GitHub identity proof for the current session, a linked account and current repository read access for every workspace action. A verified address, provider grant or unconfirmed callback alone cannot enroll a user. Evaluate Nutshell membership and resource permissions independently, and additionally check provider authority for source operations. The coordinator and grant-based enrollment rules below describe the original alpha and its GitHub-only adapter.
 
 Use a GitHub App. Its user token is bounded by both the user's and app's access; its installation token represents the app independently. Use user tokens for user-requested branches, commits, PRs and future issue writes; use installation tokens for authorized background reads and app-owned Checks. Never retry a failed user operation with installation authority. [GH1, GH2]
 
@@ -154,7 +154,7 @@ Use stable numeric IDs for users, repositories, organizations and installations;
 
 Every protected repository request requires a valid database session, active local membership bound to the linked GitHub ID, an active installation covering the repository, and sufficient current provider access. Verify current user access per request and reuse results only within that request. Apply this before protected data, search or media leaves the server. Provider failure denies access. The first verified repository administrator to connect becomes Owner. Subsequent members must accept an invitation with the matching identity and current read access. An invitation grants no repository content. A Nutshell role cannot expand GitHub access.
 
-The [workspace policy](../decisions/2026-12-25-account-and-workspace-access.md) governs collaboration separately. Owners and Managers can assign eligible members without GitHub write permission. Current GitHub write access alone confers no assignment authority. Setup proposals and manual indexing require an Owner with verified repository administration and write access. Other provider writes still require the relevant GitHub capability and user authorization. Unknown custom-role capabilities are denied conservatively.
+The [workspace policy](../decisions/2026-12-26-account-sign-in.md) governs collaboration separately. Owners and Managers can assign eligible members without GitHub write permission. Current GitHub write access alone confers no assignment authority. Setup proposals and manual indexing require an Owner with verified repository administration and write access. Other provider writes still require the relevant GitHub capability and user authorization. Unknown custom-role capabilities are denied conservatively.
 
 Better Auth supplies sessions and the GitHub provider. Confirm state, PKCE S256, trusted origins, secure cookies, encrypted stored tokens and actual GitHub App refresh behavior. GitHub App expiry/refresh behavior must not be confused with generic OAuth-app tokens; maintain an explicit encrypted token lifecycle service if needed. Never synthesize user consent. [GH1, AUTH1]
 
@@ -167,7 +167,7 @@ Better Auth supplies sessions and the GitHub provider. Confirm state, PKCE S256,
 | Pull requests write | Open setup proposals and inspect PRs |
 | Checks write | Only for separately configured check publication. Omitted from the manual sync registration. |
 
-The [private registration](../decisions/2026-12-26-private-provider-owners.md) uses the stable GitHub ID and separate address verification without account email access. Registration on 3445, sign-in on 3443 and installation are separate steps. Narrow installation credentials for routine reads. Omit Workflows, Actions, Issues, Deployments, Members and Administration for unimplemented features. The worker validates proposals without editing `.github/workflows`. [GH5, AUTH1]
+The [private registration](../decisions/2026-12-26-private-provider-owners.md) uses the stable GitHub ID and separate address verification without account email access. Registration on 3445, sign-in on 3443 at `/api/auth/callback/github` and installation are separate steps. [Google OAuth](../runs/PRIVATE_RELEASE.md#configure-google-sign-in) uses a separate client and `/api/auth/callback/google`. Never join identities by address alone. Narrow installation credentials for routine reads. Omit Workflows, Actions, Issues, Deployments, Members and Administration for unimplemented features. The worker validates proposals without editing `.github/workflows`. [GH5, AUTH1]
 
 After verified sign-in and installation, validate configuration authority and installation/repository association; callback query IDs are not proof. Read the current default-branch revision and existing instruction files. Create an atomic setup commit where practical, preserve owner guidance, and open an idempotent setup PR with a stable operation marker. Refresh a changed base safely. Do not overwrite existing `AGENTS.md`, push directly to a customer's default branch, or merge without exact prior authorization.
 

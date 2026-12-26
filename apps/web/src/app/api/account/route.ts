@@ -19,10 +19,10 @@ const headers = {
 // A session reference is an opaque control handle. Never serialize a runtime
 // session, credential or verification record, even on a successful update.
 function publicAccount(account: AccountControls): AccountControls {
-  const { name, timeZone, email, linked, githubId, unlinkBlock, leaveCount, truncated } = account;
+  const { name, timeZone, email, linked, githubId, googleLinked, passwordSet, unlinkBlock, leaveCount, truncated } = account;
   const sessions = account.sessions.map(({ ref, current, createdAt, expiresAt, browser }) =>
     ({ ref, current, createdAt, expiresAt, browser }));
-  return { name, timeZone, email, linked, githubId, unlinkBlock, leaveCount, sessions, truncated };
+  return { name, timeZone, email, linked, githubId, googleLinked, passwordSet, unlinkBlock, leaveCount, sessions, truncated };
 }
 
 function reply({ status, account }: AccountResult, code?: number) {
