@@ -22,11 +22,17 @@ In private review each new email session requires fresh GitHub sign-in before ac
 
 For GitHub-first accounts, identify the user by the stable GitHub ID. Request no additional permission to read email. Verify an address independently before enabling email login or notifications. If the identity belongs to a different Nutshell account, stop and offer sign-in to the original account. Never transfer or merge accounts.
 
+The first GitHub repository administrator who explicitly connects a workspace becomes its sole Owner. A transfer requires an existing member with current GitHub administrator access to accept. The previous Owner becomes a Manager. No one may promote themselves or remove the sole Owner.
+
+Owners manage settings, credentials, access and disconnection. Managers can assign eligible teammates and manage shared work without GitHub write access. Members can edit their own work and update assigned tasks. Viewers may read shared content. Only participants can access private conversations. The [role policy](../../packages/core/src/workspace-access.ts) defines the approved action matrix.
+
+An Owner invites one stable GitHub identity for seven days. Joining requires the matching identity and current repository access. Removal ends access. Rejoining requires a fresh invitation, and private groups need separate approval. An invitation never changes GitHub permissions.
+
 ## Consequences
 
 An unlinked user may manage their account. An invited artist without GitHub read access cannot join the workspace, read shared tasks or converse there. Losing read access must also prevent disclosure through notifications, existing connections and asset links. Real accounts must never see or authenticate as test personas.
 
-Email authentication and explicit linking are available for controlled local review. Genuine provider verification, independent roles and invitations remain pending. Fixture access remains limited to isolated local testing.
+Email authentication and explicit linking are available for controlled local review. The [acceptance ledger](../runs/ACCEPTANCE.md) distinguishes role checks from exercised services. Genuine provider verification is deferred. Fixture access remains limited to isolated local testing.
 
 ## Affected files
 

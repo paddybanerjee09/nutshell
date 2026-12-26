@@ -15,7 +15,7 @@ The [session proof](../../../packages/server/src/github-session-proof.ts) ties a
 
 The [pending GitHub identity](../../../packages/server/src/github-identity-flow.ts) uses one-use database records, PKCE and a separate browser cookie. Requests expire after ten minutes and previews after five. Confirmation re-reads the numeric ID and handle with the same grant. [Account binding](../../../packages/server/src/linked-account.ts) serializes competing claims and checks the initiating session again. Provider tokens remain encrypted in pending and confirmed records.
 
-The [private release account decision](../../decisions/2026-12-25-account-and-workspace-access.md) separates signup from access to repositories. The existing GitHub reader enrollment behavior described below must change before private collaboration opens. Invitation-based permissions remain pending.
+The [private release account decision](../../decisions/2026-12-25-account-and-workspace-access.md) separates signup from access to repositories. The [workspace policy](../../../packages/core/src/workspace-access.ts) accepts only fixed roles and strict commands. Check membership and current repository access first. Derive resource ownership, group participation and assignee eligibility from trusted records.
 
 The [local mail viewer](../../../packages/server/src/review-mail.ts) accepts codes with a separate internal key over certificate-pinned HTTPS. A local viewer key opens the HTML and text messages in memory for five minutes. Anyone holding this key can impersonate a review user. Never use captured mail as evidence of external mailbox control or a GitHub identity.
 
