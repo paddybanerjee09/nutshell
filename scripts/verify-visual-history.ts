@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -10,7 +10,9 @@ import { promisify } from "node:util";
 import type { VisualHistory } from "../packages/core/src/visual-history.ts";
 import type { Page } from "playwright";
 import { publishControlledTree } from "./controlled-tree.ts";
+import { verifyPushReceipt } from "./verify-account-backup.ts";
 import { checkWidth } from "./verify-account-review.ts";
+import { replay, type VisualOptions } from "./verify-recovery.ts";
 
 const execute = promisify(execFile);
 const origin = "https://127.0.0.1:3443";
@@ -31,7 +33,7 @@ function calendar(grid: boolean) {
 }
 
 export async function verifyVisualHistory(owner: Page, reader: Page,
-  { directory, webhookKey, workOnly }: { directory: string; webhookKey: string; workOnly: boolean }, stage: (name: string) => void) {
+  { directory, webhookKey, workOnly, restartSync }: VisualOptions, stage: (name: string) => void) {
   const cli = process.env.NUTSHELL_VERIFY_CLI;
   if (!cli || !isAbsolute(cli)) throw new Error("An installed CLI path is required.");
   const cwd = join(directory, "calendar");
@@ -58,29 +60,56 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
     assert.equal(response.status(), 200);
     return response.json();
   };
-  const publish = async (manual: boolean) => {
+  const refs: string[] = [];
+  const publish = async (mode: "manual" | "restart" | "push") => {
+    const prior = mode === "restart" ? await history("?entity=calendar") : null;
     const revision = publishControlledTree(directory, cwd);
-    if (manual) {
+    let receipt: string | undefined;
+    if (mode === "manual") {
       const inbox = await owner.request.get(api + "/notifications");
       assert.equal(inbox.status(), 200);
       const headers = { origin, "x-nutshell-session": (await inbox.json()).sessionRef };
       const result = await owner.request.post(api + "/github-index", { headers });
       assert.equal((await result.json()).status, "queued");
     } else {
-      const data = JSON.stringify({ ref: "refs/heads/main", after: revision, installation: { id: 8484 },
-        repository: { id: 8123, node_id: "R_reviewProject", owner: { id: 8111 }, default_branch: "main" } });
-      const headers = { "content-type": "application/json", "x-github-event": "push", "x-github-delivery": randomUUID(),
-        "x-hub-signature-256": "sha256=" + createHmac("sha256", webhookKey).update(data).digest("hex") };
-      for (const expected of ["accepted", "duplicate"]) {
-        const result = await owner.request.post(origin + "/api/github/webhook", { headers, data });
-        assert.equal((await result.json()).status, expected);
+      const push = () => replay(owner, webhookKey, "push", {
+        ref: "refs/heads/main", after: revision, installation: { id: 8484 },
+        repository: { id: 8123, node_id: "R_reviewProject", owner: { id: 8111 }, default_branch: "main" },
+      });
+      if (prior) {
+        assert.equal(prior.status, "current");
+        assert.deepEqual(prior.entries.map(event => event.id), ["agenda"]);
+        stage("stop sync for a signed calendar delivery");
+        await restartSync(async () => {
+          stage("persist and deduplicate the queued push without the sync worker");
+          receipt = await push();
+          await verifyPushReceipt(directory, receipt, revision, "queued");
+          stage("keep only the previous calendar visible while the worker is stopped");
+          const stale = await history("?entity=calendar");
+          assert.equal(stale.status, "stale");
+          assert.equal(stale.revision, prior.revision);
+          assert.deepEqual(stale.entries, prior.entries);
+          const image = stale.entries[0]?.visuals[0]?.evidence;
+          assert.ok(image && "sha256" in image && image.asset_id === refs[0]);
+          const response = await reader.request.get(api + "/evidence/" + image.asset_id, { maxRedirects: 0 });
+          assert.equal(response.status(), 200);
+          assert.equal(createHash("sha256").update(await response.body()).digest("hex"), image.sha256);
+          assert.equal((await reader.request.get(api + "/evidence/" + refs[1], { maxRedirects: 0 })).status(), 404);
+          stage("restart sync and publish the previously queued calendar revision");
+        });
+        assert.ok(receipt);
+      } else {
+        await push();
       }
     }
     for (let i = 0; i < 40; i++) {
       const result = await reader.request.get(api + "/snapshot");
       const snapshot = await result.json();
       if (snapshot.status === "invalid") throw new Error("Invalid test projection.");
-      if (snapshot.revision === revision && snapshot.status === "current") return revision;
+      if (snapshot.revision === revision && snapshot.status === "current") {
+        if (receipt) await verifyPushReceipt(directory, receipt, revision, "published");
+        return revision;
+      }
       await delay(700);
     }
     throw new Error("Worker did not publish the test revision.");
@@ -118,7 +147,7 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
   await run(["validate", "--base", setup, "--head", base]);
   if (workOnly) {
     stage("Index initial workspace for team checks");
-    assert.equal(await publish(true), base);
+    assert.equal(await publish("manual"), base);
     await owner.setViewportSize({ width: 1440, height: 900 });
     return;
   }
@@ -151,7 +180,6 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
   const address = server.address();
   assert.ok(address && typeof address !== "string");
   const target = "http://127.0.0.1:" + address.port;
-  const refs: string[] = [];
   try {
     for (const [index, ref] of ["agenda", "columns"].entries()) {
       stage("clean implementation and capture " + ref);
@@ -183,10 +211,10 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
         "--rationale", "Let the studio plan the week from a shared calendar.", "--memory", note, "--evidence", ref]);
       const metadata = await commit("Describe calendar " + ref, ".nutshell/changes/" + ref + ".json");
       await run(["validate", "--base", base, "--head", metadata]);
-      assert.equal(await publish(index === 0), metadata);
+      assert.equal(await publish(index === 0 ? "manual" : "restart"), metadata);
       stage("read indexed visuals " + ref);
       const events = (await history("?entity=calendar")).entries;
-      assert.equal(events.length, index + 1);
+      assert.deepEqual(events.map(event => event.id), index ? ["columns", "agenda"] : ["agenda"]);
       assert.equal(events[0]?.sourceRevision, metadata);
       assert.equal(events[0]?.visuals[0]?.status, "matched");
       assert.equal(events.at(-1)?.visuals[0]?.evidence.asset_id, refs[0]);
@@ -208,10 +236,10 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
   const current = await commit("Explain the reminder schedule", ".nutshell/changes/notice.json");
   await run(["impact", "--base", base, "--head", current]);
   await run(["validate", "--base", base, "--head", current]);
-  await publish(false);
+  await publish("push");
   assert.equal((await history()).entries[0]?.change.nonvisual_reason, "Only the reminder worker changed.");
   assert.equal((await history("?before=columns&entity=calendar")).entries[0]?.id, "agenda");
-  console.log("Verified indexed calendar revisions, pending and accepted image access, original notes and duplicate replay.");
+  console.log("Verified queued replay, publication on the first attempt after restart, private image access and original notes.");
   stage("Product Map workspace hydration");
   await reader.goto(repo + "/workspace");
   await reader.locator('.workspace-shell[aria-busy="false"]').waitFor();
