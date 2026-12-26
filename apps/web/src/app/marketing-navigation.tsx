@@ -3,12 +3,7 @@
 import { Menu } from "lucide-react";
 import { useRef } from "react";
 
-const sections = [
-  { label: "Product", href: "#product" },
-  { label: "How it works", href: "#how-it-works" },
-] as const;
-
-export function MarketingSectionLinks() {
+export function MarketingSectionLinks({ sections }: { sections: { label: string; href: string }[] }) {
   const menu = useRef<HTMLDetailsElement>(null);
 
   function closeMenu(restoreFocus: boolean) {

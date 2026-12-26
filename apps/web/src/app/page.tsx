@@ -1,34 +1,40 @@
 import { BrandArtwork } from "./brand";
 import { accountEntry, entryMode } from "./entry-mode";
+import { LandingPage } from "./landing-page";
 import { MarketingSectionLinks } from "./marketing-navigation";
 import "./marketing.css";
+import "./landing.css";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const mode = entryMode();
-  const start = mode === "live" && accountEntry().email ? "/login?intent=signup" : "/login";
+  const account = mode === "live" ? accountEntry() : null;
   const Preview = process.env.NUTSHELL_WEB_TARGET !== "live" && mode === "local-alpha"
     ? (await import("./marketing-preview")).MarketingPreview : null;
   return (
     <>
-      <header className="marketing-header">
+      <header className={account ? "marketing-header landing-header" : "marketing-header"}>
         <nav className="marketing-nav" aria-label="Main navigation">
           <a className="marketing-brand" href="/" aria-label="Nutshell home">
             <BrandArtwork className="marketing-brand-artwork" />
             <span>Nutshell</span>
           </a>
-          {Preview && <MarketingSectionLinks />}
+          {account && <MarketingSectionLinks sections={[
+            { label: "Features", href: "#guide" }, { label: "About", href: "#about" },
+          ]} />}
+          {Preview && <MarketingSectionLinks sections={[
+            { label: "Product", href: "#product" }, { label: "How it works", href: "#how-it-works" },
+          ]} />}
           {mode !== "unavailable" && <a className="marketing-sign-in" href="/login">Sign in</a>}
         </nav>
       </header>
-      <main className={Preview ? "marketing-page" : "account-entry"} id="content" tabIndex={-1}>
+      {account ? <LandingPage {...account} /> : <main className={Preview ? "marketing-page" : "account-entry"} id="content" tabIndex={-1}>
         <div className="marketing-intro">
           <h1><span>Your codebase.</span>{" "}<span>In a Nutshell.</span></h1>
-          {mode === "unavailable" ? <p role="alert">Sign-in is unavailable. Check the server configuration and try again.</p> : <>
-            <p>{Preview ? "Shared project memory, connected features, and clear change history for teams building with AI."
-              : "Explore your repository’s notes and follow connections between features on the Product Map."}</p>
-            <a className="primary-cta" href={start}>{Preview ? "Open local alpha" : "Get started"}</a>
+          {!Preview ? <p role="alert">Sign-in is unavailable. Check the server configuration and try again.</p> : <>
+            <p>Shared project memory, connected features, and clear change history for teams building with AI.</p>
+            <a className="primary-cta" href="/login">Open local alpha</a>
           </>}
         </div>
         {Preview && <>
@@ -44,7 +50,7 @@ export default async function HomePage() {
           </dl>
         </section>
         </>}
-      </main>
+      </main>}
     </>
   );
 }

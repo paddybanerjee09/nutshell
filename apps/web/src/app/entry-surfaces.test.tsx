@@ -63,11 +63,34 @@ describe("mode-specific entry surfaces", () => {
     expect(local).toContain("Open local alpha");
     expect(local).toContain("Fixture preview");
     expect(local).toContain('href="#product"');
+    expect(local).not.toContain("Sign up with email");
 
     loadConfig.mockImplementation(() => { throw new Error("private configuration error"); });
     const unavailable = renderToStaticMarkup(await HomePage());
     expect(unavailable).toContain("Sign-in is unavailable.");
     expect(unavailable).not.toMatch(/private configuration error|Fixture preview|#product|href="\/login"|Open local alpha/u);
+    expect(unavailable).not.toMatch(/#guide|#about|Sign up with email/u);
+  });
+
+  it("links the public feature guide and About section without reading any private data", async () => {
+    for (const config of [{ mode: "live" }, { mode: "live", reviewMail: {} }, combined] as const) {
+      loadConfig.mockReturnValue(config);
+      const page = renderToStaticMarkup(await HomePage());
+      for (const id of ["guide", "about", "guide-vault", "guide-memory-graph", "guide-product-map", "guide-changes"]) {
+        expect(page).toContain(`href="#${id}"`);
+        expect(page.split(`id="${id}"`)).toHaveLength(2);
+      }
+      expect(page).toContain("About Nutshell");
+      expect(page).toContain("Memory Graph");
+      expect(page).toContain("Product Map");
+      expect(page).toContain('href="/login">Sign in');
+      expect(page.includes('href="/login?intent=signup">Sign up with email')).toBe("reviewMail" in config);
+      expect(page.includes("GitHub connections are currently off")).toBe("reviewMail" in config && !("githubApp" in config));
+      expect(page).not.toMatch(/Fixture preview|Orbit Garden|Open local alpha|#how-it-works|\/app\/repos\//u);
+    }
+    for (const read of [session, listRepositories, readRepository, readGitHubWorkspace, fixtureSnapshot]) {
+      expect(read).not.toHaveBeenCalled();
+    }
   });
 
   it("renders live sign-in or local personas only for the configured mode", async () => {
