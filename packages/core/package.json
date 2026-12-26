@@ -7,6 +7,7 @@
     "./messaging": "./src/messaging.ts",
     "./task-notifications": "./src/task-notifications.ts",
     "./account-controls": "./src/account-controls.ts",
+    "./personal-download": "./src/personal-download.ts",
     "./agent-source": "./src/agent-source.ts",
     "./visual-history": "./src/visual-history.ts",
     "./change-validation": "./src/repository-change-validation.ts",

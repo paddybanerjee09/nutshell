@@ -11,6 +11,8 @@ The local login creates standard Better Auth database sessions for three fixture
 
 ## Decision
 
+The [personal download format](../../../packages/core/src/personal-download.ts) separates the account profile from tasks, notes and one conversation. Each type has a strict field list. The server checks the result before disclosure. Session references, raw device details, access credentials, database identities and pagination handles have no place in a saved file. A download is a copy. It does not withdraw access, change retention or erase records.
+
 [Account controls](../../../packages/core/src/account-controls.ts) separate profile edits, session revocation, email enrollment and unlinking. [Migration 0019](../../../packages/server/migrations/0019_account_controls.sql) stores a time zone preference and one verification challenge per account. The challenge is tied to its requesting session and expires within five minutes. Removing the session removes its challenge. Internal GitHub addresses cannot receive a code.
 
 [Account settings](../../../packages/server/src/account-controls.ts) return browser family, UTC timestamps and opaque references specific to the requesting session for at most 50 active sessions. A user may sign out one other session or all others. Unlink requires an independently verified login, proof of the same GitHub identity, an unchanged workspace count and no active ownership. Unlinking ends the other sessions, withdraws pending offers, audits each departure and removes local GitHub credentials. It leaves the GitHub App installed.
