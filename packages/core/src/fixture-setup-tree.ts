@@ -23,7 +23,9 @@ const originalInstructions = [
   "Treat `nutshell-vault/archive/` as historical. Update affected notes and their catalog entries with the work.",
   finish,
 ];
-const managedInstructions = [
+// Keep released sections byte-for-byte so an edited owner file can never
+// accidentally qualify for a managed upgrade.
+const visualInstructions = [
   ...originalInstructions.slice(0, -1),
   "",
   "### Maintain the Product Map and visual history",
@@ -36,6 +38,27 @@ const managedInstructions = [
   "4. With the approved NUTSHELL_ORIGIN and repository-scoped NUTSHELL_AGENT_TOKEN supplied privately in the environment, run `nutshell evidence upload --ref NAME`. Keep secrets out of arguments, prompts, logs, images and Git. Keep image files outside Git.",
   "5. Update relevant notes, decisions, links and mappings. Use `nutshell change add --help` to describe what changed, why and the user impact. Link entities and notes. Repeat `--evidence NAME` for uploaded states or use `--nonvisual \"reason\"` for a genuinely nonvisual change.",
   "6. Commit metadata separately in the same PR. Run `nutshell impact --base BASE --head HEAD --json` and `nutshell validate --base BASE --head HEAD --json` against the actual base. Report verification and access gaps. Check failures with `nutshell evidence status` and retry with `nutshell evidence retry --ref NAME`. Never substitute stale evidence or claim deployment from an upload.",
+  finish,
+];
+
+export const firstMappingRequest = [
+  "In this authorized coding session, read AGENTS.md and follow the repository’s instructions. Work from the checkout root. Verify the GitHub origin, repository ID and clean implementation at HEAD. Keep product code unchanged.",
+  "",
+  "1. Run `nutshell context --query \"initial product map\" --budget 4000 --json` and `nutshell map --json`. This read-only survey suggests candidates from tracked paths. Verify each against approved source, notes and indexed history. Report uncertain matches, missing access and unmapped areas.",
+  "2. Map real features, screens or scenes, routes, relationships, code paths and indexed notes. Reuse existing entity IDs. Consult `nutshell entity add --help` to add reviewed mappings. Update relevant notes and their index entries.",
+  "3. Use a matching indexed baseline only when source, route, state, viewport and environment agree. For missing baselines, use only approved states and controlled data. Follow `nutshell evidence --help` to capture a local target with `nutshell evidence capture` or import a sanitized image with `nutshell evidence import`. Mask sensitive fields, use a fresh `--ref NAME` per state and keep images outside Git.",
+  "4. Only with an approved endpoint and repository-scoped credential supplied privately, run `nutshell evidence upload --ref NAME`. Keep secrets out of prompts, arguments, images, logs and Git. Check `nutshell evidence status` and report blocked or failed captures.",
+  "5. Follow `nutshell change add --help` and repeat `--evidence NAME` for uploaded states. Prepare a separate metadata change for review. Run `nutshell impact --base BASE --head HEAD --json` and `nutshell validate --base BASE --head HEAD --json` against the actual commits. Report verified mappings and gaps. Uploads remain pending until merge and indexing. Never invent earlier history or claim deployment.",
+].join("\n");
+
+const managedInstructions = [
+  ...visualInstructions.slice(0, -1),
+  "",
+  "### First mapping pass",
+  "",
+  "Use this request only when asked to map the current product.",
+  "",
+  ...firstMappingRequest.split("\n"),
   finish,
 ];
 
@@ -86,18 +109,28 @@ const setupCopy = {
 type SetupCopy = (typeof setupCopy)[SetupVariant];
 
 /** Only an exact previous block on its own lines is eligible for a reviewed upgrade. */
-export function upgradeManagedInstructions(owner: string) {
+function replaceInstructions(owner: string, from: readonly string[], to: readonly string[]) {
   if (owner.match(markers)?.length !== 2) return null;
   for (const newline of ["\n", "\r\n"]) {
-    const previous = originalInstructions.join(newline);
+    const previous = from.join(newline);
     const offset = owner.indexOf(previous);
     if (offset < 0 || (offset > 0 && owner[offset - 1] !== "\n")) continue;
     const suffix = owner.slice(offset + previous.length);
     if (suffix && !/^\r?\n/u.test(suffix)) continue;
-    const managed = managedInstructions.join(newline);
+    const managed = to.join(newline);
     return { body: owner.slice(0, offset) + managed + suffix, managed };
   }
   return null;
+}
+
+export function upgradeManagedInstructions(owner: string) {
+  return replaceInstructions(owner, originalInstructions, managedInstructions) ??
+    replaceInstructions(owner, visualInstructions, managedInstructions);
+}
+
+/** Verify a prior version's already-open PR without authorizing an obsolete write. */
+export function isPreviousManagedUpgrade(owner: string, proposed: string) {
+  return replaceInstructions(owner, originalInstructions, visualInstructions)?.body === proposed;
 }
 
 function installInstructions(owner: string, variant: SetupVariant) {
@@ -111,7 +144,8 @@ function installInstructions(owner: string, variant: SetupVariant) {
       throw new Error("AGENTS.md has malformed or duplicate Nutshell markers. Resolve the managed section before retrying setup.");
     }
     const section = lines.slice(first, last + 1).join("\n");
-    if (section !== instructions.join("\n") && section !== originalInstructions.join("\n")) {
+    if (section !== instructions.join("\n") && section !== originalInstructions.join("\n") &&
+        (variant === "fixture" || section !== visualInstructions.join("\n"))) {
       throw new Error("AGENTS.md already has a different Nutshell managed section. Review that section before retrying setup.");
     }
     return owner;

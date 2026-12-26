@@ -1,4 +1,4 @@
-import { buildRepositorySetupTree, upgradeManagedInstructions } from "@nutshell/core/fixture-setup-tree";
+import { buildRepositorySetupTree, isPreviousManagedUpgrade, upgradeManagedInstructions } from "@nutshell/core/fixture-setup-tree";
 import { projectRepositoryTree } from "@nutshell/core/snapshot";
 import { z } from "zod";
 import { createGitHubAppRepository, type GitHubRepositoryAccess, type GitHubRepositoryIdentity } from "./github-app-repository.ts";
@@ -217,9 +217,12 @@ export function createGitHubSetupAdapter(transport: GitHubAppTransport, reposito
     return changes.every(({ path, body }) => {
       const proposed = ready.get(path);
       if (proposed === body) return true;
-      // Recognize an initial PR opened by the previous release, never a branch about to be submitted.
-      return alreadyOpen && !original.has(".nutshell/config.json") && path === "AGENTS.md" &&
-        upgradeManagedInstructions(proposed ?? "")?.body === body;
+      // Legacy bytes are only recognized on existing PRs, never on a branch about to be submitted.
+      if (!alreadyOpen || path !== "AGENTS.md" || proposed === undefined) return false;
+      if (original.has(".nutshell/config.json")) {
+        return changes.length === 1 && isPreviousManagedUpgrade(original.get(path) ?? "", proposed);
+      }
+      return upgradeManagedInstructions(proposed)?.body === body;
     });
   }
 

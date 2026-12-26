@@ -47,6 +47,14 @@ For abandoned proposals, use **Load more credentials and uploads** to inspect ol
 
 Use an existing coding session to review impact and capture controlled visual states. Only an explicitly named local target is allowed. Agent credentials live outside Git in the upload process environment. A local name under the worktree Git directory identifies a queued capture and its receipt. Retry the same name after a transient upload failure. Use a new name for a new capture. A changed checkout, remote mismatch or damaged image cannot supply a fresh reference.
 
+For initial setup, open **Map this repository with your coding agent** on the repository page. Review the repository ID and observed revision, then copy the request to your authorized coding session. The agent should survey tracked files, verify each candidate against source and active notes, and preview the mapping. The following example assumes an existing tracked file, verified route, active note and parent ID created by local init. Replace those values with the observed ones. Remove `--preview` from entity add only after review. No history is created by a survey or a mapping.
+
+```sh
+nutshell context --query "initial product map" --budget 4000 --json
+nutshell map --json
+nutshell entity add --id calendar --kind screen --title Calendar --summary "Weekly planning for the studio." --code calendar.html --memory nutshell-vault/features/nutshell-setup/CONTEXT.md --relation part_of:ent_nutshell_repository --route /calendar --preview --json
+```
+
 For a private calendar repository, from its root with the installed binary on PATH, use the following command shapes. Replace the repository identity and names with the matching connected project. Supply `NUTSHELL_ORIGIN` and `NUTSHELL_AGENT_TOKEN` to the upload process from private local settings. Never put a token in the command, working tree or a prompt.
 
 ```sh
@@ -60,7 +68,7 @@ nutshell change add --id calendar_columns --entity calendar --type changed --imp
 
 Include only masks that exist on the page. Use `nutshell evidence import --ref scene2 --repo-id 8123 --repo review-org/review-project --entity calendar --route /scene/Calendar --state Week --viewport 960x540 --environment controlled --file ../private/scene.png --json` for an image generated outside the browser. Upload it and repeat `--evidence` for additional views. For a justified backend-only change use `--nonvisual "Only the reminder worker changed."` without image references. The generic import has no native engine integration.
 
-Build the offline CLI from a checkout with installed workspace dependencies using `node scripts/pack-cli.ts`. Install `dist/nutshell-cli-0.1.0.tgz` in a separate private directory using `npm install --offline --no-audit --no-fund --ignore-scripts --prefix <directory> <archive>`. Run `<directory>/node_modules/.bin/nutshell --version` from the destination repository under Node 24. On Windows use the `.cmd` executable. The package includes Playwright libraries. It does not install browser executables.
+Build the offline CLI from a checkout with installed workspace dependencies using `node scripts/pack-cli.ts`. Install `dist/nutshell-cli-0.2.0.tgz` in a separate private directory using `npm install --offline --no-audit --no-fund --ignore-scripts --prefix <directory> "file:<absolute archive path>"`. Run `<directory>/node_modules/.bin/nutshell --version` from the destination repository under Node 24. On Windows use the `.cmd` executable. The package includes Playwright libraries. It does not install browser executables.
 
 Human review and deployment each require separate evidence. Product events come from repository change records. The [acceptance ledger](../../runs/ACCEPTANCE.md) records graph, history, and media evidence.
 

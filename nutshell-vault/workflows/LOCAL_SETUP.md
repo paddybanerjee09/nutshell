@@ -84,7 +84,8 @@ Use Node 24 and installed workspace dependencies. Install Firefox for review and
 ```powershell
 node scripts/pack-cli.ts
 $install = Join-Path $PWD ('.local/cli-' + [guid]::NewGuid().ToString('N'))
-npm.cmd install --offline --ignore-scripts --no-audit --no-fund --prefix $install dist/nutshell-cli-0.1.0.tgz
+$archive = (Resolve-Path -LiteralPath 'dist/nutshell-cli-0.2.0.tgz').Path
+npm.cmd install --offline --ignore-scripts --no-audit --no-fund --prefix $install "file:$archive"
 $env:NUTSHELL_VERIFY_CLI = Join-Path $install 'node_modules/@nutshell/cli/src/main.js'
 node scripts/review.ts verify-visual
 ```

@@ -49,7 +49,7 @@ The [connection controls](../../../apps/web/src/app/app/repository-connection.ts
 
 ## Consequences
 
-The connected setup page shows proposed file contents before submission. The optional instruction upgrade requires an exact prior managed block and preserves surrounding text. Ambiguous or edited blocks stay untouched. The page describes a first mapping pass for an authorized coding session. It does not start a runner. See [agent setup and capture](../product-history/CONTEXT.md) for the offline package and evidence workflow.
+The connected setup page shows proposed file contents before submission. The optional instruction upgrade requires an exact prior managed block and preserves surrounding text. Ambiguous or edited blocks stay untouched. A configured repository shows a copyable first mapping request with its verified repository ID and observed revision. A coding session can follow the same request in the managed instructions. No runner starts. The two previous managed versions must match exactly to qualify for an upgrade. Only an existing verified GitHub PR can retain a previous managed version. See [agent setup and capture](../product-history/CONTEXT.md) for the offline package and evidence workflow.
 
 The local repository page shows awaiting merge, indexing, or confirmation of the exact indexed revision. Reader sessions can view the setup state. Source-development PRs, revision-linked history, and live GitHub App behavior have separate evidence.
 

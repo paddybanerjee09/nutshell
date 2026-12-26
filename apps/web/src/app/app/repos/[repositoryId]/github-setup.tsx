@@ -1,5 +1,6 @@
 "use client";
 
+import { firstMappingRequest } from "@nutshell/core/fixture-setup-tree";
 import type { GitHubSetupReadResult } from "@nutshell/server/github-app";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
@@ -16,7 +17,7 @@ export function GitHubSetupProposal({ result, canConfigure, opening, onOpen }: {
   const upgrade = result.files.some(file => file.action === "upgrade");
   return <>
     <p>{upgrade
-      ? "Nutshell is configured. An optional update adds visual history guidance to the Nutshell section of AGENTS.md. Your other instructions stay intact."
+      ? "Nutshell is configured. An optional update adds first-pass mapping and visual history guidance to the Nutshell section of AGENTS.md. Your other instructions stay intact."
       : "Review the proposed files before opening a pull request. The default branch changes only after merge."}</p>
     <dl className="setup-revision"><dt>Setup source revision</dt><dd><code>{result.sourceRevision}</code></dd></dl>
     <details className="setup-revision">
@@ -30,6 +31,42 @@ export function GitHubSetupProposal({ result, canConfigure, opening, onOpen }: {
       {opening ? "Opening GitHub pull request…" : upgrade ? "Create instruction update pull request" : "Create setup pull request"}
     </button> : <p>Opening a pull request requires the Nutshell Owner role and GitHub administrator access.</p>}
   </>;
+}
+
+export function GitHubMappingRequest({ repositoryId, sourceRevision }: { repositoryId: string; sourceRevision: string }) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [message, setMessage] = useState("");
+  const [copying, setCopying] = useState(false);
+  if (!/^[1-9]\d{0,15}$/u.test(repositoryId) || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(sourceRevision)) {
+    return <p role="alert">Refresh setup to verify the mapping target.</p>;
+  }
+  const request = "Target GitHub repository ID " + repositoryId + ". Nutshell observed revision " + sourceRevision +
+    ". If HEAD differs, verify the intended base before proceeding.\n\n" + firstMappingRequest;
+  async function copy() {
+    if (copying) return;
+    setCopying(true);
+    try {
+      await navigator.clipboard.writeText(request);
+      setMessage("Mapping request copied.");
+    } catch {
+      field.current?.focus();
+      field.current?.select();
+      setMessage("Copy the selected request with Ctrl+C or ⌘C.");
+    } finally {
+      setCopying(false);
+    }
+  }
+  return <details className="setup-revision">
+    <summary style={summaryStyle}>Map this repository with your coding agent</summary>
+    <p>Open this checkout in an authorized coding session with the Nutshell CLI installed. Paste this request to review the Product Map and record approved baselines.</p>
+    <textarea ref={field} aria-label="First mapping pass request" readOnly rows={10} value={request}
+      style={{ width: "100%", resize: "vertical", background: "var(--ns-code-surface)", color: "var(--ns-text)",
+        font: "var(--ns-font-size-ui)/1.6 var(--ns-font-mono)", border: "1px solid var(--ns-border-alt)",
+        borderRadius: "var(--ns-radius-input)", padding: 12, marginBlockEnd: 8 }} />
+    <button className="setup-button" type="button" disabled={copying} onClick={() => void copy()}>Copy mapping request</button>
+    <p role="status">{message}</p>
+    <p>Copying starts no agent and grants no access. Keep credentials out of chat. Verify mappings before uploading private images.</p>
+  </details>;
 }
 
 type SetupProps = { repositoryId: string; canConfigure: boolean; sessionRef: string };
@@ -109,15 +146,9 @@ function RepositorySetup({ repositoryId, canConfigure, sessionRef }: SetupProps)
     {result?.status === "configured" && <>
       <p role="status">Nutshell files found on GitHub.</p>
       <dl className="setup-revision"><dt>Observed revision</dt><dd><code>{result.sourceRevision}</code></dd></dl>
-      <details className="setup-revision">
-        <summary style={summaryStyle}>Map this repository with your coding agent</summary>
-        <p>Open the checkout in an authorized coding session with the Nutshell CLI installed. Give your agent this request.</p>
-        <blockquote>Read AGENTS.md and follow the Nutshell workflow. Inspect the source and map the current features, screens, routes,
-          relationships, code paths and notes. Capture safe baseline images for approved states. Flag uncertainties and missing access.
-          Prepare a reviewable change without inventing past history.</blockquote>
-        <p>Keep tokens out of chat. This page starts no background agent.</p>
-      </details>
     </>}
+    {(result?.status === "configured" || (result?.status === "ready" && result.files?.some(file => file.action === "upgrade"))) &&
+      <GitHubMappingRequest key={result.sourceRevision} repositoryId={repositoryId} sourceRevision={result.sourceRevision} />}
     {result?.status === "stale" && <>
       <p role="alert">GitHub moved to a new revision. Refresh before creating the proposal.</p>
       <dl className="setup-revision"><dt>Current GitHub revision</dt><dd><code>{result.sourceRevision}</code></dd></dl>

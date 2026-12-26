@@ -86,6 +86,11 @@ function previousInstructions() {
     .find(({ path }) => path === "AGENTS.md")!.body;
 }
 
+function visualInstructions() {
+  const current = preparedSetup().generated.find(file => file.path === "AGENTS.md")!.body;
+  return current.split("\r\n\r\n### First mapping pass")[0] + "\r\n<!-- nutshell:managed:end -->\r\n";
+}
+
 describe("GitHub App repository setup", () => {
   it("previews only new content without opening a branch or disclosing owner prose", async () => {
     const { adapter, transport } = scenario();
@@ -153,10 +158,10 @@ describe("GitHub App repository setup", () => {
     expect(transport.userGraphql).not.toHaveBeenCalled();
   });
 
-  it("recognizes an exact prior initial proposal only when it is already open", async () => {
+  it.each(["original", "visual"])("recognizes an exact prior %s initial proposal only when already open", async version => {
     const { adapter, transport, repositories } = scenario();
     const { commit } = preparedSetup();
-    const previous = previousInstructions();
+    const previous = version === "original" ? previousInstructions() : visualInstructions();
     repositories.readImmutableTree.mockImplementation(async (_identity, revision) => revision === base
       ? { treeSha: base, paths, files: baseFiles } : configuredTree(previous));
     transport.userRequest.mockResolvedValue(commit);
@@ -169,6 +174,28 @@ describe("GitHub App repository setup", () => {
     repositories.readImmutableTree.mockImplementation(async (_identity, revision) => revision === base
       ? { treeSha: base, paths, files: baseFiles } : configuredTree(previous.replace(owner, "")));
     await expect(adapter.readSetup(userToken, identity.installationId, identity.id, expected)).resolves.toEqual({ status: "conflict" });
+    expect(transport.userGraphql).toHaveBeenCalledTimes(1);
+  });
+
+  it("recognizes only an already-open original-to-visual upgrade with identical surrounding owner text", async () => {
+    const { adapter, transport, repositories } = scenario();
+    const suffix = "\n# Additional owner rules  \r\n";
+    const original = configuredTree(previousInstructions() + suffix);
+    const proposed = visualInstructions() + suffix;
+    let head = configuredTree(proposed);
+    repositories.readImmutableTree.mockImplementation(async (_identity, revision) => revision === base ? original : head);
+    transport.userRequest.mockResolvedValue({ sha: written, parents: [{ sha: base }], commit: { message: marker },
+      files: [{ filename: "AGENTS.md", status: "modified" }] });
+    transport.userGraphql.mockResolvedValueOnce({ node: { id: identity.nodeId, ref: reference(written) } });
+    await expect(adapter.openSetup(userToken, identity.installationId, identity.id, { ...expected, sourceRevision: base }))
+      .resolves.toEqual({ status: "conflict" });
+    transport.userPages.mockResolvedValue([openPull()]);
+    await expect(adapter.readSetup(userToken, identity.installationId, identity.id, expected))
+      .resolves.toMatchObject({ status: "awaiting_merge", head: written });
+    for (const invalid of [proposed.replace(owner, ""), proposed.trimEnd(), proposed.replace("Codex", "Edited"), previousInstructions() + suffix]) {
+      head = configuredTree(invalid);
+      await expect(adapter.readSetup(userToken, identity.installationId, identity.id, expected)).resolves.toEqual({ status: "conflict" });
+    }
     expect(transport.userGraphql).toHaveBeenCalledTimes(1);
   });
 
