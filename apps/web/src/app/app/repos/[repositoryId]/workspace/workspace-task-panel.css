@@ -17,26 +17,27 @@
   padding: 12px 16px;
 }
 
+.workspace-tasks-header { border-block-end: var(--ns-border-width) solid var(--ns-border); }
 .workspace-tasks-header h1 { margin: 0; font-size: 20px; }
 .workspace-tasks-panel :is(h2, h3, p) { margin: 0 0 8px; }
 .workspace-tasks-panel h2 { font-size: 18px; }
 .workspace-tasks-panel h3 { font-size: 14px; }
 
-.workspace-task-filters, .workspace-task-actions {
+.workspace-task-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
 }
 
-.workspace-task-filters, .workspace-task-message {
+.workspace-task-message {
   padding: 6px 12px;
   border-block: var(--ns-border-width) solid var(--ns-border);
   background: var(--ns-chrome-alt);
 }
 
 .workspace-task-muted, .workspace-task-list small { color: var(--ns-muted); }
-.workspace-task-filters span, .workspace-task-list small { font-size: var(--ns-font-size-ui-dense); }
+.workspace-task-list small { font-size: var(--ns-font-size-ui-dense); }
 
 .workspace-tasks-body {
   display: grid;

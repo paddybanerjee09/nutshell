@@ -1,10 +1,11 @@
 "use client";
 
 import type { TeamTask, TeamTaskStatus } from "@nutshell/server/team-tasks";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import type { WorkspaceData } from "./workspace-data";
 import { taskStatusLabels, useWorkspaceTasks } from "./workspace-tasks";
 import { taskControls, taskHref } from "./workspace-work";
+import { WorkSearch } from "./workspace-work-search";
 import "./workspace-task-panel.css";
 
 type TasksState = ReturnType<typeof useWorkspaceTasks>;
@@ -13,18 +14,6 @@ type ListData = NonNullable<TasksState["data"]>;
 function memberName(data: ListData, id: string | null) {
   if (!id) return "Unassigned";
   return data.members.find((member) => member.id === id)?.name ?? "Unavailable member";
-}
-
-function localDate(date: Date) {
-  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
-}
-
-function matchesDeadline(task: TeamTask, filter: string, today: string) {
-  if (filter === "none") return !task.deadline;
-  if (filter === "today") return task.deadline === today;
-  if (filter === "overdue") return Boolean(task.deadline && task.deadline < today && task.status !== "done");
-  if (filter === "upcoming") return Boolean(task.deadline && task.deadline > today && task.status !== "done");
-  return true;
 }
 
 function TaskDetails({ task, data, onOpen }: { task: TeamTask; data: ListData; onOpen?: (id: string) => void }) {
@@ -79,8 +68,8 @@ function TaskEditorForm({ client, data }: { client: TasksState; data: ListData }
         <TaskDetails task={conflict.task} data={data} />
       </details>
       <div className="workspace-task-actions">
-        <button type="button" onClick={() => resolveConflict(true)}>Keep edits with version {conflict.task.version}</button>
-        <button type="button" onClick={() => resolveConflict(false)}>Discard edits and load saved version</button>
+        <button type="button" disabled={loading} onClick={() => resolveConflict(true)}>Keep edits with version {conflict.task.version}</button>
+        <button type="button" disabled={loading} onClick={() => resolveConflict(false)}>Discard edits and load saved version</button>
       </div>
     </div>}
     <fieldset disabled={pending}>
@@ -151,20 +140,13 @@ function TaskEditorForm({ client, data }: { client: TasksState; data: ListData }
 export function WorkspaceTaskPanel({ data: repository, onOpen }: { data: WorkspaceData; onOpen: (id: string) => void }) {
   const briefLabelId = useId();
   const client = useWorkspaceTasks();
-  const { data, editor, selected, loading, load, pending, status, error, deleteConfirmation } = client;
-  const [statusFilter, setStatusFilter] = useState("");
-  const [assigneeFilter, setAssigneeFilter] = useState("");
-  const [deadlineFilter, setDeadlineFilter] = useState("");
+  const { data, editor, selected, loading, navigation, pending, status, error, deleteConfirmation } = client;
   const [brief, setBrief] = useState<{ id: string; version: number; text: string } | null>(null);
   const [clipboard, setClipboard] = useState("");
 
-  useEffect(() => { void load(); }, [load]);
+  const activate = useEffectEvent(() => void navigation.activate());
+  useEffect(() => { activate(); }, []);
 
-  const today = localDate(new Date());
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const visible = data?.tasks.filter((task) => (!statusFilter || task.status === statusFilter) &&
-    (!assigneeFilter || (assigneeFilter === "unassigned" ? task.assigneeId === null : task.assigneeId === assigneeFilter)) &&
-    matchesDeadline(task, deadlineFilter, today)) ?? [];
   const actions = data && taskControls(data, selected);
   const canEdit = actions?.details || actions?.status;
   const canDelete = actions?.remove;
@@ -198,7 +180,7 @@ export function WorkspaceTaskPanel({ data: repository, onOpen }: { data: Workspa
     <header className="workspace-tasks-header">
       <h1>Team tasks</h1>
       {data && <div className="workspace-task-actions">
-        <button type="button" disabled={pending || loading || Boolean(editor)} onClick={() => void load()}>Refresh tasks</button>
+        <button type="button" disabled={pending || loading || Boolean(editor)} onClick={() => void navigation.refresh()}>Refresh tasks</button>
         {taskControls(data).details && <button type="button" disabled={pending || loading} onClick={() => client.edit()}>New task</button>}
       </div>}
     </header>
@@ -207,35 +189,16 @@ export function WorkspaceTaskPanel({ data: repository, onOpen }: { data: Workspa
     {!data ? (
       loading || !error ? <p className="workspace-task-message" role="status">Loading team tasks…</p>
         : <div className="workspace-task-message workspace-task-actions">
-          <button type="button" onClick={() => void load()}>Retry tasks</button>
-          {client.missing && <button type="button" onClick={() => void load(true)}>View team tasks</button>}
+          <button type="button" onClick={() => void navigation.refresh()}>Retry tasks</button>
+          {client.missing && <button type="button" onClick={() => void navigation.refresh(true)}>View team tasks</button>}
         </div>
     ) : <>
       {client.missing && !editor && <p className="workspace-task-message" role="alert">The selected task is unavailable.</p>}
-      <div className="workspace-task-filters" role="group" aria-label="Task filters">
-        <select aria-label="Task status" value={statusFilter} onChange={(event) => setStatusFilter(event.currentTarget.value)}>
-          <option value="">All statuses</option>
-          {Object.entries(taskStatusLabels).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
-        </select>
-        <select aria-label="Task assignee" value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.currentTarget.value)}>
-          <option value="">All assignees</option>
-          {data.workspaceRole && <option value="unassigned">Unassigned</option>}
-          {data.members.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </select>
-        <select aria-label="Task deadline" value={deadlineFilter} onChange={(event) => setDeadlineFilter(event.currentTarget.value)}>
-          <option value="">All deadlines</option>
-          <option value="overdue">Overdue</option>
-          <option value="today">Due today</option>
-          <option value="upcoming">Upcoming</option>
-          <option value="none">No deadline</option>
-        </select>
-        {deadlineFilter && <span className="workspace-task-muted">Deadline filter uses {timeZone} dates.</span>}
-      </div>
-      {data.truncated && <p className="workspace-task-message workspace-task-muted">Showing {data.tasks.length} tasks. Older tasks may be omitted.</p>}
+      <WorkSearch data={data} navigation={navigation} locked={pending || Boolean(editor)} loading={loading} />
       <div className="workspace-tasks-body">
-        <div className="workspace-task-list">
+        <div className="workspace-task-list" key={data.tasks[0]?.id}>
           <ul role="list" aria-label="Repository tasks">
-            {visible.map((task) => (
+            {data.tasks.map((task) => (
               <li key={task.id}>
                 <button type="button" aria-label={task.title} aria-pressed={selected?.id === task.id} disabled={pending || loading}
                   onClick={() => client.select(task.id)}>
@@ -247,7 +210,6 @@ export function WorkspaceTaskPanel({ data: repository, onOpen }: { data: Workspa
               </li>
             ))}
           </ul>
-          {visible.length === 0 && <p className="workspace-task-muted">{data.tasks.length ? "No tasks match these filters." : "No repository tasks."}</p>}
         </div>
         {editor ? <TaskEditorForm client={client} data={data} /> : selected && (
           <section className="workspace-task-detail" aria-label="Selected task">
@@ -255,10 +217,10 @@ export function WorkspaceTaskPanel({ data: repository, onOpen }: { data: Workspa
             <TaskDetails task={selected} data={data} onOpen={onOpen} />
             <div className="workspace-task-actions">
               {canEdit && <button type="button" disabled={pending || loading} onClick={() => client.edit(selected)}>Edit task</button>}
-              <button type="button" onClick={() => void copyBrief(selected, data)}>Copy task brief</button>
+              <button type="button" disabled={loading} onClick={() => void copyBrief(selected, data)}>Copy task brief</button>
               <a href={taskHref(repository.repositoryHref, selected.id)}>Task link</a>
               {canDelete && !deleteConfirmation &&
-                <button type="button" disabled={pending} onClick={() => client.confirmDelete(selected)}>Delete task</button>}
+                <button type="button" disabled={pending || loading} onClick={() => client.confirmDelete(selected)}>Delete task</button>}
             </div>
             {canDelete && deleteConfirmation?.id === selected.id && <div className="workspace-task-conflict">
               <p>Delete this repository task?</p>

@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: workspace-work-search
 task_state: pr_open
-task_revision: 247
+task_revision: 248
 repository_id: 1467144605
 branch: feature/workspace-work-search
 base_branch: main
@@ -28,7 +28,7 @@ Search and filter within the authorized connection on the server. Use bounded pa
 
 ## Consequences
 
-Draft PR #50 contains the shared input rules. Three validation tests and vault checks passed. Next verify database access and paging, integrate the panels and run the isolated browser journey. No public deployment or genuine provider activation.
+PR #50 adds scoped searches, paging and conflict recovery. Focused HTTP and UI checks passed. Finish the isolated database, multi-user browser and backup checks, then confirm the final GitHub status. Keep ordinary accounts isolated and the product undeployed.
 
 ## Affected files
 

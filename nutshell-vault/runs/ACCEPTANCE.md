@@ -52,6 +52,7 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 
 | Area | Evidence class | Result |
 | --- | --- | --- |
+| Task and note panels | UI and contract tests | 23 tests across three suites passed for session-bound requests, local dates, linked tasks, navigation while editing, pending search text, empty pages and reader controls. |
 | Private workspace search | HTTP and authorization | 58 HTTP and provider-isolation checks passed, including both search endpoints. Missing session references, foreign origins, URL filters and oversized bodies were denied. A broader nine-suite run passed 112 tests with two conditional skips before the final database paging optimizations. |
 | Workspace search contract | Local validation | Three core tests passed for strict task and note query shapes, date boundaries, linked-task continuation, cursor limits and rejection of caller-supplied scope. |
 | Visual history regression | Windows, private HTTPS, isolated PostgreSQL and controlled providers | All 113 serial Vitest suites passed under the verification lock with 902 tests passed and two conditional skips. Lint, root and web type checks, vault validation and optimized build passed. Rebuilt ordinary local mode reported web, database and capture ready, repository worker disabled. Windows returned HTTP 200 with certificate checks enabled for the landing, signup, viewer and setup pages. |

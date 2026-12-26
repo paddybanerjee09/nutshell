@@ -11,6 +11,8 @@ Connected repositories and the isolated alpha store tasks and structured team no
 
 ## Decision
 
+In **Team tasks** or **Team notes**, press Enter or use **Search**. Filters apply across the connection. **Previous** and **Next** use the same local calendar date throughout a relative deadline search. Submit or clear pending search text before paging. Save or cancel edits before changing the result set. Successful changes refresh page one and keep applied filters. A conflict can move the record outside the search while its attempted edits remain available. Refresh after a changed page boundary.
+
 [Search](../../../apps/web/src/app/api/team-request.ts) sends private terms in same-origin POST bodies to the tasks and notes search endpoints. Every page rechecks access. Connected pages also require the loaded workspace session. Task matching includes title, description and blocker. Note matching uses the title and visible text within each paragraph, heading or code block, including link labels. Hidden URLs and document structure are excluded. Matching uses literal substrings, with case folding from PostgreSQL. Queries can scan the authorized connection.
 
 [Continuation tokens](../../../packages/server/src/team-page.ts) bind the viewer, connection, collection, filters and any linked task to a versioned boundary row. Changed or deleted boundaries require a refresh. A deep-linked task appears once, even when its ordinary position is past the first 200. Each page reflects committed changes at read time. Refresh to see records that moved to a newer page.

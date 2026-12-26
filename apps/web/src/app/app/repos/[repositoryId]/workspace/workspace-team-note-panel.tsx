@@ -1,10 +1,11 @@
 "use client";
 
 import type { TeamNote } from "@nutshell/server/team-notes";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { WorkspaceTeamNoteEditor } from "./workspace-team-note-editor";
 import { useWorkspaceTeamNotes } from "./workspace-team-notes";
 import { noteControls } from "./workspace-work";
+import { WorkSearch } from "./workspace-work-search";
 import "./workspace-team-note-panel.css";
 
 type NotesClient = ReturnType<typeof useWorkspaceTeamNotes>;
@@ -35,8 +36,8 @@ function NoteForm({ client }: { client: NotesClient }) {
         <WorkspaceTeamNoteEditor content={conflict.note.content} label="Current saved note body" />
       </details>
       <div className="workspace-note-actions">
-        <button type="button" onClick={() => resolveConflict(true)}>Keep edits with version {conflict.note.version}</button>
-        <button type="button" onClick={() => resolveConflict(false)}>Discard edits and load saved version</button>
+        <button type="button" disabled={loading} onClick={() => resolveConflict(true)}>Keep edits with version {conflict.note.version}</button>
+        <button type="button" disabled={loading} onClick={() => resolveConflict(false)}>Discard edits and load saved version</button>
       </div>
     </section>}
     <label>Title<input required value={fields.title} disabled={pending} onChange={(event) => change({ title: event.currentTarget.value })} /></label>
@@ -50,20 +51,21 @@ function NoteForm({ client }: { client: NotesClient }) {
 
 export function WorkspaceTeamNotePanel() {
   const client = useWorkspaceTeamNotes();
-  const { data, selected, editor, loading, pending, error, status, refresh } = client;
+  const { data, selected, editor, loading, pending, error, status, navigation } = client;
   const [deleting, setDeleting] = useState<TeamNote | null>(null);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  const activate = useEffectEvent(() => void navigation.activate());
+  useEffect(() => { activate(); }, []);
 
   const actions = data && selected && noteControls(data, selected);
-  const confirmDelete = selected && deleting?.id === selected.id && deleting.version === selected.version ? deleting : null;
+  const confirmDelete = deleting === selected ? deleting : null;
 
   return <section className="workspace-notes-panel" aria-label="Team notes">
     <header className="workspace-notes-header">
       <div><h1>Team notes</h1><p>Shared in this repository workspace</p></div>
       <div className="workspace-note-actions">
         {data && <>
-          <button type="button" disabled={pending || loading} onClick={() => void refresh()}>Refresh notes</button>
+          <button type="button" disabled={pending || loading || Boolean(editor)} onClick={() => void navigation.refresh()}>Refresh notes</button>
           {noteControls(data).edit && <button type="button" disabled={pending || loading} onClick={() => { setDeleting(null); client.edit(); }}>New note</button>}
         </>}
       </div>
@@ -72,20 +74,19 @@ export function WorkspaceTeamNotePanel() {
     {error && <p className="workspace-note-message" role="alert">{error}</p>}
     {!data ? (
       loading || !error ? <p className="workspace-note-message" role="status">Loading team notes…</p>
-        : <div className="workspace-note-message"><button type="button" onClick={() => void refresh()}>Retry notes</button></div>
+        : <div className="workspace-note-message"><button type="button" onClick={() => void navigation.refresh()}>Retry notes</button></div>
     ) : <>
-      {data.truncated && <p className="workspace-note-message">Showing {data.notes.length} recent notes.</p>}
+      <WorkSearch data={data} navigation={navigation} locked={pending || Boolean(editor)} loading={loading} />
       <div className="workspace-notes-main">
-        <aside className="workspace-note-list">
+        <aside className="workspace-note-list" key={data.notes[0]?.id}>
           <ul role="list" aria-label="Repository notes">
             {data.notes.map((note) => <li key={note.id}>
-              <button type="button" aria-label={note.title} aria-pressed={selected?.id === note.id}
+              <button type="button" aria-label={note.title} aria-pressed={selected?.id === note.id} disabled={pending || loading}
                 onClick={() => { setDeleting(null); client.select(note.id); }}>
                 <span>{note.title}</span><small>Version {note.version}</small>
               </button>
             </li>)}
           </ul>
-          {!data.notes.length && <p>No repository notes.</p>}
         </aside>
         {editor ? <NoteForm client={client} /> : selected && <section className="workspace-note-detail" aria-label="Selected note">
           <div className="workspace-note-detail-heading"><h2>{selected.title}</h2><span>Version {selected.version}</span></div>

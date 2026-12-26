@@ -9,7 +9,8 @@ import { WorkspaceTaskPanel } from "./workspace-task-panel";
 import { fieldsFor, requestFields, useWorkspaceTasks } from "./workspace-tasks";
 import { WorkspaceTeamNotePanel } from "./workspace-team-note-panel";
 import { useWorkspaceTeamNotes } from "./workspace-team-notes";
-import { matchesProvider, noteControls, taskControls, taskHref, taskSelection, taskTarget, teamMutation } from "./workspace-work";
+import { firstWorkPage, matchesProvider, noteControls, taskControls, taskHref, taskSelection, taskTarget, teamMutation, workPageRequest } from "./workspace-work";
+import { WorkSearch } from "./workspace-work-search";
 
 vi.mock("./workspace-tasks", async (original) => ({
   ...await original<typeof import("./workspace-tasks")>(), useWorkspaceTasks: vi.fn(),
@@ -46,12 +47,18 @@ function notes(role?: WorkspaceRole): TeamNoteList {
     notes: [note], truncated: false };
 }
 
+function navigation() {
+  return {
+    filters: {}, query: "", setQuery: vi.fn(), page: 1, search: vi.fn(), move: vi.fn(), activate: vi.fn(), refresh: vi.fn(),
+  };
+}
+
 function panel(role: WorkspaceRole, selected: TeamTask | null, edit = false) {
   const fields = fieldsFor("user", selected ?? undefined);
   vi.mocked(useWorkspaceTasks).mockReturnValue({
     data: tasks(role), selected, editor: edit ? { task: selected, baseline: fields, fields, conflict: null } : null,
     missing: false, loading: false, error: "", status: "", pending: false, deleteConfirmation: null,
-    load: vi.fn(), select: vi.fn(), edit: vi.fn(), change: vi.fn(), cancel: vi.fn(), resolveConflict: vi.fn(),
+    navigation: navigation(), select: vi.fn(), edit: vi.fn(), change: vi.fn(), cancel: vi.fn(), resolveConflict: vi.fn(),
     save: vi.fn(), confirmDelete: vi.fn(), cancelDelete: vi.fn(), remove: vi.fn(),
   });
   return renderToStaticMarkup(<WorkspaceTaskPanel data={repository} onOpen={vi.fn()} />);
@@ -89,7 +96,7 @@ describe("connected workspace collaboration", () => {
     expect(requestFields(fieldsFor("user")).assigneeId).toBe("user");
     expect(requestFields(fieldsFor("user", task)).assigneeId).toBeNull();
     expect(taskControls(tasks("member"), null, "").status).toBe(false);
-    const editor = panel("member", null, true).split('<form')[1]!;
+    const editor = panel("member", null, true).split('aria-label="New task"')[1]!;
     expect(editor).toContain('value="">Unassigned');
     expect(editor).toContain('value="user" selected="">GitHub user 7101');
     expect(editor).not.toMatch(/GitHub user 710[23]/u);
@@ -122,7 +129,7 @@ describe("connected workspace collaboration", () => {
     expect(markup).not.toMatch(/New task|Edit task|Delete task/u);
     vi.mocked(useWorkspaceTeamNotes).mockReturnValue({
       data: notes("viewer"), selected: note, editor: null, loading: false, pending: false, dirty: false,
-      error: "", status: "", refresh: vi.fn(), select: vi.fn(), edit: vi.fn(), change: vi.fn(), resolveConflict: vi.fn(),
+      error: "", status: "", navigation: navigation(), select: vi.fn(), edit: vi.fn(), change: vi.fn(), resolveConflict: vi.fn(),
       cancel: vi.fn(), save: vi.fn(), remove: vi.fn(),
     });
     const markupNotes = renderToStaticMarkup(<WorkspaceTeamNotePanel />);
@@ -140,5 +147,64 @@ describe("connected workspace collaboration", () => {
     expect(taskSelection([task], taskTarget([task.id, task.id]))).toEqual({ selected: null, missing: true });
     expect(taskSelection([task], taskTarget("invalid"))).toEqual({ selected: null, missing: true });
     expect(taskSelection([task], taskTarget(undefined))).toEqual({ selected: null, missing: false });
+  });
+});
+
+describe("private work search", () => {
+  it("keeps the pinned task order for every continuation and drops it when filters change", () => {
+    const first = firstWorkPage({}, task.id);
+    const url = "/tasks?task=" + task.id;
+    expect(workPageRequest("/tasks", first, sessionRef)).toMatchObject({ url, init: { cache: "no-store" } });
+    const next = workPageRequest("/tasks", { ...first, cursors: ["second", "third"] }, sessionRef);
+    expect(next.url).toBe("/tasks/search");
+    expect(JSON.parse(String(next.init.body))).toEqual({ cursor: "third", focusTaskId: task.id });
+    expect(new Headers(next.init.headers).get("x-nutshell-session")).toBe(sessionRef);
+    const filtered = firstWorkPage({ status: "done", q: "  % private  ", assignee: "unassigned" }, task.id);
+    const searched = workPageRequest("/tasks", filtered, sessionRef);
+    expect(searched.url).toBe("/tasks/search");
+    expect(searched.init).toMatchObject({ method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error" });
+    expect(JSON.parse(String(searched.init.body))).toEqual({ q: "% private", status: "done", assignee: "unassigned" });
+    expect(workPageRequest("/tasks", firstWorkPage({ q: " " })).url).toBe("/tasks");
+  });
+
+  it("sends a local date for relative deadlines and retains it across pages", () => {
+    const date = new Date(2032, 1, 29, 23, 59);
+    for (const deadline of ["today", "upcoming", "overdue", "none"] as const) {
+      const first = firstWorkPage({ deadline }, undefined, date);
+      const next = workPageRequest("/tasks", { ...first, cursors: ["next"] });
+      expect(JSON.parse(String(next.init.body))).toEqual({
+        deadline, cursor: "next", ...(deadline === "none" ? {} : { today: "2032-02-29" }),
+      });
+    }
+    const result = workPageRequest("/notes", firstWorkPage({ q: "caption" }));
+    expect(result.url).toBe("/notes/search");
+    expect(JSON.parse(String(result.init.body))).toEqual({ q: "caption" });
+    expect(new Headers(result.init.headers).has("x-nutshell-session")).toBe(false);
+  });
+
+  it("offers paging to readers, names the page and prevents navigation during edits", () => {
+    const first = renderToStaticMarkup(<WorkSearch data={{ ...tasks("viewer"), truncated: true, nextCursor: "second" }}
+      navigation={navigation()} locked={false} loading={false} />);
+    expect(first).toContain('aria-label="Search tasks"');
+    expect(first).toContain("1 task on page 1");
+    expect(first).toMatch(/aria-label="Previous tasks"[^>]* disabled/u);
+    expect(first).not.toMatch(/aria-label="Next tasks"[^>]* disabled/u);
+    const last = renderToStaticMarkup(<WorkSearch data={notes("member")}
+      navigation={{ ...navigation(), page: 2, filters: { q: "<text>" }, query: "<text>" }} locked loading={false} />);
+    expect(last).toContain("1 note on page 2 for “&lt;text&gt;”");
+    expect(last).toContain('aria-label="Clear note search"');
+    expect(last).toMatch(/aria-label="Search notes"[^>]* disabled/u);
+    expect(last).toMatch(/aria-label="Previous notes"[^>]* disabled/u);
+    expect(last).toMatch(/aria-label="Next notes"[^>]* disabled/u);
+    expect(last).not.toContain("Task status");
+  });
+
+  it("keeps pending text on screen and distinguishes an empty later page from an empty workspace", () => {
+    const html = renderToStaticMarkup(<WorkSearch data={{ ...notes("viewer"), notes: [] }}
+      navigation={{ ...navigation(), page: 2, query: "unsubmitted" }} locked={false} loading={false} />);
+    expect(html).toContain("This page is empty.");
+    expect(html).not.toContain("No repository notes");
+    expect(html).toContain("Press Enter to search");
+    expect(html).toMatch(/aria-label="Previous notes"[^>]* disabled/u);
   });
 });
