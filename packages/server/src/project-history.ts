@@ -63,5 +63,5 @@ export function projectHistory(
     });
     publications.push({ revision, sourceDigest: tree.sourceDigest ?? null, snapshot, changes });
   }
-  return { ok: true, publications, mappedSources: mapped ?? null };
+  return { ok: true, publications, mappedSources: mapped ? [...mapped] : null };
 }

@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: visual-history-continuity
-task_state: in_progress
-task_revision: 241
+task_state: pr_open
+task_revision: 243
 repository_id: 1467144605
 branch: feature/visual-history-continuity
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 49
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/49
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -20,15 +20,15 @@ cleanup_pr_url: null
 
 ## Context
 
-Preserve private visual comparisons when multiple changes reach the default branch between observations. Keep Product Map preview reads lightweight and permission checked.
+Preserve private visual comparisons when multiple changes reach the default branch between observations. Keep Product Map preview reads lightweight and permission checked. Let Owners compare a pending visual change on an exact PR head with the current accepted baseline.
 
 ## Decision
 
-Use verified first-parent ancestry and the existing connection, projection and image authorization. Do not publish interim states as the current workspace. The lead owns projection, publication and integration. Delegates own adapter traversal, private thumbnails and controlled browser evidence.
+Use verified first-parent ancestry and the existing connection, projection and image authorization. Do not publish interim states as the current workspace. The lead owns projection, publication, private review service and integration. Delegates own adapter traversal, private previews and controlled browser evidence.
 
 ## Consequences
 
-PR #48 and its one-file reset are confirmed. Source access and draft PR preflight passed. Exercise delayed sync, gaps and recovery with isolated providers. No deployment or use of live customer credentials.
+Draft PR #49 has passing isolated checks for projection and provider traversal. Verify the complete worker, private previews, an exact PR comparison, and recovery on isolated infrastructure. No deployment or use of live customer credentials.
 
 ## Affected files
 

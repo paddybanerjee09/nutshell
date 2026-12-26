@@ -52,6 +52,7 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 
 | Area | Evidence class | Result |
 | --- | --- | --- |
+| GitHub history worker | Controlled GitHub and isolated PostgreSQL | The scoped serial run passed 40 tests across github-live-runtime, github-app-repository, project-history and mapped-sources. Checked current-head publication, supersession, revocation during reads, immutable records, replay and projection order. Separate adapter tests exercised missing and cyclic ancestry, bounds and side branches. |
 | Private visual previews | Isolated API, component and raster tests | 31 tests passed. Private WebP previews fit within 640 × 440, preserve proportions, strip metadata and never enlarge. Separate original reads and invalid, cross-site and arbitrary transform requests were checked. |
 | Delayed history projection | Local Vitest | Eight tests passed across project-history and mapped-sources. Two implementation and metadata pairs kept distinct introducing revisions, original notes and source digests. Also checked correction order, withdrawn records, invalid heads and unknown ancestry. Worker integration is separate. |
 | Source cleanup | GitHub source | [PR #48](https://github.com/paddybanerjee09/nutshell/pull/48) passed the trusted status and three checks at `02570cd`, merged at `0eaab9f`. Verified guarded child `f5d9867` changed only CURRENT_TASK to idle revision 240. |
