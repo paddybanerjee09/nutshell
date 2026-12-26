@@ -21,6 +21,52 @@ async function checkWidth(page: Page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
 }
 
+async function sendWithHeldResponse(page: Page) {
+  const endpoint = app + "/api/auth/email-otp/send-verification-otp";
+  const gate = Promise.withResolvers<void>();
+  let attempts = 0;
+  await page.route(endpoint, async (route) => {
+    if (++attempts > 1) return route.abort();
+    const response = await route.fetch({ maxRedirects: 0 });
+    await gate.promise;
+    await route.fulfill({ response });
+  });
+  try {
+    const address = page.getByLabel("Email address");
+    await Promise.all([page.waitForRequest(endpoint), address.press("Enter")]);
+    await page.getByRole("status").filter({ hasText: "Sending code…" }).waitFor();
+    const sending = page.getByRole("button", { name: "Sending…", exact: true });
+    assert.ok(await sending.isDisabled());
+    assert.ok(!await address.isEditable());
+    await sending.press("Enter");
+    await checkWidth(page);
+  } finally {
+    gate.resolve();
+  }
+  await page.getByLabel("One-time code").waitFor();
+  assert.equal(attempts, 1);
+  await page.unroute(endpoint);
+}
+
+async function checkViewerHelp(page: Page) {
+  const field = page.getByLabel("One-time code");
+  const help = page.locator("details.email-viewer-help");
+  const summary = help.locator("summary");
+  const address = help.getByText(viewer, { exact: true });
+  await field.press("Shift+Tab");
+  assert.ok(await summary.evaluate((element) => element === document.activeElement));
+  await page.keyboard.press("Enter");
+  await address.waitFor();
+  await help.getByText(".local/account-review/viewer-key.txt", { exact: true }).waitFor();
+  assert.ok((await help.innerText()).includes("separate browser profile"));
+  assert.equal(await help.locator("a").count(), 0);
+  await checkWidth(page);
+  await page.keyboard.press("Space");
+  await address.waitFor({ state: "hidden" });
+  await page.keyboard.press("Tab");
+  assert.ok(await field.evaluate((element) => element === document.activeElement));
+}
+
 async function readCode(inbox: Page, viewerKey: string, email: string) {
   await inbox.goto("/");
   const messages = inbox.locator("article[data-message]");
@@ -68,10 +114,16 @@ export async function verifyAccountReview(viewerKey: string): Promise<void> {
         stage = journey + " code request";
         const address = page.getByLabel("Email address");
         await address.fill(email);
-        await address.press("Enter");
+        if (signup) await address.press("Enter");
+        else {
+          stage = journey + " pending code request";
+          await sendWithHeldResponse(page);
+        }
         const field = page.getByLabel("One-time code");
         await field.waitFor();
         await checkWidth(page);
+        stage = journey + " local viewer keyboard help";
+        await checkViewerHelp(page);
         stage = journey + " protected mail viewer";
         const otp = await readCode(inbox, viewerKey, email);
         stage = journey + " code verification";

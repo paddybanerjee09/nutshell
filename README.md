@@ -4,7 +4,7 @@
 
 A web app for individuals or teams to visualize, understand, and collaborate on AI-assisted GitHub projects.
 
-Start with a new account in private local review. The separate alpha harness is for automated tests and design review.
+Start with a new account in [private local review](nutshell-vault/runs/PRIVATE_RELEASE.md). The separate alpha harness is for automated tests and design review.
 
 | Capability | Verification |
 | --- | --- |
@@ -26,7 +26,7 @@ pnpm install --frozen-lockfile
 pnpm review
 ```
 
-Open [Nutshell](https://127.0.0.1:3443), choose **Get started**, then **Continue with email**. Request a code for a test address. Open the [local viewer](https://127.0.0.1:3444) in a separate browser profile and enter the key from `.local/account-review/viewer-key.txt`. Check the local certificate fingerprint printed at startup. Keep the key private. No external mail is sent. Stop with `pnpm review:stop` in another terminal.
+Open [Nutshell](https://127.0.0.1:3443), choose **Get started**, then **Continue with email**. Request a code for a test address. Open the [local viewer](https://127.0.0.1:3444) in a separate browser profile and enter the key from `.local/account-review/viewer-key.txt`. If a browser warns, stop and check local certificate trust before entering data. Check all services with `pnpm review:health`. Keep the key private. No external mail is sent. Stop with `pnpm review:stop` in another terminal.
 
 Accounts persist in an isolated PostgreSQL cluster with no sample data. Open **Account settings** to edit your profile, set your time zone, verify a first email address after GitHub signup or sign out another browser. [Linked account review](nutshell-vault/workflows/LOCAL_SETUP.md#linked-account-review) requires fresh GitHub sign-in after each email login. The first connecting repository administrator becomes Owner. Other users need an invitation and current GitHub read access. Run `node scripts/review.ts verify-linked` with the review service stopped to exercise the two-account flow locally with controlled GitHub responses. The [GitHub-only configuration](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) is separate. Genuine provider testing remains pending.
 
@@ -87,7 +87,7 @@ The entry page includes a synthetic editor and graph demo. **Open full demo** gi
 
 Run `pnpm alpha:verify` on the dedicated test database. `pnpm alpha:verify --webpack` runs the complete verifier with Next.js's Webpack build. Use this option if Windows runs out of native memory in Turbopack. Run `pnpm alpha:reset` to restore its generated fixture scenario once verification has stopped. `pnpm alpha:stop` stops the interactive web and worker. The [setup guide](nutshell-vault/workflows/LOCAL_SETUP.md) includes Playwright installation and local operations.
 
-The [acceptance ledger](nutshell-vault/runs/ACCEPTANCE.md) records local, simulated-provider, live-provider, and source PR evidence. The configured live GitHub mode supports verified setup, indexed browsing, reconciliation, signed revocation, and exact-head Checks. Shared tasks and team notes use workspace roles. Markdown editing and proposals are available in local-alpha mode. Actual OAuth consent, installation, and disposable GitHub repository operations require the resources and authorization described in the [GitHub setup guide](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately).
+The [acceptance ledger](nutshell-vault/runs/ACCEPTANCE.md) records local, simulated-provider, live-provider, and source PR evidence. The configured live GitHub mode supports verified setup, indexed browsing, reconciliation, signed revocation, and exact-head Checks. Shared tasks and team notes use workspace roles. Connected Markdown editing and PRs have been tested with controlled GitHub responses. The isolated alpha has its own simulated proposal flow. Actual OAuth consent, installation, and disposable GitHub repository operations require the resources and authorization described in the [GitHub setup guide](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately).
 
 ## Start the first megarun
 

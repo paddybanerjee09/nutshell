@@ -1,5 +1,5 @@
 import { execFileSync, fork, type ChildProcess } from "node:child_process";
-import { generateKeyPairSync, randomBytes, X509Certificate } from "node:crypto";
+import { createPrivateKey, generateKeyPairSync, randomBytes, X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { loadConfig } from "@nutshell/server/config";
 import { migrateLiveDatabase } from "@nutshell/server/setup";
 import { startAccountPostgres } from "./account-postgres.ts";
+import { reviewHealth, startReviewHealth } from "./review-health.ts";
 
 const local = resolve(".local");
 const lock = join(local, "account-review.lock");
@@ -65,7 +66,9 @@ function certificate(directory: string) {
     ], { stdio: "ignore", windowsHide: true, timeout: 30_000, env: environment });
   }
   if (!lstatSync(key).isFile()) throw new Error();
-  return read(cert);
+  const chain = read(cert);
+  if (!new X509Certificate(chain).checkPrivateKey(createPrivateKey(read(key)))) throw new Error();
+  return chain;
 }
 
 function checkBuild(build: boolean) {
@@ -86,6 +89,9 @@ async function run() {
   const shutdown = new AbortController();
   const stopFile = stopPath(id);
   const children = new Map<ChildProcess, Promise<number | null>>();
+  const retiring = new WeakSet<ChildProcess>();
+  let monitor: ReturnType<typeof startReviewHealth> | undefined;
+  const syncScript = "apps/worker/src/main.ts";
   const stop = () => shutdown.abort();
   let db: Awaited<ReturnType<typeof startAccountPostgres>> | undefined;
   let failed = false;
@@ -96,14 +102,15 @@ async function run() {
       ? ["--import", pathToFileURL(resolve("scripts/controlled-identity-provider.ts")).href] : [];
     const child = fork(script, args, { env, execArgv, stdio: ["ignore", "inherit", "inherit", "ipc"] });
     children.set(child, new Promise(resolve => child.once("close", resolve)));
+    if (script === syncScript) monitor?.attach(child);
     child.on("error", () => {
-      if (!shutdown.signal.aborted) {
+      if (!shutdown.signal.aborted && !retiring.has(child)) {
         failed = true;
         stop();
       }
     });
     child.once("exit", () => {
-      if (!shutdown.signal.aborted) {
+      if (!shutdown.signal.aborted && !retiring.has(child)) {
         failed = true;
         stop();
       }
@@ -111,6 +118,21 @@ async function run() {
     const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(90_000)]);
     const [ready] = await once(child, "message", { signal });
     if (ready !== "ready" && ready?.type !== "ready") throw new Error();
+    return child;
+  }
+
+  async function retire(child: ChildProcess) {
+    const closed = children.get(child);
+    if (!closed) throw new Error();
+    retiring.add(child);
+    const deadline = setTimeout(() => child.kill("SIGKILL"), 12_000);
+    try {
+      if (child.connected) child.send(child.spawnargs.includes(syncScript) ? { type: "shutdown" } : "stop", () => {});
+      if (await closed !== 0) throw new Error();
+    } finally {
+      clearTimeout(deadline);
+      children.delete(child);
+    }
   }
 
   mkdirSync(local, { recursive: true, mode: 0o700 });
@@ -152,24 +174,50 @@ async function run() {
     phase = "account configuration and migrations";
     const config = loadConfig(web);
     await migrateLiveDatabase(config.databaseUrl);
+    if (config.mode !== "live") throw new Error();
+    monitor = startReviewHealth(directory, id, Boolean(config.githubApp));
     phase = "mail worker on port 3444";
     console.log("Starting the local mail worker and HTTPS server…");
     await launch("apps/worker/src/review.ts", [], common);
-    if (config.mode === "live" && config.githubApp) {
+    let sync: ChildProcess | undefined;
+    if (config.githubApp) {
       phase = "connected repository sync worker";
-      await launch("apps/worker/src/main.ts", [], web);
+      sync = await launch(syncScript, [], web);
     }
     phase = "HTTPS server and database health on port 3443";
     await launch("apps/web/src/serve.ts", ["--account-review"], web);
+    phase = "private review health checks";
+    async function verifyServices() {
+      const deadline = Date.now() + 45_000;
+      do {
+        shutdown.signal.throwIfAborted();
+        const status = await reviewHealth(directory);
+        if (status.web === "ready" && status.database === "ready" && status.mail === "ready" &&
+          status.worker === (sync ? "ready" : "disabled")) return;
+        await delay(750, undefined, { signal: shutdown.signal });
+      } while (Date.now() < deadline);
+      throw new Error();
+    }
+    await verifyServices();
     if (verifier) {
       phase = "isolated browser verification";
       const browsers = join(local, "playwright-preflight/browsers");
       if (existsSync(browsers)) process.env.PLAYWRIGHT_BROWSERS_PATH ??= browsers;
       if (linkedTest) {
-        const { verifyLinkedBrowser } = await import("./verify-linked-browser.ts");
-        if (config.mode !== "live" || !config.githubApp) throw new Error();
+        const { verifyLinkedBrowser, verifyRevokedInstallation } = await import("./verify-linked-browser.ts");
+        if (!config.githubApp) throw new Error();
+        const restartSync = async (whileStopped: () => Promise<void>) => {
+          if (!sync || !linkedTest || !verifier) throw new Error();
+          await retire(sync);
+          sync = undefined;
+          const stopped = await reviewHealth(directory);
+          if (stopped.worker !== "unavailable") throw new Error("Worker health after stop");
+          await whileStopped();
+          sync = await launch(syncScript, [], web);
+          await verifyServices();
+        };
         await verifyLinkedBrowser(viewerKey, visualTest || workTest
-          ? { directory, webhookKey: config.githubApp.webhookSecret, workOnly: workTest } : undefined);
+          ? { directory, webhookKey: config.githubApp.webhookSecret, workOnly: workTest, restartSync } : undefined);
         if (failed) throw new Error();
         console.log("Passed GitHub linking, fresh proof, workspace invitations, roles and removal with controlled responses.");
         if (visualTest) {
@@ -177,6 +225,8 @@ async function run() {
           const { verifyAccountBackup } = await import("./verify-account-backup.ts");
           await verifyAccountBackup(directory, true);
           console.log("Verified restored accepted changes, private image hashes and active membership.");
+          phase = "controlled installation and identity revocation";
+          await verifyRevokedInstallation(config.githubApp.webhookSecret);
         }
         return;
       }
@@ -199,22 +249,14 @@ async function run() {
     stop();
     clearInterval(watch);
     try {
-      const results = await Promise.allSettled(Array.from(children, async ([child, closed]) => {
-        const deadline = setTimeout(() => child.kill("SIGKILL"), 12_000);
-        try {
-          if (child.connected) child.send(child.spawnargs.includes("apps/worker/src/main.ts") ? { type: "shutdown" } : "stop", () => {});
-          if (await closed !== 0) throw new Error();
-        } finally {
-          clearTimeout(deadline);
-        }
-      }));
+      const results = await Promise.allSettled(Array.from(children.keys(), retire));
       if (results.some(r => r.status === "rejected")) {
         console.error("A private review service exited abnormally.");
         process.exitCode = 1;
       }
     } finally {
       try {
-        await db?.stop();
+        try { monitor?.close(); } finally { await db?.stop(); }
       } finally {
         if (read(lock) === id) unlinkSync(lock);
         if (existsSync(stopFile) && read(stopFile) === id) unlinkSync(stopFile);
@@ -243,7 +285,8 @@ try {
   else throw new Error();
   console.log("Nutshell account review stopped.");
 } catch (error) {
-  const detail = error instanceof Error && /^Account review failed during [A-Za-z -]+\.$/u.test(error.message) ? error.message : "";
+  const detail = error instanceof Error &&
+    /^(?:Account review|Controlled revocation review) failed during [A-Za-z -]+\.$/u.test(error.message) ? error.message : "";
   console.error("Nutshell could not complete " + phase + ".", detail);
   process.exitCode = 1;
 }

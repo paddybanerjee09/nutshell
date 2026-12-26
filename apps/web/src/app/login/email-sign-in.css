@@ -12,6 +12,20 @@
 .email-continue svg { color: var(--ns-icon); flex: none; }
 .email-continue:is(:hover, :focus-visible) svg { color: var(--ns-text); }
 .email-note { color: var(--ns-muted); margin-top: 14px; }
+.email-viewer-help { margin-block: -12px 12px; }
+.email-viewer-help summary { cursor: pointer; min-height: 44px; padding-block: 12px; }
+.email-viewer-help p { margin: 0 0 12px; color: var(--ns-muted); }
+.email-viewer-help code {
+  display: block;
+  margin-top: 6px;
+  padding: 6px 10px;
+  color: var(--ns-text);
+  font: var(--ns-font-size-ui-dense)/1.5 var(--ns-font-mono);
+  background: var(--ns-code-surface);
+  border: var(--ns-border-width) solid var(--ns-border-alt);
+  border-radius: var(--ns-radius-input);
+  user-select: all;
+}
 .email-entry label { display: grid; gap: 6px; }
 .email-entry input {
   min-width: 0;
