@@ -20,7 +20,8 @@ export const maxFileBytes = 256 * 1024;
 const maxArchiveHeaderBytes = 16 * 1024;
 export const maxSnapshotBytes = 4 * 1024 * 1024;
 export const gitTimeout = 15_000;
-export const gitEnvironment = { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" };
+export const gitEnvironment: NodeJS.ProcessEnv = { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" };
+for (const key of Object.keys(gitEnvironment)) if (key.toUpperCase() === "NUTSHELL_AGENT_TOKEN") delete gitEnvironment[key];
 const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 type SnapshotFiles = {
