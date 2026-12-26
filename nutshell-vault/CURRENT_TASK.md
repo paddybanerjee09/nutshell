@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: personal-data-downloads
-task_state: pr_open
-task_revision: 253
+task_state: ready_for_review
+task_revision: 254
 repository_id: 1467144605
 branch: feature/personal-data-downloads
 base_branch: main
@@ -28,7 +28,7 @@ Separate account and workspace authority. Recheck current sessions, GitHub acces
 
 ## Consequences
 
-PR #51 has verified profile, workspace and conversation services. The focused application tests passed. Finish the controlled file and access checks on both account modes, complete the suite and recheck the exact source PR. No deployment or change to data retention.
+The product changes in PR #51 passed local application, database, browser and recovery checks. The ordinary HTTPS app and local viewer are running. Confirm the final GitHub status and the tested head in PR metadata before any authorized merge. Keep this task active until the exact merge is confirmed and complete guarded cleanup afterward. The app remains undeployed. No retention or provider settings changed.
 
 ## Affected files
 
