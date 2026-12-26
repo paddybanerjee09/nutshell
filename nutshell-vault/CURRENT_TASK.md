@@ -4,8 +4,8 @@ date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
 task_id: rc-linked-identities
-task_state: in_progress
-task_revision: 180
+task_state: ready_for_review
+task_revision: 181
 repository_id: 1467144605
 branch: feature/rc-linked-identities
 base_branch: main
@@ -28,7 +28,7 @@ Use the [approved flow](decisions/2026-12-25-account-and-workspace-access.md) an
 
 ## Consequences
 
-Draft #35 is open. Linked identity, runtime, membership and entry checks passed (72 tests). Next, verify the optimized browser journey and return the private launcher to normal email review. Genuine provider use remains deferred.
+PR #35 is open. Lint, type checks, 72 tests, the production build and controlled desktop and narrow Firefox linking passed. Ordinary email review restarted and passed fresh browser checks. Confirm final source status and merge authorization before merging. Verify the exact merge before guarded cleanup. Genuine provider use remains deferred.
 
 ## Affected files
 

@@ -67,6 +67,14 @@ For verification, stop the interactive service, install Firefox with `pnpm exec 
 
 To back up local review, stop it cleanly and copy the entire `.local/account-review` directory to private encrypted storage. This includes the PostgreSQL data, password, TLS private key, viewer key and session secret. Never share it. For rollback, stop the service, preserve the current directory under a different private name, restore a complete stopped copy using the matching PostgreSQL major version and matching source revision, and rebuild with `pnpm review`. Check health and sign in again. Do not combine older schema code with a newer migrated cluster. For a clean start, preserve the stopped directory and start with the original path absent. No automatic deletion of accounts or verification clusters occurs.
 
+### Linked account review
+
+For the controlled journey, stop an existing review instance first. Run `node scripts/review.ts verify-linked` with the prerequisites above. It creates a separate verification cluster, temporary credentials and two independent Firefox sessions. A browser route supplies the consent response. The verification web process alone loads a [controlled provider](../../scripts/controlled-identity-provider.ts) for token exchange and profile reads. This is not live GitHub evidence. An unchanged real-account build also supports `node scripts/review.ts verify-linked --built`.
+
+The owner deferred genuine GitHub testing. Only after explicit authorization for a product App and test repository, use the separate `node scripts/review.ts --github` launch option with the five `GITHUB_APP_*` settings described below in a private `.local/account-review/github.env` file. Keep credentials out of chat, logs, source control and process arguments. Use the exact callback `https://127.0.0.1:3443/api/auth/callback/github`. Neither ordinary `pnpm review` nor the verifier loads this file. No tunnel or external email is configured.
+
+Choose **Link GitHub** after email sign-in or **Continue with GitHub** from the login page. Check the GitHub handle and numeric ID before accepting. Confirmation rotates the session. Closing the preview does not associate accounts. A conflicting link requires sign-in to the original account. A GitHub-first user does not yet have an independently verified email address. Each new email session must confirm GitHub again before discovery or workspace access. Linked review currently requires an existing active membership to open a workspace. Ownership setup, invitations and the repository sync worker are separate from the identity launcher.
+
 ### Start the local runtime
 
 Start your PostgreSQL server first. For this checkout use the portable startup command above. For another local installation, set `DATABASE_URL` and `TEST_DATABASE_URL` for `nutshell_alpha` and `nutshell_alpha_test` on loopback. Use an account that can create these dedicated databases and apply migrations, or provision both databases in advance.
@@ -120,7 +128,7 @@ Stop the interactive web and worker before taking a matched database and media b
 
 ### Configure the product runtime separately
 
-The [private review decision](../decisions/2026-12-25-private-integration-review.md) defines the planned loopback callback and the local mail viewer. The following describes the existing GitHub-only adapter. Live access remains deferred. Do not expose a public webhook URL or combine the GitHub adapter with captured email.
+The [private review decision](../decisions/2026-12-25-private-integration-review.md) defines the loopback callback and the local mail viewer. The following describes the existing GitHub-only adapter. Live access remains deferred. Do not expose a public webhook URL. The GitHub-only adapter cannot use the dedicated account review database.
 
 The ordinary web build targets real accounts. The explicit alpha harness supplies both `NUTSHELL_MODE=local-alpha` and `NUTSHELL_DEPLOYMENT=local` for a fixture build. Do not mix these outputs. Rebuild after switching modes, including after `alpha:verify`. The web build inlines only its target, never an App credential. Configuration errors or a mismatched target deny access. A production build alone cannot validate actual GitHub consent.
 

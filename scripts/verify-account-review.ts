@@ -4,6 +4,7 @@ import type { Browser, Page } from "playwright";
 
 const app = "https://127.0.0.1:3443";
 const viewer = "https://127.0.0.1:3444";
+export { isolatedPage, readCode, checkWidth };
 
 async function isolatedPage(browser: Browser, origin: typeof app | typeof viewer, narrow = false) {
   // Cookies are shared across ports on one host. Keep the viewer in its own context.

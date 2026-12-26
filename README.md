@@ -17,7 +17,7 @@ pnpm review
 
 Open [Nutshell](https://127.0.0.1:3443), choose **Get started**, then **Continue with email**. Request a code for a test address. Open the [local viewer](https://127.0.0.1:3444) in a separate browser profile and enter the key from `.local/account-review/viewer-key.txt`. Check the local certificate fingerprint printed at startup. Keep the key private. No external mail is sent. Stop with `pnpm review:stop` in another terminal.
 
-Accounts persist in an isolated PostgreSQL cluster with no sample data. The [GitHub-only configuration](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) is separate. Linking and real repository access from email review remain in development.
+Accounts persist in an isolated PostgreSQL cluster with no sample data. [Linked account review](nutshell-vault/workflows/LOCAL_SETUP.md#linked-account-review) adds a confirmation step and requires fresh GitHub sign-in after each email login. Use the controlled verification command for testing. The [GitHub-only configuration](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) is separate. Genuine provider testing and first-owner enrollment remain pending.
 
 ### Run the isolated alpha for tests or design review
 

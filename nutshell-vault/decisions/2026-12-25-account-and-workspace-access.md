@@ -26,7 +26,7 @@ For GitHub-first accounts, identify the user by the stable GitHub ID. Request no
 
 An unlinked user may manage their account. An invited artist without GitHub read access cannot join the workspace, read shared tasks or converse there. Losing read access must also prevent disclosure through notifications, existing connections and asset links. Real accounts must never see or authenticate as test personas.
 
-Email authentication is available for local account review. Linking, independent roles and invitation flows still need implementation and verification. Fixture access remains limited to isolated local testing.
+Email authentication and explicit linking are available for controlled local review. Genuine provider verification, independent roles and invitations remain pending. Fixture access remains limited to isolated local testing.
 
 ## Affected files
 

@@ -1,9 +1,11 @@
 import { execFileSync, fork, type ChildProcess } from "node:child_process";
-import { randomBytes, X509Certificate } from "node:crypto";
+import { generateKeyPairSync, randomBytes, X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { parseEnv } from "node:util";
+import { pathToFileURL } from "node:url";
 import { loadConfig } from "@nutshell/server/config";
 import { migrateLiveDatabase } from "@nutshell/server/setup";
 import { startAccountPostgres } from "./account-postgres.ts";
@@ -14,7 +16,8 @@ function stopPath(id: string) {
   if (!/^[A-Za-z0-9_-]{43}$/u.test(id)) throw new Error();
   return join(local, "account-review-" + id + ".stop");
 }
-const verifier = process.argv[2] === "verify";
+const linkedTest = process.argv[2] === "verify-linked";
+const verifier = process.argv[2] === "verify" || linkedTest;
 const randomKey = () => randomBytes(32).toString("base64url");
 const options = { mode: 0o600, flag: "wx" };
 const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
@@ -32,6 +35,21 @@ function secret(directory: string, name: string) {
   const value = read(path);
   if (!/^[A-Za-z0-9_-]{43}$/u.test(value)) throw new Error();
   return value;
+}
+
+function linkedSettings(directory: string) {
+  if (linkedTest) {
+    const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    return { NUTSHELL_LINKED_REVIEW: "1", GITHUB_APP_CLIENT_ID: "Iv1.controlled", GITHUB_APP_ID: "7111",
+      GITHUB_APP_CLIENT_SECRET: randomKey(), GITHUB_APP_WEBHOOK_SECRET: randomKey(),
+      GITHUB_APP_PRIVATE_KEY: pair.privateKey.export({ type: "pkcs8", format: "pem" }).toString() };
+  }
+  if (process.argv[2] !== "--github") return {};
+  const settings = parseEnv(read(join(directory, "github.env")));
+  const keys = ["GITHUB_APP_ID", "GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_PRIVATE_KEY",
+    "GITHUB_APP_WEBHOOK_SECRET"];
+  if (Object.keys(settings).some(key => !keys.includes(key))) throw new Error();
+  return { ...settings, NUTSHELL_LINKED_REVIEW: "1" };
 }
 
 function certificate(directory: string) {
@@ -72,7 +90,9 @@ async function run() {
 
   async function launch(script: string, args: string[], env: NodeJS.ProcessEnv) {
     shutdown.signal.throwIfAborted();
-    const child = fork(script, args, { env, execArgv: [], stdio: ["ignore", "inherit", "inherit", "ipc"] });
+    const execArgv = linkedTest && script === "apps/web/src/serve.ts"
+      ? ["--import", pathToFileURL(resolve("scripts/controlled-identity-provider.ts")).href] : [];
+    const child = fork(script, args, { env, execArgv, stdio: ["ignore", "inherit", "inherit", "ipc"] });
     children.set(child, new Promise(resolve => child.once("close", resolve)));
     child.on("error", () => {
       if (!shutdown.signal.aborted) {
@@ -114,6 +134,8 @@ async function run() {
     const viewerKey = secret(directory, "viewer-key.txt");
     const authSecret = secret(directory, "session-secret");
     if (viewerKey === authSecret) throw new Error();
+    phase = "private provider selection";
+    const github = linkedSettings(directory);
     phase = "dedicated PostgreSQL startup";
     console.log("Starting isolated PostgreSQL…");
     db = await startAccountPostgres(directory, verifier ? 55441 : 55440);
@@ -121,7 +143,7 @@ async function run() {
       ...environment, NODE_ENV: "production", NUTSHELL_REVIEW_DIRECTORY: directory, NUTSHELL_REVIEW_CAPTURE_KEY: randomKey(),
     };
     const web = {
-      ...common, NEXT_TELEMETRY_DISABLED: "1", NUTSHELL_ACCOUNT_REVIEW: "1", NUTSHELL_MODE: "live",
+      ...common, ...github, NEXT_TELEMETRY_DISABLED: "1", NUTSHELL_ACCOUNT_REVIEW: "1", NUTSHELL_MODE: "live",
       NUTSHELL_DEPLOYMENT: "local", NUTSHELL_ORIGIN: "https://127.0.0.1:3443",
       NUTSHELL_REVIEW_CERT: cert, BETTER_AUTH_SECRET: authSecret, DATABASE_URL: db.url,
     };
@@ -137,6 +159,13 @@ async function run() {
       phase = "isolated browser verification";
       const browsers = join(local, "playwright-preflight/browsers");
       if (existsSync(browsers)) process.env.PLAYWRIGHT_BROWSERS_PATH ??= browsers;
+      if (linkedTest) {
+        const { verifyLinkedBrowser } = await import("./verify-linked-browser.ts");
+        await verifyLinkedBrowser(viewerKey);
+        if (failed) throw new Error();
+        console.log("Passed explicit GitHub linking and fresh session proof with controlled responses.");
+        return;
+      }
       const { verifyAccountReview } = await import("./verify-account-review.ts");
       await verifyAccountReview(viewerKey);
       console.log("Passed desktop signup, protected mail, returning mobile sign-in, fixture denial, sign-out and code reuse refusal.");
@@ -195,7 +224,7 @@ async function requestStop() {
 
 try {
   if (process.argv[2] === "stop") await requestStop();
-  else if (["", "--built", "verify", "verify --built"].includes(process.argv.slice(2).join(" "))) await run();
+  else if (["", "--built", "--github", "verify", "verify --built", "verify-linked", "verify-linked --built"].includes(process.argv.slice(2).join(" "))) await run();
   else throw new Error();
   console.log("Nutshell account review stopped.");
 } catch (error) {

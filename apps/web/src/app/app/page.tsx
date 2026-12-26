@@ -1,37 +1,55 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSession, listRepositories } from "@nutshell/server/runtime";
+import { getIdentityStatus, getSession, listRepositories } from "@nutshell/server/runtime";
 import { SiteHeader } from "../brand";
 import { accountEntry, entryMode } from "../entry-mode";
+import { GitHubSignIn } from "../login/github-sign-in";
+import { githubFailure } from "../login/github-sign-in-request";
 import { GitHubConnections } from "./github-connections";
 import { SignOut } from "./sign-out";
 
 export const metadata: Metadata = { title: "Repositories" };
 export const dynamic = "force-dynamic";
 
-export default async function RepositorySelection() {
+async function emailIdentity(request: Headers, github: boolean) {
+  if (github) return getIdentityStatus(request);
+  const session = await getSession(request);
+  return session && { email: session.user.email, name: session.user.name, linked: false, verified: false };
+}
+
+export default async function RepositorySelection({ searchParams }: { searchParams?: Promise<{ github?: string | string[] }> }) {
   const mode = entryMode();
   if (mode === "unavailable") redirect("/login");
-  if (mode === "live" && !accountEntry().github) {
-    const session = await getSession(await headers());
-    if (!session) redirect("/login");
-    return (
-      <>
-        <SiteHeader><SignOut /></SiteHeader>
-        <main className="content-shell" id="content" tabIndex={-1}>
-          <h1>No repositories yet</h1>
-          <p className="lede" style={{ overflowWrap: "anywhere" }}>Signed in as <bdi>{session.user.email}</bdi>.</p>
-          <section className="repository-setup">
-            <h2>GitHub setup</h2>
-            <p>GitHub is not configured for this private installation. The local mail viewer only works with isolated review accounts.</p>
+  const account = accountEntry();
+  const request = await headers();
+  const failure = account.github ? githubFailure((await searchParams)?.github) : null;
+  if (account.email) {
+    const identity = await emailIdentity(request, account.github);
+    if (!identity) redirect("/login");
+    const { linked, verified } = identity;
+    if (!linked || !verified) {
+      return (
+        <>
+          <SiteHeader><SignOut /></SiteHeader>
+          <main className="content-shell" id="content" tabIndex={-1}>
+            <h1>{linked ? "Confirm your GitHub identity" : "No repositories yet"}</h1>
+            <p className="lede" style={{ overflowWrap: "anywhere" }}>Signed in as <bdi>{identity.email ?? identity.name}</bdi>.</p>
+            {account.github ? <>
+              <p>{linked ? "Sign in with your linked GitHub account to access repositories in this session."
+                : "Link GitHub to check which repositories you can access. You’ll review both identities before linking."}</p>
+              <GitHubSignIn variant="setup" label={linked ? "Sign in with GitHub" : "Link GitHub"} initialFailure={failure} />
+            </> : <section className="repository-setup">
+              <h2>GitHub setup</h2>
+              <p>GitHub is not configured for this private installation. The local mail viewer only works with isolated review accounts.</p>
+            </section>}
             <p>To join a workspace, you’ll need a linked GitHub account with read access to the repository and a Nutshell membership.</p>
-          </section>
-        </main>
-      </>
-    );
+          </main>
+        </>
+      );
+    }
   }
-  const repositories = await listRepositories(await headers()).catch(() => undefined);
+  const repositories = await listRepositories(request).catch(() => undefined);
   if (repositories === null) redirect("/login");
 
   return (
@@ -39,10 +57,14 @@ export default async function RepositorySelection() {
       <SiteHeader><SignOut /></SiteHeader>
       <main className="content-shell" id="content" tabIndex={-1}>
         <h1>Repositories</h1>
+        {failure && <p role="alert">{failure}</p>}
         {repositories === undefined ? (
           <p className="lede" role="alert">Repository access is unavailable. Try again later.</p>
         ) : repositories.length === 0 ? (
-          mode === "live" ? <>
+          account.email ? <>
+            <p className="lede">No repositories are available yet.</p>
+            <p>Check where the Nutshell GitHub App is installed. You’ll choose a repository before connecting it.</p>
+          </> : mode === "live" ? <>
             <p className="lede">No repositories are available to this GitHub account.</p>
             <p>Reconnect GitHub to renew authorization, or check the repository association with your workspace coordinator.</p>
             <a className="back-link" href="/login">Reconnect GitHub</a>

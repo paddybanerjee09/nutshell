@@ -1,38 +1,47 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import { useRef, useState } from "react";
 import { useHydrated } from "../use-hydrated";
-import { requestGitHubSignIn } from "./github-sign-in-request";
+import { githubFailure, requestGitHubSignIn } from "./github-sign-in-request";
 
-export function GitHubSignIn({ initialFailure = false }: { initialFailure?: boolean }) {
+export function GitHubSignIn({ initialFailure = null, label = "Continue with GitHub", variant = "quiet" }: {
+  initialFailure?: string | null;
+  label?: string;
+  variant?: "choice" | "setup" | "quiet";
+}) {
   const hydrated = useHydrated();
+  const control = useRef<HTMLButtonElement>(null);
   const running = useRef(false);
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(initialFailure);
+  const [failure, setFailure] = useState(initialFailure);
 
   async function signIn() {
     if (running.current) return;
     running.current = true;
-    setFailed(false);
+    setFailure(null);
     setPending(true);
     try {
       const destination = await requestGitHubSignIn(window.location.origin);
-      window.location.assign(destination);
+      // A user can switch to email while GitHub authorization is starting.
+      if (control.current?.isConnected) window.location.assign(destination);
     } catch {
       running.current = false;
       setPending(false);
-      setFailed(true);
+      setFailure(githubFailure("unavailable"));
     }
   }
 
   return (
     <>
-      <button className="quiet-button" type="button" disabled={!hydrated} aria-disabled={pending}
+      <button ref={control} className={variant === "quiet" ? "quiet-button" : variant === "choice" ? "setup-button email-continue" : "setup-button"}
+        type="button" disabled={!hydrated} aria-disabled={pending}
         onClick={() => void signIn()}>
-        {pending ? "Connecting to GitHub…" : "Continue with GitHub"}
+        {pending ? "Connecting to GitHub…" : label}
+        {variant === "choice" && <ArrowRight size={18} strokeWidth={1.5} aria-hidden />}
       </button>
       {pending && <span className="sr-only" role="status">Connecting to GitHub…</span>}
-      {failed && <p role="alert">Couldn’t sign in with GitHub. Try again.</p>}
+      {failure && <p role="alert">{failure}</p>}
     </>
   );
 }

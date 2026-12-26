@@ -3,6 +3,12 @@ const callbackPath = "/api/auth/callback/github";
 const authorizationPath = "/login/oauth/authorize";
 const failureMessage = "Couldn’t start GitHub sign-in.";
 
+export function githubFailure(value: unknown) {
+  if (value === "denied") return "GitHub authorization cancelled. No new access was granted.";
+  if (value === "unavailable") return "Couldn’t sign in with GitHub. Try again.";
+  return null;
+}
+
 function githubAuthorization(payload: unknown, origin: string) {
   if (!payload || typeof payload !== "object" || !("url" in payload) || typeof payload.url !== "string" ||
       payload.url.length > 4_096 || /[\s\p{Cc}]/u.test(payload.url)) throw new Error(failureMessage);
@@ -30,6 +36,7 @@ export async function requestGitHubSignIn(origin: string, send: typeof fetch = f
       credentials: "same-origin",
       redirect: "error",
       cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         provider: "github",

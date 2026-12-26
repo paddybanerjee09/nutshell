@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { BrandArtwork, SiteHeader } from "../brand";
 import { accountEntry, entryMode } from "../entry-mode";
+import { githubFailure } from "./github-sign-in-request";
 
 export const metadata: Metadata = { title: "Sign in" };
 export const dynamic = "force-dynamic";
@@ -19,14 +20,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     </>;
   } else if (account?.email) {
     const { EmailSignIn } = await import("./email-sign-in");
-    const signup = (await searchParams).intent === "signup";
+    const { intent, github } = await searchParams;
+    const signup = intent === "signup";
     navigation = signup ? <a href="/login">Sign in</a> : <a href="/login?intent=signup">Create account</a>;
-    entry = <EmailSignIn signup={signup} />;
+    entry = <EmailSignIn signup={signup} github={account.github} initialFailure={githubFailure(github)} />;
   } else if (account?.github) {
     const { GitHubSignIn } = await import("./github-sign-in");
     entry = <>
       <p className="lede">Sign in with GitHub to see the repositories you can access in Nutshell.</p>
-      <GitHubSignIn initialFailure={(await searchParams).github === "unavailable"} />
+      <GitHubSignIn initialFailure={githubFailure((await searchParams).github)} />
     </>;
   } else {
     entry = <p className="lede" role="alert">Sign-in is unavailable. Try again later.</p>;
