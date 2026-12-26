@@ -10,12 +10,13 @@ function current(actor: Actor) {
     isNotNull(account.accessToken), isNotNull(account.refreshToken));
 }
 
-export async function hasGitHubProof(db: NodePgDatabase, actor: Actor) {
-  const [row] = await db.select({ id: githubSessionProof.sessionId }).from(session)
+export async function hasGitHubProof(db: NodePgDatabase, actor: Actor, lock = false) {
+  const query = db.select({ id: githubSessionProof.sessionId }).from(session)
     .innerJoin(account, eq(account.userId, session.userId))
     .innerJoin(githubSessionProof, and(eq(githubSessionProof.sessionId, session.id),
       eq(githubSessionProof.accountRowId, account.id), eq(githubSessionProof.githubId, account.accountId)))
     .where(current(actor));
+  const [row] = await (lock ? query.for("share") : query);
   return Boolean(row);
 }
 

@@ -1,5 +1,6 @@
 import type { RepositoryChange, RepositoryProjection } from "@nutshell/core/snapshot";
 import type { TeamNoteContent } from "@nutshell/core/team-note-content";
+import type { WorkspaceRole } from "@nutshell/core/workspace-access";
 import { sql } from "drizzle-orm";
 import { bigint, boolean, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { ScreenshotDeclaration } from "./screenshot-assets.ts";
@@ -174,7 +175,41 @@ export const membership = pgTable("repository_membership", {
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   repositoryId: numericId("repository_id").notNull().references(() => repository.id, { onDelete: "cascade" }),
   active: boolean("active").notNull().default(true),
-}, (table) => [primaryKey({ columns: [table.userId, table.repositoryId] })]);
+  role: text("role").$type<WorkspaceRole>().notNull().default("viewer"),
+  githubId: text("github_id"),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.repositoryId] }),
+  uniqueIndex("workspace_owner_unique").on(table.repositoryId).where(sql`${table.active} AND ${table.role} = 'owner'`),
+  uniqueIndex("workspace_member_unique").on(table.repositoryId, table.githubId).where(sql`${table.active} AND ${table.githubId} IS NOT NULL`),
+]);
+
+// Only pending offers live here. An owner offer requires a separate transfer acceptance.
+export const workspaceOffer = pgTable("workspace_offer", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  repositoryId: numericId("repository_id").notNull().references(() => githubRepositoryAssociation.repositoryId, { onDelete: "cascade" }),
+  connectionEpoch: integer("connection_epoch").notNull(),
+  issuerGithubId: text("issuer_github_id").notNull(),
+  githubId: text("github_id").notNull(),
+  role: text("role").$type<WorkspaceRole>().notNull(),
+  expiresAt: time("expires_at").notNull().default(sql`clock_timestamp() + interval '168 hours'`),
+}, (table) => [
+  uniqueIndex("workspace_invite_unique").on(table.repositoryId, table.connectionEpoch, table.githubId),
+  uniqueIndex("workspace_transfer_unique").on(table.repositoryId, table.connectionEpoch).where(sql`${table.role} = 'owner'`),
+  index("workspace_recipient_idx").on(table.githubId, table.expiresAt),
+]);
+
+export const workspaceAudit = pgTable("workspace_audit", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  repositoryId: numericId("repository_id").notNull().references(() => githubRepositoryAssociation.repositoryId, { onDelete: "cascade" }),
+  connectionEpoch: integer("connection_epoch").notNull(),
+  action: text("action", { enum: ["bootstrap", "invite", "accept", "decline", "revoke", "role", "remove",
+    "transfer", "accept-transfer", "cancel-transfer"] }).notNull(),
+  actorGithubId: text("actor_github_id").notNull(),
+  targetGithubId: text("target_github_id").notNull(),
+  role: text("role").$type<WorkspaceRole>(),
+  offerId: uuid("offer_id"),
+  createdAt: time("created_at").notNull().default(sql`clock_timestamp()`),
+}, (table) => [index("workspace_audit_scope_idx").on(table.repositoryId, table.createdAt)]);
 
 export const fixtureTree = pgTable("fixture_tree", {
   repositoryId: numericId("repository_id").notNull().references(() => repository.id, { onDelete: "cascade" }),

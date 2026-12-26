@@ -4,13 +4,13 @@ date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
 task_id: workspace-access
-task_state: in_progress
-task_revision: 187
+task_state: pr_open
+task_revision: 188
 repository_id: 1467144605
 branch: feature/workspace-access
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 37
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/37
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Use the approved fixed roles and stable GitHub identities. The lead integrates s
 
 ## Consequences
 
-PR #36 merged and the canonical cleanup was verified. The source preflight passed. Implement the access policy, test invitation and transfer boundaries, then verify the integrated account journey.
+Draft PR #37 contains the approved permission policy. Six unit tests, focused lint and the working-tree validator passed. Integrate the migration, recheck stable identities for connected requests and exercise onboarding, access changes, and the web controls with controlled GitHub responses.
 
 ## Affected files
 
