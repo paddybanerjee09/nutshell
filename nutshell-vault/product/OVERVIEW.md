@@ -1,6 +1,6 @@
 ---
 id: product-overview
-date: "2026-11-27"
+date: "2026-12-25"
 status: active
 tags: [product, purpose, scope, brand]
 ---
@@ -17,7 +17,9 @@ Connect concise shared repository memory with product history, a workspace edito
 
 Use the local-first execution decision in [the finalized note](../decisions/2026-11-26-local-alpha-execution.md). [SPEC.md](../../SPEC.md) owns scope, stack, and acceptance. Follow [UI_GUIDE.md](../design/UI_GUIDE.md) exactly; preserve the supplied logo and exact name/slogan.
 
-The public landing page uses the original logo and a bundled Orbit Garden demo. The preview reuses the read-only Markdown editor and Memory Graph. Visitors can switch notes, follow connections, and open an uncropped view. Its data comes from bundled synthetic notes.
+The signed-out account homepage uses the original logo, the exact slogan, a linked guide to the Vault, Memory Graph, Product Map and recorded changes, and an About section. The diagram links to public descriptions on the page. It reads no repository or session data. Get started opens signup when email is enabled. Sign in opens the existing login route. An email-only installation explains that GitHub connections are off.
+
+Only the isolated local alpha includes the Orbit Garden demo and its preview navigation. The preview reuses the read-only Markdown editor and Memory Graph with bundled synthetic notes.
 
 ## Consequences
 
@@ -28,5 +30,5 @@ The [acceptance ledger](../runs/ACCEPTANCE.md) has observed application, simulat
 - [SPEC.md](../../SPEC.md) — requirements and completion gates.
 - [UI_GUIDE.md](../design/UI_GUIDE.md) — visual contract.
 - [Logo](../../assets/brand/nutshell-logo.png) — supplied original, unchanged.
-- [Public entry](../../apps/web/src/app/page.tsx) and [demo dataset](../../apps/web/src/app/marketing-preview-data.ts).
+- [Entry routing](../../apps/web/src/app/page.tsx), [account landing page](../../apps/web/src/app/landing-page.tsx), [layout](../../apps/web/src/app/landing.css) and [alpha dataset](../../apps/web/src/app/marketing-preview-data.ts).
 - [_INDEX.md](../_INDEX.md), [CURRENT_TASK.md](../CURRENT_TASK.md), and relevant indexed feature notes.
