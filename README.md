@@ -8,7 +8,16 @@ Nutshell's local alpha includes fixture sign-in and repository setup, signed syn
 
 ## Real accounts and local testing
 
-The ordinary web build excludes the synthetic preview, persona chooser and simulated merge buttons. Use the [separate GitHub App setup](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) for real accounts. GitHub sign-in is implemented. Independent email signup and the rest of the release candidate are still in development. No deployment is required.
+The ordinary web build excludes the synthetic preview, persona chooser and simulated merge buttons. For a new local email account, use Node 24.18+, pnpm 11.25.0, PostgreSQL 18 tools and OpenSSL. See [private account setup](nutshell-vault/workflows/LOCAL_SETUP.md#private-account-review) for prerequisites and recovery.
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm review
+```
+
+Open [Nutshell](https://127.0.0.1:3443), choose **Get started**, then **Continue with email**. Request a code for a test address. Open the [local viewer](https://127.0.0.1:3444) in a separate browser profile and enter the key from `.local/account-review/viewer-key.txt`. Check the local certificate fingerprint printed at startup. Keep the key private. No external mail is sent. Stop with `pnpm review:stop` in another terminal.
+
+Accounts persist in an isolated PostgreSQL cluster with no sample data. The [GitHub-only configuration](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) is separate. Linking and real repository access from email review remain in development.
 
 ### Run the isolated alpha for tests or design review
 

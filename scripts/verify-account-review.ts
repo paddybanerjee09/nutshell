@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { Browser, Page } from "playwright";
+
+const app = "https://127.0.0.1:3443";
+const viewer = "https://127.0.0.1:3444";
+
+async function isolatedPage(browser: Browser, origin: typeof app | typeof viewer, narrow = false) {
+  // Cookies are shared across ports on one host. Keep the viewer in its own context.
+  const context = await browser.newContext({
+    baseURL: origin, ignoreHTTPSErrors: true, serviceWorkers: "block",
+    viewport: narrow ? { width: 320, height: 740 } : { width: 1440, height: 900 },
+  });
+  context.setDefaultTimeout(20_000);
+  await context.route("**/*", (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  return context.newPage();
+}
+
+async function checkWidth(page: Page) {
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+}
+
+async function readCode(inbox: Page, viewerKey: string, email: string) {
+  await inbox.goto("/");
+  const messages = inbox.locator("article[data-message]");
+  assert.equal(await messages.count(), 0);
+  await inbox.getByLabel("Viewer key").fill(viewerKey);
+  await inbox.getByRole("button", { name: "Open inbox" }).click();
+  const message = messages.filter({ hasText: email }).first();
+  const otp = await message.locator("code[data-otp]").innerText();
+  assert.ok(/^\d{6}$/u.test(otp) && (await message.locator("pre").textContent())?.includes(otp));
+  await inbox.getByRole("link", { name: "Lock inbox" }).click();
+  await inbox.getByLabel("Viewer key").waitFor();
+  return otp;
+}
+
+async function verifyFixtureDenial(page: Page) {
+  const persona = await page.request.post(app + "/api/auth/nutshell/persona", {
+    headers: { origin: app }, data: { persona: "coordinator" }, maxRedirects: 0,
+  });
+  assert.equal(persona.status(), 404);
+  for (const resource of ["setup", "tasks", "history"]) {
+    const response = await page.request.get(app + "/api/repos/1001/" + resource, { maxRedirects: 0 });
+    assert.equal(response.status(), 404);
+  }
+}
+
+export async function verifyAccountReview(viewerKey: string): Promise<void> {
+  const { firefox } = await import("playwright");
+  const email = "review-" + randomUUID() + "@example.test";
+  let stage = "Firefox startup";
+  try {
+    const browser = await firefox.launch({ headless: true, timeout: 30_000 });
+    try {
+      const inbox = await isolatedPage(browser, viewer);
+      for (const signup of [true, false]) {
+        const journey = signup ? "desktop signup" : "narrow returning sign-in";
+        stage = journey + " entry";
+        const page = await isolatedPage(browser, app, !signup);
+        await page.goto("/");
+        await checkWidth(page);
+        await page.getByRole("link", { name: signup ? "Get started" : "Sign in", exact: true }).click();
+        await page.waitForURL(app + (signup ? "/login?intent=signup" : "/login"));
+        assert.equal(await page.getByRole("list", { name: "Local fixture identities" }).count(), 0);
+        await page.getByRole("button", { name: "Continue with email" }).click();
+
+        stage = journey + " code request";
+        const address = page.getByLabel("Email address");
+        await address.fill(email);
+        await address.press("Enter");
+        const field = page.getByLabel("One-time code");
+        await field.waitFor();
+        await checkWidth(page);
+        stage = journey + " protected mail viewer";
+        const otp = await readCode(inbox, viewerKey, email);
+        stage = journey + " code verification";
+        await field.fill(otp);
+        const submit = page.getByRole("button", { name: signup ? "Verify and create account" : "Sign in", exact: true });
+        await submit.press("Enter");
+        await page.waitForURL(app + "/app");
+        await page.getByRole("heading", { name: "No repositories yet" }).waitFor();
+        await page.getByText(email, { exact: true }).waitFor();
+        await checkWidth(page);
+
+        stage = journey + " fixture denial";
+        await verifyFixtureDenial(page);
+        stage = journey + " sign-out";
+        await page.getByRole("button", { name: "Sign out" }).click();
+        await page.waitForURL(app + "/login");
+        stage = journey + " used code refusal";
+        const replay = await page.request.post(app + "/api/auth/sign-in/email-otp", {
+          headers: { origin: app }, data: { email, otp }, maxRedirects: 0,
+        });
+        assert.equal(replay.status(), 400);
+        assert.equal((await replay.json()).code, "INVALID_OTP");
+        await page.goto("/app");
+        await page.waitForURL(app + "/login");
+        await page.context().close();
+      }
+      stage = "Firefox shutdown";
+    } finally {
+      await browser.close();
+    }
+  } catch {
+    // Playwright diagnostics can include filled values. Only disclose the failing step.
+    throw new Error("Account review failed during " + stage + ".");
+  }
+}

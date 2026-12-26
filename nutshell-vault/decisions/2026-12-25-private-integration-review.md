@@ -18,7 +18,7 @@ Use a separate loopback mail viewer protected by a local access key for one-time
 
 ## Consequences
 
-Local review must distinguish account verification from installation and access to a repository. A replay cannot establish live delivery. Local mail capture cannot establish provider acceptance or receipt at an external address. Possession of the mail viewer key gives access to sign-in codes, so the viewer is for isolated review only. These choices describe intended infrastructure and carry no claim of implementation.
+The owner deferred genuine GitHub access and requested controlled local testing. A replay cannot establish live delivery. Local mail capture cannot establish provider acceptance or receipt at an external address. Possession of the mail viewer key gives access to sign-in codes. Keep the viewer isolated and require fresh GitHub sign-in for workspace access after each email login. The [acceptance ledger](../runs/ACCEPTANCE.md) records which paths have run.
 
 ## Affected files
 

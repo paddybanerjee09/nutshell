@@ -1,0 +1,205 @@
+import { execFileSync, fork, type ChildProcess } from "node:child_process";
+import { randomBytes, X509Certificate } from "node:crypto";
+import { once } from "node:events";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { loadConfig } from "@nutshell/server/config";
+import { migrateLiveDatabase } from "@nutshell/server/setup";
+import { startAccountPostgres } from "./account-postgres.ts";
+
+const local = resolve(".local");
+const lock = join(local, "account-review.lock");
+function stopPath(id: string) {
+  if (!/^[A-Za-z0-9_-]{43}$/u.test(id)) throw new Error();
+  return join(local, "account-review-" + id + ".stop");
+}
+const verifier = process.argv[2] === "verify";
+const randomKey = () => randomBytes(32).toString("base64url");
+const options = { mode: 0o600, flag: "wx" };
+const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+  /^(PATH|SYSTEMROOT|WINDIR|SYSTEMDRIVE|COMSPEC|TEMP|TMP|TMPDIR|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|LD_LIBRARY_PATH|LANG)$/iu.test(name)));
+let phase = "private launcher configuration";
+
+function read(path: string) {
+  if (!lstatSync(path).isFile()) throw new Error();
+  return readFileSync(path, "utf8").trim();
+}
+
+function secret(directory: string, name: string) {
+  const path = join(directory, name);
+  if (!existsSync(path)) writeFileSync(path, randomKey(), options);
+  const value = read(path);
+  if (!/^[A-Za-z0-9_-]{43}$/u.test(value)) throw new Error();
+  return value;
+}
+
+function certificate(directory: string) {
+  const cert = join(directory, "cert.pem");
+  const key = join(directory, "key.pem");
+  if (!existsSync(cert) && !existsSync(key)) {
+    const bundled = "C:/Program Files/Git/usr/bin/openssl.exe";
+    execFileSync(process.platform === "win32" && existsSync(bundled) ? bundled : "openssl", [
+      "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "365", "-subj", "/CN=127.0.0.1",
+      "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", key, "-out", cert,
+    ], { stdio: "ignore", windowsHide: true, timeout: 30_000, env: environment });
+  }
+  if (!lstatSync(key).isFile()) throw new Error();
+  return read(cert);
+}
+
+function checkBuild(build: boolean) {
+  const cwd = resolve("apps/web");
+  if (build) {
+    execFileSync(process.execPath, ["--max-old-space-size=896", "--max-semi-space-size=8",
+      "node_modules/next/dist/bin/next", "build", "--webpack"], {
+      cwd, env: { ...environment, NEXT_TELEMETRY_DISABLED: "1", RAYON_NUM_THREADS: "2", NUTSHELL_MODE: "live" },
+      stdio: "inherit", windowsHide: true,
+    });
+  }
+  const files = JSON.parse(read(join(cwd, ".next/required-server-files.json")));
+  if (files.config?.env?.NUTSHELL_WEB_TARGET !== "live") throw new Error();
+}
+
+async function run() {
+  const id = randomKey();
+  const shutdown = new AbortController();
+  const stopFile = stopPath(id);
+  const children = new Map<ChildProcess, Promise<number | null>>();
+  const stop = () => shutdown.abort();
+  let db: Awaited<ReturnType<typeof startAccountPostgres>> | undefined;
+  let failed = false;
+
+  async function launch(script: string, args: string[], env: NodeJS.ProcessEnv) {
+    shutdown.signal.throwIfAborted();
+    const child = fork(script, args, { env, execArgv: [], stdio: ["ignore", "inherit", "inherit", "ipc"] });
+    children.set(child, new Promise(resolve => child.once("close", resolve)));
+    child.on("error", () => {
+      if (!shutdown.signal.aborted) {
+        failed = true;
+        stop();
+      }
+    });
+    child.once("exit", () => {
+      if (!shutdown.signal.aborted) {
+        failed = true;
+        stop();
+      }
+    });
+    const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(90_000)]);
+    const [ready] = await once(child, "message", { signal });
+    if (ready !== "ready" && ready?.type !== "ready") throw new Error();
+  }
+
+  mkdirSync(local, { recursive: true, mode: 0o700 });
+  if (!lstatSync(local).isDirectory()) throw new Error();
+  phase = "exclusive startup (stop any other review first)";
+  writeFileSync(lock, id, options);
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  const watch = setInterval(() => {
+    try {
+      if (existsSync(stopFile) && read(stopFile) === id) stop();
+    } catch { stop(); }
+  }, 500);
+  try {
+    phase = "optimized real-account build";
+    checkBuild(!process.argv.includes("--built"));
+    shutdown.signal.throwIfAborted();
+    phase = "loopback certificate and private keys";
+    const directory = verifier ? mkdtempSync(join(local, "verify-")) : join(local, "account-review");
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    if (!lstatSync(directory).isDirectory()) throw new Error();
+    const cert = certificate(directory);
+    const viewerKey = secret(directory, "viewer-key.txt");
+    const authSecret = secret(directory, "session-secret");
+    if (viewerKey === authSecret) throw new Error();
+    phase = "dedicated PostgreSQL startup";
+    console.log("Starting isolated PostgreSQL…");
+    db = await startAccountPostgres(directory, verifier ? 55441 : 55440);
+    const common = {
+      ...environment, NODE_ENV: "production", NUTSHELL_REVIEW_DIRECTORY: directory, NUTSHELL_REVIEW_CAPTURE_KEY: randomKey(),
+    };
+    const web = {
+      ...common, NEXT_TELEMETRY_DISABLED: "1", NUTSHELL_ACCOUNT_REVIEW: "1", NUTSHELL_MODE: "live",
+      NUTSHELL_DEPLOYMENT: "local", NUTSHELL_ORIGIN: "https://127.0.0.1:3443",
+      NUTSHELL_REVIEW_CERT: cert, BETTER_AUTH_SECRET: authSecret, DATABASE_URL: db.url,
+    };
+    phase = "account configuration and migrations";
+    const config = loadConfig(web);
+    await migrateLiveDatabase(config.databaseUrl);
+    phase = "mail worker on port 3444";
+    console.log("Starting the local mail worker and HTTPS server…");
+    await launch("apps/worker/src/review.ts", [], common);
+    phase = "HTTPS server and database health on port 3443";
+    await launch("apps/web/src/serve.ts", ["--account-review"], web);
+    if (verifier) {
+      phase = "isolated browser verification";
+      const browsers = join(local, "playwright-preflight/browsers");
+      if (existsSync(browsers)) process.env.PLAYWRIGHT_BROWSERS_PATH ??= browsers;
+      const { verifyAccountReview } = await import("./verify-account-review.ts");
+      await verifyAccountReview(viewerKey);
+      console.log("Passed desktop signup, protected mail, returning mobile sign-in, fixture denial, sign-out and code reuse refusal.");
+      phase = "isolated PostgreSQL backup and restore";
+      const { verifyAccountBackup } = await import("./verify-account-backup.ts");
+      await verifyAccountBackup(directory);
+      console.log("Restored the account backup to a new database and checked account and repository counts.");
+    } else {
+      phase = "review service operation";
+      console.log("Open https://127.0.0.1:3443 and https://127.0.0.1:3444 in separate browser profiles.");
+      console.log("Local certificate SHA-256 fingerprint", new X509Certificate(cert).fingerprint256);
+      console.log("Keep .local/account-review/viewer-key.txt private. Run pnpm review:stop to stop.");
+      if (!shutdown.signal.aborted) await once(shutdown.signal, "abort");
+    }
+    if (failed) throw new Error();
+  } finally {
+    stop();
+    clearInterval(watch);
+    try {
+      const results = await Promise.allSettled(Array.from(children, async ([child, closed]) => {
+        const deadline = setTimeout(() => child.kill("SIGKILL"), 12_000);
+        try {
+          if (child.connected) child.send("stop", () => {});
+          if (await closed !== 0) throw new Error();
+        } finally {
+          clearTimeout(deadline);
+        }
+      }));
+      if (results.some(r => r.status === "rejected")) {
+        console.error("A private review service exited abnormally.");
+        process.exitCode = 1;
+      }
+    } finally {
+      try {
+        await db?.stop();
+      } finally {
+        if (read(lock) === id) unlinkSync(lock);
+        if (existsSync(stopFile) && read(stopFile) === id) unlinkSync(stopFile);
+      }
+    }
+  }
+}
+
+async function requestStop() {
+  phase = "stopping the matching local review";
+  if (!existsSync(lock)) return;
+  const current = read(lock);
+  const stopFile = stopPath(current);
+  if (!existsSync(stopFile)) writeFileSync(stopFile, current, options);
+  for (let i = 0; i < 90; i++) {
+    if (!existsSync(lock) || read(lock) !== current) return;
+    await delay(500);
+  }
+  throw new Error();
+}
+
+try {
+  if (process.argv[2] === "stop") await requestStop();
+  else if (["", "--built", "verify", "verify --built"].includes(process.argv.slice(2).join(" "))) await run();
+  else throw new Error();
+  console.log("Nutshell account review stopped.");
+} catch (error) {
+  const detail = error instanceof Error && /^Account review failed during [A-Za-z -]+\.$/u.test(error.message) ? error.message : "";
+  console.error("Nutshell could not complete " + phase + ".", detail);
+  process.exitCode = 1;
+}

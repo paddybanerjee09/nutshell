@@ -4,8 +4,8 @@ date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
 task_id: rc-email-accounts
-task_state: in_progress
-task_revision: 174
+task_state: ready_for_review
+task_revision: 175
 repository_id: 1467144605
 branch: feature/rc-email-accounts
 base_branch: main
@@ -28,7 +28,7 @@ The lead owns configuration, runtime integration, local HTTPS startup, memory an
 
 ## Consequences
 
-Draft PR #34 is open. Local email handler, UI and API tests passed. Firefox completed desktop signup and narrow returning sign-in with the PostgreSQL and mail launcher in the integration checkout. Next, verify backup, startup and shutdown, and finish source checks. No product App credentials or external delivery.
+PR #34 has passed local lint, types, 208 focused tests, the optimized build and isolated Firefox signup through returning sign-in, backup restore and shutdown. Confirm trusted source checks and merge authorization before merging. Verify the exact merge, then persist the guarded idle reset. The owner deferred live provider testing. Identity linking and fresh GitHub proof after email login remain separate work.
 
 ## Affected files
 

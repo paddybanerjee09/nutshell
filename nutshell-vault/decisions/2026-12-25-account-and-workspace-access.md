@@ -18,6 +18,8 @@ The owner approved the offline entry and connection prototype on December 25. Of
 
 Every workspace participant must have a linked GitHub identity with current read access to that repository. This includes task assignees and conversation participants. Require active Nutshell membership, permission for the action and resource, and an active installation covering the repository. GitHub write permission by itself confers no Nutshell administrative or conversation access.
 
+In private review each new email session requires fresh GitHub sign-in before accessing any repository, even if an identity was linked previously. A captured code only authenticates the local account. An existing provider token or matching email is insufficient.
+
 ## Consequences
 
 An unlinked user may manage their account. An invited artist without GitHub read access cannot join the workspace, read shared tasks or converse there. Losing read access must also prevent disclosure through notifications, existing connections and asset links. Real accounts must never see or authenticate as test personas.
