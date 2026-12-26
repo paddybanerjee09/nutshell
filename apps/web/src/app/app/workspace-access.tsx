@@ -4,10 +4,12 @@ import { inviteRoles, type InviteRole, type WorkspaceAccess, type WorkspaceComma
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useHydrated } from "../use-hydrated";
+import { workspaceAccessRequest } from "./workspace-access-request";
 import "./workspace-access.css";
 
 type Repository = { repositoryId: string; repositoryName: string };
-type Change = Repository & { command: WorkspaceCommand; githubId: string; role?: InviteRole };
+type Grant = { sessionRef: string };
+type Change = Repository & Grant & { command: WorkspaceCommand; githubId: string; role?: InviteRole };
 type Review = (change: Change) => void;
 const roles = { owner: "Owner", manager: "Manager", member: "Member", viewer: "Viewer" };
 const permissions: Record<WorkspaceRole, string> = {
@@ -61,16 +63,13 @@ function AccessPanel({ title, children }: { title: string; children: (review: Re
     }
   }, [pending, message]);
 
-  function confirm({ command, repositoryId }: Change) {
+  function confirm({ command, repositoryId, sessionRef }: Change) {
     dialog.current?.close();
     start(async () => {
       let code = 503;
       try {
-        const response = await fetch("/api/workspace-access", {
-          method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
-          headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(30_000),
-          body: JSON.stringify({ repositoryId, command }),
-        });
+        const response = await workspaceAccessRequest({ panel: "people", sessionRef, repositoryId, command },
+          AbortSignal.timeout(30_000));
         code = response.ok && (await response.json()).status !== "ok" ? 503 : response.status;
       } catch { /* Refresh even if the outcome is unknown. */ }
       if (code === 200 && command.action === "accept") {
@@ -107,8 +106,9 @@ function Expiry({ at }: { at: string }) {
   return <small>Expires <time dateTime={at}>{new Date(at).toUTCString()}</time></small>;
 }
 
-export function WorkspaceInvitations({ invitations }: { invitations: (Repository & WorkspaceInvite)[] | null }) {
-  return <AccessPanel title="Workspace invitations">{review => {
+export function WorkspaceInvitations({ invitations }: { invitations: (Repository & WorkspaceInvite & Grant)[] | null }) {
+  const scope = invitations?.map(invite => invite.id + ":" + invite.sessionRef).join("|");
+  return <AccessPanel key={scope} title="Workspace invitations">{review => {
     if (!invitations) return <p role="alert">Invitations are unavailable. Check GitHub access and refresh the page.</p>;
     if (!invitations.length) return null;
     return invitations.map(invite => <div className="access-row" key={invite.id}>
@@ -181,11 +181,11 @@ function Member({ githubId, role, prepare, canTransfer }: { githubId: string; ro
   </div>;
 }
 
-export function WorkspacePeople({ access, admin, ...repository }: Repository & { access: WorkspaceAccess; admin: boolean }) {
-  const { role, members, invites, transfer, githubId } = access;
+export function WorkspacePeople({ access, admin, ...repository }: Repository & { access: WorkspaceAccess & Grant; admin: boolean }) {
+  const { role, members, invites, transfer, githubId, sessionRef } = access;
   const owner = role === "owner";
-  return <AccessPanel key={githubId + role} title="Workspace access">{review => {
-    const prepare: Prepare = (command, githubId, role) => review({ ...repository, command, githubId, role });
+  return <AccessPanel key={[githubId, role, sessionRef].join(":")} title="Workspace access">{review => {
+    const prepare: Prepare = (command, githubId, role) => review({ ...repository, sessionRef, command, githubId, role });
     return <>
       <p>Your Nutshell role · <strong>{roles[role]}</strong> · GitHub user ID {githubId}</p>
       <p>Every role requires current GitHub read access. Joining Nutshell grants no GitHub permissions.</p>

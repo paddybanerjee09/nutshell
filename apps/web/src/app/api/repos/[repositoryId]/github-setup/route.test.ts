@@ -14,7 +14,9 @@ const sourceRevision = "a".repeat(40);
 const cookie = "session=opaque";
 
 function post(body: string, requestOrigin = origin, contentType = "application/json") {
-  return new Request(url, { method: "POST", body, headers: { origin: requestOrigin, "content-type": contentType, cookie } });
+  return new Request(url, { method: "POST", body, headers: {
+    origin: requestOrigin, "content-type": contentType, cookie, "x-nutshell-session": "r".repeat(43),
+  } });
 }
 
 beforeEach(() => {
@@ -49,6 +51,9 @@ describe("live repository setup route", () => {
 
   it("checks mode, origin, media type, body size, and the exact request before invoking the runtime", async () => {
     const body = JSON.stringify({ sourceRevision });
+    const unbound = post(body);
+    unbound.headers.delete("x-nutshell-session");
+    expect((await POST(unbound, context)).status).toBe(403);
     loadConfig.mockReturnValueOnce({ mode: "local-alpha", origin });
     expect((await GET(new Request(url), context)).status).toBe(404);
     loadConfig.mockReturnValueOnce({ mode: "local-alpha", origin });

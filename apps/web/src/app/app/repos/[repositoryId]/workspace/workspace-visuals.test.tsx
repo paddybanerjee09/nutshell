@@ -116,7 +116,7 @@ describe("connected visual history", () => {
   });
 
   it("renders no token or pending content in the initial Owner response", () => {
-    const html = renderToStaticMarkup(<AgentCredentials {...source} />);
+    const html = renderToStaticMarkup(<AgentCredentials {...source} sessionRef={"a".repeat(43)} />);
     expect(html).toContain("Agent credentials");
     expect(html).toContain("Create credential");
     expect(html).toContain("Valid for (days)");

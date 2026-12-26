@@ -14,7 +14,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { z } from "zod";
 import { loadConfig } from "./config.ts";
-import { changeControls, matchesAccountSession, readControls, sessionReference } from "./account-controls.ts";
+import { changeControls, matchesAccountSession, readControls, sessionReference, workspaceReference } from "./account-controls.ts";
 import type { ConnectedDraftScope } from "./connected-drafts.ts";
 import type { GitHubDraftReadInput, GitHubDraftInput, GitHubDraftResult } from "./github-app-draft.ts";
 import { accountEmail } from "./account-email.ts";
@@ -217,6 +217,7 @@ export type Repository = { id: string; name: string; description: string; role?:
 export type GitHubWorkspaceRead = {
   repository: Repository;
   editorSession?: string;
+  sessionRef: string;
   userId: string;
   accessKey: string;
   snapshot: {
@@ -527,21 +528,26 @@ export async function submitAgentUpload(repositoryId: string, token: string, inp
       repositoryName: identity.owner + "/" + identity.name }, token, input);
   });
 }
-type PendingInvite = WorkspaceInvite & { repositoryId: string; repositoryName: string };
+type PendingInvite = WorkspaceInvite & { repositoryId: string; repositoryName: string; sessionRef: string };
+
+function workspaceSession(actor: RepositoryActor, { repositoryId, connectionEpoch }: GitHubLiveAssociation) {
+  return workspaceReference(getRuntime().config.authSecret, { ...actor, repositoryId, connectionEpoch });
+}
 
 function workspaceActor({ actor, linked, association, canConfigure }: VerifiedRepository): WorkspaceActor {
   return { ...actor, githubId: linked.accountId, accountRowId: linked.id, association,
     admin: canConfigure, requireProof: Boolean(getRuntime().flow) };
 }
 
-export async function getWorkspaceAccess(headers: Headers, repositoryId: string): Promise<(WorkspaceAccess & { githubAdmin: boolean }) | null> {
+export async function getWorkspaceAccess(headers: Headers, repositoryId: string):
+Promise<(WorkspaceAccess & { githubAdmin: boolean; sessionRef: string }) | null> {
   try {
     const access = await authorizeGitHubRepository(headers, repositoryId);
     if (!access) return null;
     const view = await readWorkspaceAccess(access.db, workspaceActor(access));
     if (!view) return null;
     const { association, actor } = access;
-    return { ...view, githubAdmin: access.canConfigure,
+    return { ...view, githubAdmin: access.canConfigure, sessionRef: workspaceSession(actor, association),
       ...(canInWorkspace(view.role, "disconnect") && { disconnect: confirmation(actor, association.repositoryId,
         { action: "disconnect", connectionEpoch: association.connectionEpoch }) }) };
   } catch {
@@ -642,7 +648,8 @@ export async function listWorkspaceInvites(headers: Headers): Promise<PendingInv
   for (const { repositoryId, id, verified } of results) {
     if (!verified) continue;
     const current = await readPendingInvite(context.db, verified.scope, id);
-    if (current) visible.push({ ...current, repositoryId: String(repositoryId), repositoryName: verified.repositoryName });
+    if (current) visible.push({ ...current, repositoryId: String(repositoryId), repositoryName: verified.repositoryName,
+      sessionRef: workspaceSession(verified.scope, verified.scope.association) });
   }
   return visible;
 }
@@ -663,17 +670,20 @@ async function eligibleTarget(access: VerifiedRepository, githubId: string, admi
 
 export async function changeWorkspaceAccess(headers: Headers, repositoryId: string, command: WorkspaceCommand): Promise<WorkspaceResult> {
   const parsed = workspaceRequestSchema.safeParse({ repositoryId, command });
-  if (!parsed.success) return { status: "denied" };
+  const ref = headers.get("x-nutshell-session");
+  if (!parsed.success || !ref) return { status: "denied" };
   const request = parsed.data.command;
   try {
+    // applyWorkspaceCommand locks this exact session, account and connection
+    // epoch before accepting an offer or changing membership.
     if (request.action === "accept" || request.action === "decline") {
       const context = await invitationContext(headers);
       const verified = await context?.verify(Number(repositoryId), request.id);
-      if (!context || !verified) return { status: "denied" };
+      if (!context || !verified || ref !== workspaceSession(verified.scope, verified.scope.association)) return { status: "denied" };
       return await applyWorkspaceCommand(context.db, verified.scope, request);
     }
     const access = await authorizeGitHubRepository(headers, repositoryId);
-    if (!access) return { status: "denied" };
+    if (!access || ref !== workspaceSession(access.actor, access.association)) return { status: "denied" };
     if (request.action === "invite" || request.action === "transfer") {
       const target = await eligibleTarget(access, request.githubId, request.action === "transfer");
       if (!target) return { status: "denied" };
@@ -699,7 +709,8 @@ export async function withGitHubIndexAdmin<Result>(
     const { db, actor, linked, association, identity } = access;
     const [before] = await currentGitHubRepository(db, actor, association, linked);
     if (!before) return { status: "unavailable" };
-    if (!access.canConfigure || !canInWorkspace(before.workspaceRole, "manage-settings")) return { status: "forbidden" };
+    if (headers.get("x-nutshell-session") !== workspaceSession(actor, association) ||
+        !access.canConfigure || !canInWorkspace(before.workspaceRole, "manage-settings")) return { status: "forbidden" };
     const revision = await observeGitHubDefaultRevision(access);
     if (!revision) return { status: "unavailable" };
 
@@ -707,7 +718,8 @@ export async function withGitHubIndexAdmin<Result>(
       await tx.execute(sql`select set_config('lock_timeout', '5s', true), set_config('statement_timeout', '5s', true)`);
       const current = await lockCurrentGitHubRepository(tx, actor, association, linked);
       if (!current) return { status: "unavailable" };
-      if (!canInWorkspace(current.workspaceRole, "manage-settings")) return { status: "forbidden" };
+      if (headers.get("x-nutshell-session") !== workspaceSession(actor, association) ||
+          !canInWorkspace(current.workspaceRole, "manage-settings")) return { status: "forbidden" };
       return enqueue({ ...association, tx, ref: `refs/heads/${identity.defaultBranch}`, revision });
     });
   } catch {
@@ -742,7 +754,8 @@ export async function openGitHubSetup(headers: Headers, repositoryId: string, ex
       await tx.execute(sql`select set_config('lock_timeout', '5s', true), set_config('idle_in_transaction_session_timeout', '60s', true)`);
       const current = await lockCurrentGitHubRepository(tx, actor, association, linked);
       if (!current) return { status: "unavailable" };
-      if (!canConfigure || !canInWorkspace(current.workspaceRole, "manage-settings")) return { status: "forbidden" };
+      if (headers.get("x-nutshell-session") !== workspaceSession(actor, association) ||
+          !canConfigure || !canInWorkspace(current.workspaceRole, "manage-settings")) return { status: "forbidden" };
       return github.setup.openSetup(token, association.installationId, association.repositoryId,
         { ...expectation, sourceRevision: expectedSourceRevision });
     });
@@ -818,7 +831,7 @@ export async function readGitHubWorkspace(headers: Headers, repositoryId: string
     if (indexStatus === "invalid" && head === headRevision) status = "invalid";
     else if (revision === headRevision) status = "current";
     return {
-      repository: { id: repositoryId, name, description, role }, userId: actor.userId,
+      repository: { id: repositoryId, name, description, role }, userId: actor.userId, sessionRef: workspaceSession(actor, association),
       ...(canInWorkspace(current.workspaceRole, "propose-change", { canWriteGitHub: scope.canWrite })
         ? { editorSession: editorReference(scope) } : {}),
       accessKey: association.connectionEpoch + ":" + current.workspaceRole,

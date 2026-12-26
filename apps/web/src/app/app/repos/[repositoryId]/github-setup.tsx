@@ -32,11 +32,13 @@ export function GitHubSetupProposal({ result, canConfigure, opening, onOpen }: {
   </>;
 }
 
-export function GitHubSetup({ repositoryId, canConfigure }: { repositoryId: string; canConfigure: boolean }) {
-  return <RepositorySetup key={repositoryId} repositoryId={repositoryId} canConfigure={canConfigure} />;
+type SetupProps = { repositoryId: string; canConfigure: boolean; sessionRef: string };
+
+export function GitHubSetup(props: SetupProps) {
+  return <RepositorySetup key={props.sessionRef} {...props} />;
 }
 
-function RepositorySetup({ repositoryId, canConfigure }: { repositoryId: string; canConfigure: boolean }) {
+function RepositorySetup({ repositoryId, canConfigure, sessionRef }: SetupProps) {
   const heading = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusResult = useRef(false);
@@ -74,7 +76,8 @@ function RepositorySetup({ repositoryId, canConfigure }: { repositoryId: string;
     setOpening(true);
     try {
       const response = await fetch(endpoint, {
-        method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(90_000),
+        method: "POST", cache: "no-store", signal: AbortSignal.timeout(90_000),
+        headers: { "Content-Type": "application/json", "x-nutshell-session": sessionRef },
         body: JSON.stringify({ sourceRevision: result.sourceRevision }),
       });
       setResult(await response.json() as GitHubSetupReadResult);
@@ -98,7 +101,10 @@ function RepositorySetup({ repositoryId, canConfigure }: { repositoryId: string;
     {result?.status === "awaiting_merge" && <>
       <p role="status">Setup pull request awaiting merge.</p>
       <p><a className="back-link" href={result.url}>Open GitHub pull request #{result.number}</a></p>
-      <dl className="setup-revision"><dt>Proposed revision</dt><dd><code>{result.head}</code></dd></dl>
+      <dl className="setup-revision">
+        <dt>Original base revision</dt><dd><code>{result.sourceRevision}</code></dd>
+        <dt>Proposed revision</dt><dd><code>{result.head}</code></dd>
+      </dl>
     </>}
     {result?.status === "configured" && <>
       <p role="status">Nutshell files found on GitHub.</p>

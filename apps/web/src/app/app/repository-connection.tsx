@@ -11,7 +11,7 @@ export function ConnectionProblem({ failure, disconnect = false }: { failure: Co
   const messages = {
     reauthorize: "GitHub authorization needs to be renewed. Sign in with the linked GitHub account, then try again.",
     denied: disconnect ? "Check your Nutshell Owner role and GitHub repository access."
-      : "Check GitHub administrator access. Only the previous Nutshell Owner can reconnect a workspace. A transferred repository cannot be reconnected.",
+      : "Check GitHub administrator access to create a workspace. To join one, ask the Owner for an invitation. Only the previous Nutshell Owner can reconnect a workspace. A transferred repository cannot be reconnected.",
     conflict: "The repository connection changed. Review its current status before trying again.",
     unavailable: "GitHub repository access is temporarily unavailable. Try again.",
     unconfirmed: "The connection change could not be confirmed. Check your repositories before trying again.",

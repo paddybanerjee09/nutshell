@@ -75,6 +75,8 @@ Controlled authorization tests cover mismatched accounts, provider denial, owner
 
 The repository list shows the current GitHub user ID and verified invitations. A provider outage shows an availability message and withholds offers until a successful refresh. Only the Owner sees the roster and pending invitations. Open live repository pages revalidate on focus, browser history restoration and once a minute while visible. A displayed page can lag a role change until revalidation. Mutations always check current access on the server.
 
+Live workspace commands use a session reference tied to the signed-in account, session, repository ID and connection version. The server checks it against the same access grant used for the command. Previously loaded invitations, credential forms, setup and index requests cannot act on the replacement connection. An open setup PR on GitHub can still appear with its original base and proposed revision. Disconnecting does not withdraw a GitHub PR.
+
 ## Affected files
 
 - [Email configuration](../../../packages/server/src/config.ts) and [email handler](../../../packages/server/src/email-auth.ts).

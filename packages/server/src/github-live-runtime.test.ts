@@ -72,8 +72,12 @@ async function proveWorkspaceMembership(adapter: ReturnType<typeof controlledRun
       canRead: true, canWrite: admin, canConfigure: admin };
   });
 
-  expect(await ownerAccess()).toEqual({ githubId: ownerId, githubAdmin: true, role: "owner", members: [{ githubId: ownerId, role: "owner" }],
+  const reference = expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u);
+  const initial = await ownerAccess();
+  expect(initial).toEqual({ githubId: ownerId, githubAdmin: true, sessionRef: reference, role: "owner", members: [{ githubId: ownerId, role: "owner" }],
     invites: [], transfer: null, disconnect: { connectionEpoch: 1, sessionRef: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u) } });
+  if (!initial) throw new Error("Missing Owner grant.");
+  owner.headers.set("x-nutshell-session", initial.sessionRef);
   expect(await invite("manager")).toEqual(denied);
   expect((await ownerAccess())?.invites).toEqual([]);
   readerGrant = "admin";
@@ -86,7 +90,11 @@ async function proveWorkspaceMembership(adapter: ReturnType<typeof controlledRun
   expect(await invite("manager")).toEqual(ok);
   const [offer] = await pending();
   expect(offer).toEqual({ repositoryId, repositoryName: `${identity.owner}/${identity.name}`, githubId, role: "manager",
-    id: expect.any(String), expiresAt: expect.any(String) });
+    id: expect.any(String), expiresAt: expect.any(String), sessionRef: reference });
+  expect(await accept(offer!.id)).toEqual(denied);
+  reader.headers.set("x-nutshell-session", initial.sessionRef);
+  expect(await accept(offer!.id)).toEqual(denied);
+  reader.headers.set("x-nutshell-session", offer!.sessionRef);
   expect(await listWorkspaceInvites(owner.headers)).toEqual([]);
   expect(await changeWorkspaceAccess(owner.headers, repositoryId, { action: "accept", id: offer!.id })).toEqual(denied);
   expect(await listRepositories(reader.headers)).toEqual([]);
@@ -102,7 +110,8 @@ async function proveWorkspaceMembership(adapter: ReturnType<typeof controlledRun
   expect(await accept(offer!.id)).toEqual(ok);
   expect(await accept(offer!.id)).toEqual(denied);
   expect(await pending()).toEqual([]);
-  expect(await readerAccess()).toEqual({ githubId, githubAdmin: false, role: "manager", members: [], invites: [], transfer: null });
+  expect(await readerAccess()).toEqual({ githubId, githubAdmin: false, sessionRef: offer!.sessionRef,
+    role: "manager", members: [], invites: [], transfer: null });
   expect(await listRepositories(reader.headers)).toMatchObject([{ id: repositoryId, role: "read" }]);
   expect(await changeWorkspaceAccess(reader.headers, repositoryId, { action: "remove", githubId: ownerId })).toEqual(denied);
 
@@ -403,7 +412,7 @@ async function proveControlledIndexing(
     expect(adapter.readDefaultRevision).not.toHaveBeenCalled();
     expect(await readWorkspace()).toEqual({
       repository: { id: String(connection.repositoryId), name: `${identity.owner}/${identity.name}`, description: "", role: "read" },
-      userId: readerUserId, accessKey: "1:viewer",
+      userId: readerUserId, accessKey: "1:viewer", sessionRef: readerHeaders.get("x-nutshell-session"),
       snapshot: { status: "pending", headRevision: original.revision, revision: null, snapshot: null, indexedAt: null },
     });
     expect(adapter.readDefaultRevision).toHaveBeenCalledExactlyOnceWith(identity, expect.any(AbortSignal));
@@ -515,6 +524,21 @@ async function proveControlledIndexing(
     await setCoordinatorActive(true);
     head = unavailable.revision;
     adapter.readDefaultRevision.mockImplementation(async () => head);
+    // A tab signed into the same account and repository before the epoch
+    // changed cannot issue credentials or write into its replacement.
+    const ownerAccess = await getWorkspaceAccess(coordinatorHeaders, repositoryId);
+    const readerAccess = await getWorkspaceAccess(readerHeaders, repositoryId);
+    if (!ownerAccess || !readerAccess) throw new Error("Missing renewed workspace grants.");
+    expect(ownerAccess.sessionRef).not.toBe(coordinatorHeaders.get("x-nutshell-session"));
+    expect(await listAgents(coordinatorHeaders, repositoryId)).toBeNull();
+    expect(await manageAgent(coordinatorHeaders, repositoryId, { action: "issue", name: "Earlier connection", days: 1 })).toBeNull();
+    expect(await changeWorkspaceAccess(coordinatorHeaders, repositoryId, { action: "remove", githubId: readerAccess.githubId }))
+      .toEqual({ status: "denied" });
+    expect(await requestGitHubReconciliation(coordinatorHeaders, repositoryId)).toEqual({ status: "forbidden" });
+    expect(await openGitHubSetup(coordinatorHeaders, repositoryId, sourceRevision)).toEqual({ status: "forbidden" });
+    expect(adapter.openSetup).toHaveBeenCalledOnce();
+    coordinatorHeaders.set("x-nutshell-session", ownerAccess.sessionRef);
+    readerHeaders.set("x-nutshell-session", readerAccess.sessionRef);
     expect(await listAgents(coordinatorHeaders, repositoryId)).toEqual({ agents: [], pending: [] });
     const reconcile = () => requestGitHubReconciliation(coordinatorHeaders, repositoryId);
     const defaultReads = adapter.readDefaultRevision.mock.calls.length;

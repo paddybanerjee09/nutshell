@@ -4,7 +4,7 @@ import type { GitHubIndexRequestResult } from "@nutshell/server/github-live-sync
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
-export function GitHubIndexRequest({ repositoryId }: { repositoryId: string }) {
+export function GitHubIndexRequest({ repositoryId, sessionRef }: { repositoryId: string; sessionRef: string }) {
   const router = useRouter();
   const inFlight = useRef(false);
   const [pending, setPending] = useState(false);
@@ -17,7 +17,7 @@ export function GitHubIndexRequest({ repositoryId }: { repositoryId: string }) {
     setResult(null);
     try {
       const response = await fetch("/api/repos/" + encodeURIComponent(repositoryId) + "/github-index", {
-        method: "POST", signal: AbortSignal.timeout(90_000),
+        method: "POST", headers: { "x-nutshell-session": sessionRef }, signal: AbortSignal.timeout(90_000),
       });
       const outcome = await response.json() as GitHubIndexRequestResult;
       setResult(outcome);
