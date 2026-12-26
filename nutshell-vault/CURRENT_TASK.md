@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: personal-data-downloads
-task_state: in_progress
-task_revision: 251
+task_state: pr_open
+task_revision: 252
 repository_id: 1467144605
 branch: feature/personal-data-downloads
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 51
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/51
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Separate account and workspace authority. Recheck current sessions, GitHub acces
 
 ## Consequences
 
-Verified PR #50 merge, guarded cleanup and idle revision 250. Confirmed authentication, push preflight and no open source PRs. Next verify the contract and open the draft. No bulk erasure, retention changes, external delivery or deployment.
+Draft PR #51 defines separate personal download scopes. Contract tests and vault checks passed. Next verify exact session, creator and conversation access, then exercise the files and revocation in isolated browsers. Keep the application undeployed.
 
 ## Affected files
 
