@@ -43,6 +43,8 @@ Simulated setup and Markdown proposals use the same changed-path validation with
 
 ## Consequences
 
+The connected setup page shows proposed file contents before submission. The optional instruction upgrade requires an exact prior managed block and preserves surrounding text. Ambiguous or edited blocks stay untouched. The page describes a first mapping pass for an authorized coding session. It does not start a runner. See [agent setup and capture](../product-history/CONTEXT.md) for the offline package and evidence workflow.
+
 The local repository page shows awaiting merge, indexing, or confirmation of the exact indexed revision. Reader sessions can view the setup state. Source-development PRs, revision-linked history, and live GitHub App behavior have separate evidence.
 
 Controlled transport, repository, and setup tests cover authority separation, immutable managed files, permission denial, archived access, exact-head Checks, branch rules, and idempotent proposal recovery. Real OAuth consent and disposable-repository operations remain separate gates.

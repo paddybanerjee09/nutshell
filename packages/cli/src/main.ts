@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs";
+
 const help = `Usage:
-  pnpm nutshell init [--write] [--json]
-  pnpm nutshell change add --help
-  pnpm nutshell validate --working-tree [--json]
-  pnpm nutshell validate --base <ref> --head <ref> [--json]
-  pnpm nutshell impact --base <ref> --head <ref> [--json]
-  pnpm nutshell context --help
+  nutshell --version
+  nutshell init [--write] [--json]
+  nutshell evidence --help
+  nutshell change add --help
+  nutshell validate --working-tree [--json]
+  nutshell validate --base <ref> --head <ref> [--json]
+  nutshell impact --base <ref> --head <ref> [--json]
+  nutshell context --help
 
 Git comparison resolves both refs to commits and applies trusted repository
 policy. Impact lists changed paths, entity and change IDs, and relevant notes.
@@ -102,9 +106,24 @@ async function reportGitComparison(options: Extract<Options, { kind: "git" }>, c
 
 async function main(): Promise<number> {
   const args = process.argv.slice(2);
+  if (args.some(value => /nsa_[A-Za-z0-9_-]{43}/u.test(value))) {
+    const message = "Keep agent credentials out of command arguments. Set NUTSHELL_AGENT_TOKEN in the environment.";
+    if (args.includes("--json")) console.log(JSON.stringify({ ok: false, message }));
+    else console.error("nutshell: " + message);
+    return 2;
+  }
+  if (args.length === 1 && args[0] === "--version") {
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    console.log(version);
+    return 0;
+  }
   if (args[0] === "init") {
     const { runInitCommand } = await import("./init-command.ts");
     return runInitCommand(args.slice(1), process.cwd());
+  }
+  if (args[0] === "evidence") {
+    const { runEvidenceCommand } = await import("./evidence-command.ts");
+    return runEvidenceCommand(args.slice(1), process.cwd());
   }
   if (args[0] === "change") {
     const { runChangeCommand } = await import("./change-command.ts");

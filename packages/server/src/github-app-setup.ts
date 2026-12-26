@@ -1,4 +1,4 @@
-import { buildRepositorySetupTree } from "@nutshell/core/fixture-setup-tree";
+import { buildRepositorySetupTree, upgradeManagedInstructions } from "@nutshell/core/fixture-setup-tree";
 import { projectRepositoryTree } from "@nutshell/core/snapshot";
 import { z } from "zod";
 import { createGitHubAppRepository, type GitHubRepositoryAccess, type GitHubRepositoryIdentity } from "./github-app-repository.ts";
@@ -53,7 +53,12 @@ type SetupPull = {
 };
 export type GitHubSetupResult = SetupPull | { status: "configured" | "stale"; sourceRevision: string }
   | { status: "unavailable" | "forbidden" | "conflict" };
-export type GitHubSetupReadResult = GitHubSetupResult | { status: "ready"; canConfigure: boolean; sourceRevision: string };
+type SetupPreview = { path: string; action: "create" | "append" | "upgrade"; content: string };
+export type GitHubSetupReadResult = GitHubSetupResult | {
+  status: "ready"; canConfigure: boolean; sourceRevision: string; files: SetupPreview[];
+};
+type SetupPlan = { status: "configured" } | { status: "conflict" }
+  | { status: "ready"; changes: { path: string; body: string }[]; files: SetupPreview[] };
 export type GitHubSetupExpectation = { userId: number; ownerId: number; nodeId: string; sourceRevision?: string };
 type RepositoryAccess = Pick<ReturnType<typeof createGitHubAppRepository>,
   "verifyCurrentUserAccess" | "readDefaultRevision" | "readImmutableTree">;
@@ -90,11 +95,36 @@ function materialize(tree: TextTree) {
   return files;
 }
 
-function setupChanges(identity: GitHubRepositoryIdentity, original: ReadonlyMap<string, string>) {
-  const candidate = buildRepositorySetupTree([...original].map(([path, body]) => ({ path, body })), {
-    name: identity.name, description: "Source-linked knowledge for " + identity.name + ".", entityId: "repo_" + identity.id,
-  }, "github");
-  return candidate.filter(({ path, body }) => original.get(path) !== body);
+function setupPlan(identity: GitHubRepositoryIdentity, original: ReadonlyMap<string, string>): SetupPlan {
+  if (original.has(".nutshell/config.json")) {
+    if (!projectRepositoryTree(original).ok) return { status: "conflict" };
+    const path = "AGENTS.md";
+    const update = upgradeManagedInstructions(original.get(path) ?? "");
+    if (!update || !projectRepositoryTree(new Map(original).set(path, update.body)).ok) return { status: "configured" };
+    return {
+      status: "ready", changes: [{ path, body: update.body }],
+      files: [{ path, action: "upgrade", content: update.managed }],
+    };
+  }
+
+  let candidate;
+  try {
+    candidate = buildRepositorySetupTree([...original].map(([path, body]) => ({ path, body })), {
+      name: identity.name, description: "Source-linked knowledge for " + identity.name + ".", entityId: "repo_" + identity.id,
+    }, "github");
+  } catch {
+    return { status: "conflict" };
+  }
+  const changes = candidate.filter(({ path, body }) => original.get(path) !== body);
+  const files: SetupPreview[] = [];
+  for (const { path, body } of changes) {
+    const previous = original.get(path);
+    if (previous === undefined) files.push({ path, action: "create", content: body });
+    else if (path === "AGENTS.md" && body.startsWith(previous)) {
+      files.push({ path, action: "append", content: body.slice(previous.length) });
+    } else return { status: "conflict" };
+  }
+  return { status: "ready", changes, files };
 }
 
 function matchesScope(access: GitHubRepositoryAccess | null, installationId: number, repositoryId: number,
@@ -138,7 +168,8 @@ export function createGitHubSetupAdapter(transport: GitHubAppTransport, reposito
   }
 
   async function isPreparedBranch(userToken: string, identity: GitHubRepositoryIdentity, head: string, base: string,
-    original: ReadonlyMap<string, string>, changes: readonly { path: string; body: string }[], signal: AbortSignal) {
+    original: ReadonlyMap<string, string>, changes: readonly { path: string; body: string }[], signal: AbortSignal,
+    alreadyOpen = false) {
     const raw = await transport.userRequest(userToken, restRepository(identity) + "/commits/" + head + "?per_page=100", { signal });
     const prepared = preparedCommitSchema.safeParse(raw);
     if (!prepared.success || prepared.data.sha !== head || prepared.data.parents[0].sha !== base ||
@@ -147,16 +178,22 @@ export function createGitHubSetupAdapter(transport: GitHubAppTransport, reposito
     if (prepared.data.files.length !== changes.length || filenames.size !== changes.length ||
         !changes.every(({ path }) => filenames.get(path) === (original.has(path) ? "modified" : "added"))) return false;
     const ready = materialize(await repositories.readImmutableTree(identity, head, signal));
-    return changes.every(({ path, body }) => ready.get(path) === body);
+    return changes.every(({ path, body }) => {
+      const proposed = ready.get(path);
+      if (proposed === body) return true;
+      // Recognize an initial PR opened by the previous release, never a branch about to be submitted.
+      return alreadyOpen && !original.has(".nutshell/config.json") && path === "AGENTS.md" &&
+        upgradeManagedInstructions(proposed ?? "")?.body === body;
+    });
   }
 
   async function checkedSetup(userToken: string, identity: GitHubRepositoryIdentity, signal: AbortSignal): Promise<SetupPull | { status: "conflict" } | null> {
     const proposal = await existingSetup(userToken, identity, signal);
     if (!proposal) return null;
     const original = materialize(await repositories.readImmutableTree(identity, proposal.sourceRevision, signal));
-    if (original.has(".nutshell/config.json")) return { status: "conflict" };
-    const changes = setupChanges(identity, original);
-    return changes.length && await isPreparedBranch(userToken, identity, proposal.head, proposal.sourceRevision, original, changes, signal)
+    const plan = setupPlan(identity, original);
+    return plan.status === "ready" && await isPreparedBranch(
+      userToken, identity, proposal.head, proposal.sourceRevision, original, plan.changes, signal, true)
       ? proposal : { status: "conflict" };
   }
 
@@ -170,9 +207,10 @@ export function createGitHubSetupAdapter(transport: GitHubAppTransport, reposito
     if (existing) return existing;
     const sourceRevision = await repositories.readDefaultRevision(identity, signal);
     const original = materialize(await repositories.readImmutableTree(identity, sourceRevision, signal));
-    if (projectRepositoryTree(original).ok) return { status: "configured", sourceRevision };
-    if (original.has(".nutshell/config.json")) return { status: "conflict" };
-    return { status: "ready", sourceRevision, canConfigure: access.canConfigure && access.canWrite };
+    const plan = setupPlan(identity, original);
+    if (plan.status === "configured") return { status: "configured", sourceRevision };
+    if (plan.status === "conflict") return plan;
+    return { status: "ready", sourceRevision, canConfigure: access.canConfigure && access.canWrite, files: plan.files };
   }
 
   async function openSetup(userToken: string, installationId: number, repositoryId: number,
@@ -188,9 +226,13 @@ export function createGitHubSetupAdapter(transport: GitHubAppTransport, reposito
     const sourceRevision = await repositories.readDefaultRevision(identity, signal);
     if (expected?.sourceRevision && expected.sourceRevision !== sourceRevision) return { status: "stale", sourceRevision };
     const original = materialize(await repositories.readImmutableTree(identity, sourceRevision, signal));
-    if (projectRepositoryTree(original).ok) return { status: "configured", sourceRevision };
-    if (original.has(".nutshell/config.json")) return { status: "conflict" };
-    const changes = setupChanges(identity, original);
+    const plan = setupPlan(identity, original);
+    if (plan.status === "configured") return { status: "configured", sourceRevision };
+    if (plan.status === "conflict") return plan;
+    const { changes } = plan;
+    const upgrading = plan.files.some(file => file.action === "upgrade");
+    if (upgrading && !expected?.sourceRevision) return { status: "conflict" };
+    const title = upgrading ? "Update Nutshell agent instructions" : "Initialize Nutshell repository knowledge";
     const branch = setupPrefix + sourceRevision;
     if (branch === identity.defaultBranch || changes.length > 100) return { status: "conflict" };
     const current = await repositories.readDefaultRevision(identity, signal);
@@ -215,7 +257,7 @@ export function createGitHubSetupAdapter(transport: GitHubAppTransport, reposito
         await transport.userGraphql(userToken, commitDocument, {
           input: {
             branch: { id: ref.id }, expectedHeadOid: sourceRevision,
-            message: { headline: "Initialize Nutshell repository knowledge", body: marker },
+            message: { headline: title, body: marker },
             fileChanges: { additions: changes.map(({ path, body }) => ({ path, contents: Buffer.from(body, "utf8").toString("base64") })) },
           },
         }, signal));
@@ -233,8 +275,10 @@ export function createGitHubSetupAdapter(transport: GitHubAppTransport, reposito
     const result = parseProvider(createdPullSchema, await transport.userGraphql(userToken, createPullDocument, {
       input: {
         repositoryId: identity.nodeId, baseRefName: identity.defaultBranch, headRefName: branch,
-        title: "Initialize Nutshell repository knowledge",
-        body: marker + "\n\nReview the generated vault and product records. Nutshell will index the validated default-branch revision after merge.",
+        title,
+        body: marker + "\n\n" + (upgrading
+          ? "Review the updated Nutshell section in AGENTS.md. This proposal preserves all surrounding owner instructions."
+          : "Review the generated vault and product records. Nutshell will index the validated default-branch revision after merge."),
       },
     }, signal));
     const pr = result.createPullRequest.pullRequest;

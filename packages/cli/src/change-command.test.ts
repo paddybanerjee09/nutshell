@@ -64,7 +64,10 @@ test("authors exactly one record without applying the repository's Git-only cove
   for (const [existing, body] of files) expect(readFileSync(join(cwd, existing), "utf8")).toBe(body);
   const head = new Map(files).set(path, written);
   expect(validateRepositoryChanges({ baseFiles: files, headFiles: head, changedPaths: [path] })).toMatchObject({
-    ok: false, issues: [{ path, code: "covered-unmapped" }],
+    ok: false, issues: [
+      { path, code: "visual-evidence-missing", severity: "warning" },
+      { path, code: "covered-unmapped", severity: "error" },
+    ],
   });
   expect(await runChangeCommand(args, cwd)).toBe(1);
   expect(output()).toMatchObject({ ok: false, issues: [{ path, code: "record-duplicate" }] });

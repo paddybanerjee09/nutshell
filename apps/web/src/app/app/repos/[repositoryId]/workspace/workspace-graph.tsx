@@ -1,16 +1,18 @@
 "use client";
 
 import { Handle, Position, ReactFlow, getStraightPath, getViewportForBounds, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
-import { Crosshair, Maximize, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
+import { Crosshair, Image as ImageIcon, Maximize, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { IconButton } from "./pane-controls";
 import { createGraphLayout, graphNeighborhood, graphTicks, type GraphPosition } from "./workspace-graph-layout";
 import type { GraphEdge, GraphNode } from "./workspace-graph-model";
+import { visualCountText } from "./visual-state";
 import "@xyflow/react/dist/style.css";
 import "./workspace-graph.css";
 
 type WorkspaceGraphProps = {
   nodes: readonly GraphNode[];
+  visualCounts?: ReadonlyMap<string, number>;
   edges: readonly GraphEdge[];
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -19,6 +21,7 @@ type WorkspaceGraphProps = {
 
 type CircleData = {
   title: string;
+  visualCount?: number;
   selected: boolean;
   highlighted: boolean;
   dimmed: boolean;
@@ -48,6 +51,7 @@ function CircleNode({ id, data }: NodeProps<FlowNode>) {
     <Handle type="source" position={Position.Right} isConnectable={false} />
     <Handle type="target" position={Position.Left} isConnectable={false} />
     <button type="button" className="workspace-graph-node" title={data.title} aria-label={data.title}
+      aria-description={data.visualCount !== undefined ? visualCountText(data.visualCount) : undefined}
       aria-pressed={data.selected} data-testid="workspace-graph-node" data-node-id={id}
       data-dimmed={data.dimmed} data-highlighted={data.highlighted}
       onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) data.onFocus(); }} onBlur={data.onBlur}
@@ -56,6 +60,7 @@ function CircleNode({ id, data }: NodeProps<FlowNode>) {
         event.stopPropagation();
         data.onSelect();
       }}>
+      {Boolean(data.visualCount) && <ImageIcon size={16} strokeWidth={1.5} aria-hidden="true" />}
       <span className="workspace-graph-node-label">{data.title}</span>
     </button>
   </div>;
@@ -73,7 +78,7 @@ function GraphConnection({ id, source, target, sourceX, sourceY, targetX, target
 const nodeTypes = { circle: CircleNode };
 const edgeTypes = { connection: GraphConnection };
 
-export function WorkspaceGraph({ nodes, edges, selectedId, onSelect, active = true }: WorkspaceGraphProps) {
+export function WorkspaceGraph({ nodes, edges, visualCounts, selectedId, onSelect, active = true }: WorkspaceGraphProps) {
   const root = useRef<HTMLDivElement>(null);
   const canvasSize = useRef<{ width: number; height: number } | null>(null);
   const pins = useRef(new Map<string, GraphPosition>());
@@ -174,7 +179,7 @@ export function WorkspaceGraph({ nodes, edges, selectedId, onSelect, active = tr
     id, type: "circle", position: positions.get(id)!, width: 32, height: 32,
     selectable: false, connectable: false, deletable: false,
     data: {
-      title, selected: id === selectedId, highlighted: id === highlight,
+      title, visualCount: visualCounts?.get(id), selected: id === selectedId, highlighted: id === highlight,
       dimmed: highlight !== null && !related.has(id),
       onSelect: () => onSelect(id),
       onFocus: () => { setFocused(id); centerNode(id, true); },

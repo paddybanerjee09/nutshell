@@ -1,11 +1,50 @@
 import { describe, expect, it } from "vitest";
-import { buildFixtureSetupTree } from "./fixture-setup-tree.ts";
+import { buildFixtureSetupTree, buildRepositorySetupTree, upgradeManagedInstructions } from "./fixture-setup-tree.ts";
 import { projectRepositoryTree } from "./repo-snapshot.ts";
 import { bootstrapRepositoryCoverage } from "./repository-change-validation.ts";
 
 const fixture = { name: "Field Notes", description: "Keep observations from the field.", entityId: "ent_field_notes" };
 const indexPath = "nutshell-vault/_INDEX.md";
 const toMap = (files: ReturnType<typeof buildFixtureSetupTree>) => new Map(files.map(({ path, body }) => [path, body]));
+
+describe("portable repository instructions", () => {
+  it.each(["github", "local"] as const)("installs the in-session workflow once for %s", (variant) => {
+    const owner = "\uFEFF# Project\r\n  Keep this.  \r\n";
+    const files = buildRepositorySetupTree([{ path: "AGENTS.md", body: owner }], fixture, variant);
+    const body = toMap(files).get("AGENTS.md")!;
+    expect(body.startsWith(owner + "\r\n<!-- nutshell:managed:start -->\r\n")).toBe(true);
+    for (const text of ["Codex", "Claude Code", "nutshell context", ".nutshell/entities/", "baseline",
+      "nutshell evidence capture", "nutshell evidence import", "nutshell evidence upload --ref NAME",
+      "nutshell change add", "--evidence NAME", "--nonvisual", "nutshell impact", "nutshell validate"]) {
+      expect(body).toContain(text);
+    }
+    expect(upgradeManagedInstructions(body)).toBeNull();
+    expect(buildRepositorySetupTree(files, fixture, variant)).toEqual(files);
+  });
+
+  it.each(["\n", "\r\n"])("upgrades the exact prior block preserving all surrounding bytes with %j", (newline) => {
+    const prefix = "\uFEFF# Owner rules  \r\n\n";
+    const suffix = "\r\n\r\n# Additional instructions\nRead the plan.  ";
+    const previous = toMap(buildFixtureSetupTree([], fixture)).get("AGENTS.md")!.trimEnd().replaceAll("\n", newline);
+    expect(previous).not.toContain("nutshell evidence");
+    const current = toMap(buildRepositorySetupTree([], fixture, "github")).get("AGENTS.md")!.trimEnd().replaceAll("\n", newline);
+    const upgraded = upgradeManagedInstructions(prefix + previous + suffix);
+    expect(upgraded).toEqual({ body: prefix + current + suffix, managed: current });
+    expect(upgradeManagedInstructions(previous)?.body).toBe(current);
+    expect(upgradeManagedInstructions(upgraded!.body)).toBeNull();
+  });
+
+  it("leaves missing, edited, duplicate and ambiguous managed sections alone", () => {
+    const previous = toMap(buildFixtureSetupTree([], fixture)).get("AGENTS.md")!.trimEnd();
+    for (const body of ["# Owner", previous.replace("Keep one", "Keep two"), previous + "\n" + previous,
+      previous + "\n<!-- Nutshell managed start -- >", "inline " + previous, previous + " trailing",
+      previous.replace("\n", "\r\n")]) {
+      expect(upgradeManagedInstructions(body)).toBeNull();
+    }
+    const edited = previous.replace("Keep one", "Keep two");
+    expect(() => buildRepositorySetupTree([{ path: "AGENTS.md", body: edited }], fixture, "github")).toThrow("different Nutshell");
+  });
+});
 
 describe("fixture setup tree", () => {
   it("preserves owner instructions as an exact prefix and preserves all other tracked owner files", () => {

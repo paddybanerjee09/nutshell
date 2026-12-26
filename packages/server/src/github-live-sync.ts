@@ -148,7 +148,7 @@ async function indexPush(tx: RepositoryTransaction, provider: LiveIndexProvider,
 
   const introduced = projection.snapshot.changes.filter(({ id }) => !acceptedChanges.has(id));
   if (introduced.length) await tx.insert(githubAcceptedChange).values(introduced.map((payload) => ({
-    ...scope, id: payload.id, sourceRevision: revision, payload, observedAt: sql`clock_timestamp()`,
+    ...scope, id: payload.id, sourceRevision: revision, sourceDigest: immutable?.sourceDigest ?? null, payload, observedAt: sql`clock_timestamp()`,
   })));
   await tx.insert(githubSnapshot).values({ ...scope, revision, schemaVersion, policyVersion,
     projection: projection.snapshot, indexedAt: sql`clock_timestamp()` }).onConflictDoNothing();

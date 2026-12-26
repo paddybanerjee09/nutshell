@@ -7,7 +7,7 @@ const source = "nutshell_account_review";
 const port = "55441";
 const client = ["-w", "-h", "127.0.0.1", "-p", port, "-U", "nutshell_review"];
 
-export async function verifyAccountBackup(directory: string): Promise<void> {
+export async function verifyAccountBackup(directory: string, visual = false): Promise<void> {
   const local = resolve(".local");
   const data = join(directory, "pgdata");
   const secret = join(directory, "postgres-password");
@@ -24,14 +24,25 @@ export async function verifyAccountBackup(directory: string): Promise<void> {
 
   // Return only a boolean. The account identity and session data must stay in the private cluster.
   async function check(database: string) {
-    const query = `SELECT current_setting('cluster_name') = '${instance}'
-      AND inet_server_addr() = '127.0.0.1'::inet AND inet_server_port() = 55441
-      AND count(*) = 1 AND bool_and(email_verified AND email <> '')
+    const expected = visual ? `
+      (SELECT count(*) = 2 AND bool_and(encode(sha256(bytes), 'hex') = evidence->>'sha256')
+        FROM public.agent_image WHERE repository_id = 8123)
+      AND (SELECT count(*) = 4 FROM public.github_accepted_change WHERE repository_id = 8123)
+      AND (SELECT count(DISTINCT c.id) = 2 FROM public.github_accepted_change c
+        JOIN public.agent_image i ON c.repository_id = i.repository_id AND c.connection_epoch = i.connection_epoch
+          AND c.payload->'evidence' @> jsonb_build_array(i.evidence)
+        WHERE c.repository_id = 8123 AND c.id IN ('agenda','columns') AND c.source_digest = i.evidence->>'source_digest')
+      AND (SELECT count(*) = 1 AND bool_and(role = 'owner') FROM public.repository_membership
+        WHERE repository_id = 8123 AND active)` : `
+      count(*) = 1 AND bool_and(email_verified AND email <> '')
       AND NOT EXISTS (SELECT FROM public.auth_account)
       AND NOT EXISTS (SELECT FROM public.auth_session)
       AND NOT EXISTS (SELECT FROM public.repository)
       AND NOT EXISTS (SELECT FROM public.repository_membership)
       FROM public.auth_user`;
+    const query = `SELECT current_setting('cluster_name') = '${instance}'
+      AND inet_server_addr() = '127.0.0.1'::inet AND inet_server_port() = 55441
+      AND ${expected}`;
     const result = await runAccountPostgresTool("psql", [...client, "-XAt", "-d", database, "-c", query], password);
     if (result !== "t") throw new Error("Unexpected account verification database state.");
   }

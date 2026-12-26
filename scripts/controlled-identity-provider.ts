@@ -1,4 +1,5 @@
 import { basename, dirname, resolve } from "node:path";
+import { controlledTreeResponse } from "./controlled-tree.ts";
 
 // Test-only preload. The web application never imports this file.
 const directory = process.env.NUTSHELL_REVIEW_DIRECTORY ?? "";
@@ -42,7 +43,11 @@ globalThis.fetch = async (input, init) => {
     }
   }
   if (request.method === "GET" && auth === "Bearer ghs_controlled_installation") {
-    if (pathname === path) return Response.json(repository);
+    if (pathname === path || pathname === "/repositories/" + repository.id) return Response.json(repository);
+    if (pathname.startsWith(path + "/git/")) {
+      const response = controlledTreeResponse(directory, pathname.slice(path.length));
+      if (response) return response;
+    }
     if (pathname === path + "/git/ref/heads/main") {
       return Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: revision } });
     }

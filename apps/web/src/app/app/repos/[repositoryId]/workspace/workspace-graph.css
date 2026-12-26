@@ -50,6 +50,8 @@
 }
 
 .workspace-graph-node:active { cursor: grabbing; }
+.workspace-graph-node svg { display: block; margin: auto; color: var(--ns-icon); }
+.workspace-graph-node[data-highlighted="true"] svg { color: var(--ns-icon-hover-active); }
 
 .workspace-graph-node[data-highlighted="true"],
 .workspace-graph-node:focus-visible {

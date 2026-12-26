@@ -53,7 +53,8 @@ async function confirm(page: Page, label: string, expected = 200) {
   assert.deepEqual(await response.json(), { status: expected === 200 ? "ok" : "denied" });
 }
 
-async function verifyMembership(browser: Browser, owner: Page, stage: (name: string) => void) {
+type VisualOptions = { directory: string; webhookKey: string };
+async function verifyMembership(browser: Browser, owner: Page, stage: (name: string) => void, visual?: VisualOptions) {
   stage("GitHub first reader signup");
   const reader = await isolatedPage(browser, app);
   const checkAuthorization = await controlledAuthorization(reader, "controlled-reader");
@@ -77,6 +78,15 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   await owner.getByText("Your Nutshell role · Owner", { exact: false }).waitFor();
   await owner.getByRole("heading", { name: "Invite a teammate" }).waitFor();
   await button(owner, "Create setup pull request").waitFor();
+  stage("review proposed agent instructions");
+  const files = owner.locator("summary").filter({ hasText: /Preview proposed files/ });
+  await files.click();
+  await owner.locator("summary").filter({ hasText: /AGENTS\.md/ }).click();
+  const instructions = owner.getByRole("region", { name: "Proposed text for AGENTS.md" });
+  await instructions.waitFor();
+  assert.match(await instructions.innerText(), /nutshell evidence capture/);
+  await checkWidth(owner);
+  await files.click();
   await checkWidth(owner);
 
   stage("mobile Manager invitation");
@@ -99,7 +109,7 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   await confirm(reader, "Accept invitation");
   await reader.waitForURL(app + repositoryPath);
   await reader.getByText("Your Nutshell role · Manager", { exact: false }).waitFor();
-  await reader.getByText("Creating the setup pull request requires the Nutshell Owner role", { exact: false }).waitFor();
+  await reader.getByText("Opening a pull request requires the Nutshell Owner role", { exact: false }).waitFor();
   assert.equal(await button(reader, "Create setup pull request").count(), 0);
   assert.equal(await reader.getByRole("heading", { name: "Invite a teammate" }).count(), 0);
   assert.equal(await reader.getByRole("button", { name: /Index current revision|Transfer ownership|Remove member/ }).count(), 0);
@@ -108,6 +118,13 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   });
   assert.equal(unauthorized.status(), 403);
   await checkWidth(reader);
+
+  let previousImage: string | undefined;
+  if (visual) {
+    stage("visual history setup");
+    const { verifyVisualHistory } = await import("./verify-visual-history.ts");
+    previousImage = await verifyVisualHistory(owner, reader, visual, stage);
+  }
 
   stage("transfer to non administrator");
   await owner.reload();
@@ -127,6 +144,7 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   await reader.setViewportSize({ width: 320, height: 740 });
   await reader.evaluate(() => window.dispatchEvent(new Event("focus")));
   await reader.getByText("Your Nutshell role · Viewer", { exact: false }).waitFor();
+  if (previousImage) assert.equal((await reader.request.get(previousImage)).status(), 200);
   await checkWidth(reader);
 
   stage("Owner removes Viewer");
@@ -137,6 +155,10 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   const stale = await reader.request.get(app + "/api/repos/8123/snapshot", { maxRedirects: 0 });
   assert.equal(stale.status(), 404);
   assert.deepEqual(await stale.json(), { status: "unavailable" });
+  if (previousImage) {
+    assert.equal((await reader.request.get(previousImage)).status(), 404);
+    assert.equal((await reader.request.get(app + "/api/repos/8123/history")).status(), 404);
+  }
   await reader.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
   await reader.getByRole("heading", { name: "Page unavailable" }).waitFor();
   assert.equal(await reader.getByText(repositoryName).count(), 0);
@@ -151,7 +173,7 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   await reader.context().close();
 }
 
-export async function verifyLinkedBrowser(viewerKey: string): Promise<void> {
+export async function verifyLinkedBrowser(viewerKey: string, visual?: VisualOptions): Promise<void> {
   const { firefox } = await import("playwright");
   const email = "linked-" + randomUUID() + "@example.test";
   let stage = "Firefox startup";
@@ -202,7 +224,7 @@ export async function verifyLinkedBrowser(viewerKey: string): Promise<void> {
         await page.getByText("No repositories are available yet.", { exact: true }).waitFor();
         await button("Find GitHub repositories").waitFor();
         await checkWidth(page);
-        if (!signup) await verifyMembership(browser, page, name => { stage = name; });
+        if (!signup) await verifyMembership(browser, page, name => { stage = name; }, visual);
         stage = journey + " sign-out";
         await button("Sign out").click();
         await page.waitForURL(app + "/login");

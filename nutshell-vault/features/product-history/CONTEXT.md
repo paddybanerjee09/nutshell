@@ -25,7 +25,40 @@ Every asset has a database-owned repository, opaque key, MIME type, dimensions, 
 
 The Details dock gives current writers an asset ID to reference in a Git change record. Values declared in Git remain declarations. The fixture capture label requires a controlled local browser run, matching stored capture metadata, a current indexed fixture source at capture time, and successful authorized image loading.
 
+Connected agent captures extend the existing screenshot declaration. A capture binds one entity and one view to an implementation revision. Each change permits up to sixteen distinct views. A nonvisual explanation excludes image references. A separate metadata commit can reference a prior implementation commit without trying to name itself.
+
+The [source digest](../../../packages/core/src/agent-source.ts) compares the sorted Git path, mode and object ID inventory outside the vault and `.nutshell/`. It survives metadata-only commits and unchanged trees after a squash or rebase. Changes anywhere else conservatively invalidate a match. A match confirms agreement with the agent's declared inventory. It cannot prove the browser ran that code or that it was deployed.
+
+[Migration 0017](../../../packages/server/migrations/0017_agent_evidence.sql) stores sanitized connected images and their declarations together in PostgreSQL. Back up this database as private media. The [agent service](../../../packages/server/src/agent-evidence.ts) scopes each expiring upload credential to one repository, connection epoch and Owner identity. A database trigger withdraws earlier delegations on an ownership change. Credential revocation leaves accepted history intact. Owners can discard pending uploads explicitly. No timed deletion or external object store is configured.
+
+Only an exact declaration in an accepted record exposes a connected asset to ordinary members. The worker stores the observed implementation digest separately from the normalized record when first accepting it. The original indexed revision remains the source for historical labels and notes.
+
+The [history service](../../../packages/server/src/visual-history.ts) reads up to 100 accepted records per page, newest first, with optional entity filtering and an exclusive prior change ID cursor. It compares full server-owned evidence declarations on the current connection. Missing assets stay unavailable. A null index digest means unverified provenance. The service returns agent names only for matching private records. Each image read rechecks current access and verifies the sanitized bytes.
+
+Fresh user-visible records without evidence or a meaningful nonvisual explanation receive a warning. A placeholder explanation is invalid. Missing evidence does not prevent an otherwise valid proposal. The underlying coverage errors still block acceptance. CLI status reports local cache state and upload receipts. Only the default-branch worker can accept a change.
+
 ## Consequences
+
+Select a Product Map node on the canvas or keyboard list to inspect its latest change. Choose a state and open **View visual timeline** to compare the selected view with an earlier matching capture. The [visuals panel](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-visuals.tsx) distinguishes a first appearance, incomplete history, missing bytes, unverified evidence and stale images. An unavailable latest image leaves a gap. It never promotes an earlier capture. Enlarge either image or inspect the agent, source revision and original notes. The Memory Graph keeps its separate navigation and data.
+
+Owners manage upload credentials on the repository overview. Store the one-time value privately. Revoke a credential to end uploads or discard a pending image to withdraw a preview. Never put secrets or personal data in a capture.
+
+Use an existing coding session to review impact and capture controlled visual states. Only an explicitly named local target is allowed. Agent credentials live outside Git in the upload process environment. A local name under the worktree Git directory identifies a queued capture and its receipt. Retry the same name after a transient upload failure. Use a new name for a new capture. A changed checkout, remote mismatch or damaged image cannot supply a fresh reference.
+
+For a private calendar repository, from its root with the installed binary on PATH, use the following command shapes. Replace the repository identity and names with the matching connected project. Supply `NUTSHELL_ORIGIN` and `NUTSHELL_AGENT_TOKEN` to the upload process from private local settings. Never put a token in the command, working tree or a prompt.
+
+```sh
+nutshell evidence capture --ref week2 --repo-id 8123 --repo review-org/review-project --entity calendar --route /calendar --state Week --viewport 960x540 --environment controlled --target http://127.0.0.1:4173 --ready main --mask "[data-private]" --exclude /login --preview --json
+nutshell evidence capture --ref week2 --repo-id 8123 --repo review-org/review-project --entity calendar --route /calendar --state Week --viewport 960x540 --environment controlled --target http://127.0.0.1:4173 --ready main --mask "[data-private]" --exclude /login --json
+nutshell evidence upload --ref week2 --json
+nutshell evidence status --ref week2 --json
+nutshell evidence retry --ref week2 --json
+nutshell change add --id calendar_columns --entity calendar --type changed --impact user_visible --summary "Group events by weekday." --rationale "Keep the week visible together." --technical-summary "Lay out weekday columns with CSS grid." --evidence week2 --json
+```
+
+Include only masks that exist on the page. Use `nutshell evidence import --ref scene2 --repo-id 8123 --repo review-org/review-project --entity calendar --route /scene/Calendar --state Week --viewport 960x540 --environment controlled --file ../private/scene.png --json` for an image generated outside the browser. Upload it and repeat `--evidence` for additional views. For a justified backend-only change use `--nonvisual "Only the reminder worker changed."` without image references. The generic import has no native engine integration.
+
+Build the offline CLI from a checkout with installed workspace dependencies using `node scripts/pack-cli.ts`. Install `dist/nutshell-cli-0.1.0.tgz` in a separate private directory using `npm install --offline --no-audit --no-fund --ignore-scripts --prefix <directory> <archive>`. Run `<directory>/node_modules/.bin/nutshell --version` from the destination repository under Node 24. On Windows use the `.cmd` executable. The package includes Playwright libraries. It does not install browser executables.
 
 Human review and deployment each require separate evidence. Product events come from repository change records. The [acceptance ledger](../../runs/ACCEPTANCE.md) records graph, history, and media evidence.
 

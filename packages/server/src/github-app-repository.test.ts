@@ -1,4 +1,5 @@
 import { createHash, generateKeyPairSync } from "node:crypto";
+import { agentSourceDigest } from "@nutshell/core/agent-source";
 import { describe, expect, it } from "vitest";
 import { createGitHubAppRepository, githubValidationCheckName, isGitHubRepositoryAdmin, type GitHubRepositoryIdentity } from "./github-app-repository.ts";
 import { createGitHubAppTransport, type GitHubInstallationPermissions } from "./github-app-transport.ts";
@@ -223,7 +224,7 @@ describe("GitHub App immutable repository reads", () => {
     await expect(repo.readDefaultRevision({ ...identity, defaultBranch: "../invalid" })).rejects.toMatchObject({ code: "invalid_request" });
     expect(requests).toHaveLength(0);
     expect(await repo.readDefaultRevision(identity)).toBe(revision);
-    expect(await repo.readImmutableTree(identity, revision)).toEqual({ treeSha,
+    expect(await repo.readImmutableTree(identity, revision)).toEqual({ treeSha, sourceDigest: agentSourceDigest(fixtures),
       paths: ["AGENTS.md", "README.md", "nutshell-vault/_INDEX.md", "src/large.png", "vendor"],
       files: [{ path: "AGENTS.md", body: ownerText }, { path: "README.md", body: ownerText },
         { path: "nutshell-vault/_INDEX.md", body: "# Exact index\n" }],

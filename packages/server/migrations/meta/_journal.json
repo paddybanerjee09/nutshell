@@ -120,6 +120,13 @@
       "when": 1795651200016,
       "tag": "0016_workspace_access",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795651200017,
+      "tag": "0017_agent_evidence",
+      "breakpoints": true
     }
   ]
 }

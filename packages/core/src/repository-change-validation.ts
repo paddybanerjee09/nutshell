@@ -299,8 +299,17 @@ export function validateRepositoryChanges({ baseFiles, headFiles, changedPaths, 
   const fresh: RepositoryChange[] = [];
   for (const record of head.changes) {
     if (prior.has(record.id) || baseFiles.has(changePath(record.id))) continue;
-    if (hasMeaningfulRepositoryChangeText(record)) fresh.push(record);
-    else report(changePath(record.id), "change-placeholder", "Use a specific summary, rationale and technical explanation.");
+    if (!hasMeaningfulRepositoryChangeText(record)) {
+      report(changePath(record.id), "change-placeholder", "Use a specific summary, rationale and technical explanation.");
+      continue;
+    }
+    fresh.push(record);
+    if (record.nonvisual_reason && !meaningfulText(record.nonvisual_reason)) {
+      report(changePath(record.id), "nonvisual-placeholder", "Explain why the change has no visual effect.");
+    } else if (record.product_impact === "user_visible" && !record.nonvisual_reason && !record.evidence.length) {
+      report(changePath(record.id), "visual-evidence-missing",
+        "Attach a current capture or explain why this change has no visual state. An earlier image cannot establish the new appearance.", "warning");
+    }
   }
 
   try {

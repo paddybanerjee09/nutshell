@@ -1,6 +1,6 @@
 import type { VaultContextResult } from "@nutshell/core/context-retrieval";
 
-const contextUsage = `  pnpm nutshell context --query <text> [--paths <path,path>] [--budget <estimated tokens>]
+const contextUsage = `  nutshell context --query <text> [--paths <path,path>] [--budget <estimated tokens>]
                            [--ref <ref> | --working-tree] [--include-archive] [--json]`;
 
 const contextHelp = `Usage:\n${contextUsage}

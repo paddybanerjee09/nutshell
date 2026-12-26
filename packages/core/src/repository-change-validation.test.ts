@@ -57,7 +57,9 @@ describe("trusted repository change validation", () => {
     head.set(trackedCode, "new source");
     const record = addChange(head);
     const result = validate(base, head);
-    expect(result).toMatchObject({ ok: true, policyVersion: 1, issues: [] });
+    expect(result).toMatchObject({ ok: true, policyVersion: 1, issues: [
+      { code: "visual-evidence-missing", severity: "warning", path: recordPath(record.id) },
+    ] });
     expect(mapping(result, trackedCode)).toEqual({ path: trackedCode, covered: true, entityIds: [entityId], memoryPaths: [memoryPath], changeIds: [record.id] });
     expect(validateRepositoryChanges({ baseFiles: new Map([...base].reverse()), headFiles: new Map([...head].reverse()),
       changedPaths: [...diff(base, head).reverse(), trackedCode] })).toEqual(result);
@@ -75,13 +77,22 @@ describe("trusted repository change validation", () => {
     expect(mapping(result, trackedCode)?.covered).toBe(true);
   });
 
+  it("accepts a nonvisual explanation and rejects a placeholder justification", () => {
+    const base = fixture();
+    const head = new Map(base);
+    addChange(head, { nonvisual_reason: "Only the deadline reminder schedule changed." });
+    expect(validate(base, head)).toMatchObject({ ok: true, issues: [] });
+    addChange(head, { nonvisual_reason: "TODO" });
+    expect(validate(base, head)).toMatchObject({ ok: false, issues: [{ code: "nonvisual-placeholder", severity: "error" }] });
+  });
+
   it("accepts provable broader includes, redundant exclusions, and new exclusions outside old literal roots", () => {
     const base = fixture();
     coverage(base, ["src/capture/*.ts"], ["src/capture/generated/**"]);
     const head = new Map(base);
     coverage(head, ["src/**", "app/**"], ["src/capture/generated/tmp/**", "app/legacy/**"]);
     head.set(trackedCode, "code requiring a declaration from base rules");
-    addChange(head);
+    addChange(head, { nonvisual_reason: "Only the stored coordinates changed." });
     expect(validate(base, head)).toMatchObject({ ok: true, issues: [] });
   });
 
@@ -92,10 +103,11 @@ describe("trusted repository change validation", () => {
     head.set(path, "unmapped source");
     expect(validate(base, head)).toMatchObject({ ok: false, issues: [{ path, code: "covered-unmapped", severity: "error" }] });
     addChange(head);
-    expect(validate(base, head)).toMatchObject({ ok: false, issues: [{ path, code: "covered-unmapped", severity: "error" }] });
+    const warning = { code: "visual-evidence-missing", severity: "warning" };
+    expect(validate(base, head)).toMatchObject({ ok: false, issues: [warning, { path, code: "covered-unmapped", severity: "error" }] });
     const classified = addChange(head, { id: "chg_internal_cleanup", product_impact: "none", entity_ids: [], memory_paths: [] });
     const result = validate(base, head);
-    expect(result).toMatchObject({ ok: true, issues: [{ path, code: "covered-unmapped", severity: "warning" }] });
+    expect(result).toMatchObject({ ok: true, issues: [warning, { path, code: "covered-unmapped", severity: "warning" }] });
     expect(mapping(result, path)?.changeIds).toEqual([classified.id]);
     const future = new Map(head);
     future.set(path, "a second uncovered change");
@@ -144,7 +156,9 @@ describe("trusted repository change validation", () => {
     head.set(path, "modified source");
     addChange(head, { entity_ids: [id] });
     const result = validate(base, head);
-    expect(result).toMatchObject({ ok: false, issues: [{ path, code: "covered-unmapped", severity: "error" }] });
+    expect(result).toMatchObject({ ok: false, issues: [
+      { code: "visual-evidence-missing", severity: "warning" }, { path, code: "covered-unmapped", severity: "error" },
+    ] });
     expect(mapping(result, path)?.entityIds).toEqual([]);
   });
 

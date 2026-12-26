@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./visual-history": "./src/visual-history.ts",
     "./config": "./src/config.ts",
     "./fixture-draft-proposals": "./src/fixture-draft-proposals.ts",
     "./fixture-drafts": "./src/fixture-drafts.ts",

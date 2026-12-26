@@ -18,6 +18,7 @@ import {
 } from "./runtime.ts";
 import { account, session, user } from "./schema.ts";
 import { migrateLiveDatabase } from "./setup.ts";
+import { getOriginalMemory, getVisualHistory, listAgents, manageAgent } from "./visual-history.ts";
 import { bindGitHubProof, hasGitHubProof } from "./github-session-proof.ts";
 
 const connection = { repositoryId: 523611, installationId: 428191 };
@@ -254,11 +255,12 @@ async function proveControlledAssociation(connectionString: string, databaseName
     await client.query("UPDATE repository_membership SET active = true WHERE repository_id = $1 AND user_id = $2", [connection.repositoryId, reader.userId]);
     const repositoryId = String(connection.repositoryId);
     adapter.verifyCurrentUserAccess.mockImplementation(lookup);
-    adapter.readSetup.mockResolvedValue({ status: "ready", canConfigure: true, sourceRevision });
-    expect(await readGitHubSetup(readerHeaders, repositoryId)).toEqual({ status: "ready", canConfigure: false, sourceRevision });
+    const files = [{ path: "AGENTS.md", action: "append" as const, content: "Reviewed instructions" }];
+    adapter.readSetup.mockResolvedValue({ status: "ready", canConfigure: true, sourceRevision, files });
+    expect(await readGitHubSetup(readerHeaders, repositoryId)).toEqual({ status: "ready", canConfigure: false, sourceRevision, files });
     expect(await openGitHubSetup(readerHeaders, repositoryId, sourceRevision)).toEqual({ status: "forbidden" });
     adapter.verifyCurrentUserAccess.mockResolvedValueOnce(otherAdmin).mockResolvedValueOnce(otherAdmin).mockResolvedValueOnce(otherAdmin);
-    expect(await readGitHubSetup(readerHeaders, repositoryId)).toEqual({ status: "ready", canConfigure: false, sourceRevision });
+    expect(await readGitHubSetup(readerHeaders, repositoryId)).toEqual({ status: "ready", canConfigure: false, sourceRevision, files });
     expect(await openGitHubSetup(readerHeaders, repositoryId, sourceRevision)).toEqual({ status: "forbidden" });
     expect(await requestGitHubReconciliation(readerHeaders, repositoryId)).toEqual({ status: "forbidden" });
     expect(adapter.readDefaultRevision).not.toHaveBeenCalled();
@@ -352,6 +354,25 @@ async function proveControlledIndexing(
     expect(await receipt(original.deliveryId)).toEqual({ status: "published", attempts: 1, failure_code: null });
     expect(await index()).toEqual([{ connection_epoch: 1, head_revision: original.revision, indexed_revision: original.revision, status: "current" }]);
     const published = await readWorkspace();
+    const repositoryId = String(connection.repositoryId);
+    const timeline = await getVisualHistory(readerHeaders, repositoryId, undefined, "app");
+    expect(timeline).toMatchObject({ status: "current", revision: original.revision, entries: [
+      { id: "chg_nutshell_setup", entities: [{ id: "app", title: identity.name }], visuals: [] },
+    ] });
+    expect((await getVisualHistory(readerHeaders, repositoryId, "chg_nutshell_setup"))?.entries).toEqual([]);
+    expect((await getVisualHistory(readerHeaders, repositoryId, undefined, "other"))?.entries).toEqual([]);
+    const memoryPath = "nutshell-vault/features/nutshell-setup/CONTEXT.md";
+    expect(await getOriginalMemory(readerHeaders, repositoryId, "chg_nutshell_setup", memoryPath)).toMatchObject({
+      sourceRevision: original.revision, markdown: expect.stringContaining("## Context"),
+    });
+    expect(await getOriginalMemory(readerHeaders, repositoryId, "chg_nutshell_setup", "nutshell-vault/CURRENT_TASK.md")).toBeNull();
+    expect(await listAgents(readerHeaders, repositoryId)).toBeNull();
+    expect(await manageAgent(readerHeaders, repositoryId, { action: "issue", name: "Denied", days: 1 })).toBeNull();
+    expect(await getVisualHistory(invalidCookie, repositoryId)).toBeNull();
+    await activateReader(false);
+    expect(await getVisualHistory(readerHeaders, repositoryId)).toBeNull();
+    expect(await getOriginalMemory(readerHeaders, repositoryId, "chg_nutshell_setup", memoryPath)).toBeNull();
+    await activateReader(true);
     expect(published?.snapshot).toMatchObject({
       status: "current", headRevision: original.revision, revision: original.revision, indexedAt: expect.any(String),
       snapshot: { entities: [expect.objectContaining({ title: identity.name })], documents: expect.arrayContaining([
@@ -434,7 +455,7 @@ async function proveControlledIndexing(
     await setCoordinatorActive(true);
     head = unavailable.revision;
     adapter.readDefaultRevision.mockImplementation(async () => head);
-    const repositoryId = String(connection.repositoryId);
+    expect(await listAgents(coordinatorHeaders, repositoryId)).toEqual({ agents: [], pending: [] });
     const reconcile = () => requestGitHubReconciliation(coordinatorHeaders, repositoryId);
     const defaultReads = adapter.readDefaultRevision.mock.calls.length;
     expect(await requestGitHubReconciliation(new Headers(), repositoryId)).toEqual({ status: "unavailable" });

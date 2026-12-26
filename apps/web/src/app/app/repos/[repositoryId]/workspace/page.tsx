@@ -21,6 +21,11 @@ export default async function WorkspacePage({ params, searchParams }: {
   if (mode === "unavailable") notFound();
   const { repositoryId } = await params;
   const request = await headers();
+  const { history, note } = await searchParams;
+  const initialHistory = typeof history === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/u.test(history) ? {
+    changeId: history,
+    ...(typeof note === "string" && note.length <= 512 ? { path: note } : {}),
+  } : undefined;
   if (mode === "live") {
     const live = await readGitHubWorkspace(request, repositoryId).catch(() => null);
     if (!live) notFound();
@@ -29,7 +34,7 @@ export default async function WorkspacePage({ params, searchParams }: {
       <AwaitingIndex repository={live.repository} invalid={live.snapshot.status === "invalid"} />
     </>;
     const data = workspaceData(live.repository, live.userId, live.snapshot, false, "github");
-    return <><RefreshWorkspaceAccess /><WorkspaceShell key={data.layoutKey} data={data} /></>;
+    return <><RefreshWorkspaceAccess /><WorkspaceShell key={data.layoutKey} data={data} initialHistory={initialHistory} /></>;
   }
   const [session, repository, snapshot] = await Promise.all([
     getSession(request), readRepository(request, repositoryId), readFixtureSnapshot(request, repositoryId),
@@ -40,11 +45,6 @@ export default async function WorkspacePage({ params, searchParams }: {
 
   const canEdit = await canEditFixtureMarkdown(request, repositoryId);
   const data = workspaceData(repository, session.user.id, snapshot, canEdit);
-  const { history, note } = await searchParams;
-  const initialHistory = typeof history === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/u.test(history) ? {
-    changeId: history,
-    ...(typeof note === "string" && note.length <= 512 ? { path: note } : {}),
-  } : undefined;
   return <WorkspaceShell key={data.layoutKey} data={data} initialHistory={initialHistory} />;
 }
 

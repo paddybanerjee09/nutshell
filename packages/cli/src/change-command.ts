@@ -3,20 +3,22 @@ import { join } from "node:path";
 import { hasMeaningfulRepositoryChangeText } from "@nutshell/core/change-validation";
 import { projectRepositoryTree, repositoryChangeSchema, type RepositorySnapshotIssue } from "@nutshell/core/snapshot";
 import { applyAuthoringEdits, readAuthoringTree } from "./authoring-files.ts";
+import { attachedEvidence } from "./evidence-cache.ts";
 import { hasOnlyHistoricalReferenceIssues, readLocalChangeHistory } from "./git-comparison.ts";
 import { resolveCommit } from "./vault-files.ts";
 
 const help = `Usage:
-  pnpm nutshell change add --id <id> --type <type> --summary <text>
+  nutshell change add --id <id> --type <type> --summary <text>
     --impact <user_visible|internal|none> --rationale <text> --technical-summary <text>
-    [--entity <id> ...] [--memory <path> ...] [--corrects <id> | --reverses <id>] [--json]
+    [--entity <id> ...] [--memory <path> ...] [--corrects <id> | --reverses <id>]
+    [--evidence <uploaded-ref> ... | --nonvisual <reason>] [--preview] [--json]
 
 Create one change record in the current repository working tree. Repeat --entity and --memory for each affected entity and active memory path.
 Types: added, changed, fixed, deprecated, removed, reverted, corrected.
 User-visible changes need an entity. Use --corrects with corrected or --reverses with reverted.`;
 
 const required = ["--id", "--type", "--summary", "--impact", "--rationale", "--technical-summary"];
-const scalarFlags = new Set([...required, "--corrects", "--reverses"]);
+const scalarFlags = new Set([...required, "--corrects", "--reverses", "--nonvisual"]);
 const scope = "change-authoring";
 const source = { kind: "working-tree" };
 
@@ -27,7 +29,14 @@ export async function runChangeCommand(args: readonly string[], cwd: string): Pr
   }
   if (args[0] !== "add") throw new Error("Expected change add. See change --help.");
 
-  const { values, entities, memory, json } = parseAddOptions(args.slice(1));
+  const { values, entities, memory, refs, preview, json } = parseAddOptions(args.slice(1));
+  let evidence;
+  try {
+    evidence = attachedEvidence(cwd, refs);
+  } catch (error) {
+    return reportIssues([{ path: ".nutshell/changes", code: "evidence-unavailable",
+      message: error instanceof Error && !("code" in error) ? error.message : "Check evidence status before attaching a capture." }], json);
+  }
   const result = repositoryChangeSchema.safeParse({
     schema_version: 1,
     id: values.get("--id"),
@@ -38,7 +47,8 @@ export async function runChangeCommand(args: readonly string[], cwd: string): Pr
     rationale: values.get("--rationale"),
     technical_summary: values.get("--technical-summary"),
     memory_paths: memory,
-    evidence: [],
+    evidence,
+    ...(values.has("--nonvisual") ? { nonvisual_reason: values.get("--nonvisual") } : {}),
     ...(values.has("--corrects") ? { corrects_change_id: values.get("--corrects") } : {}),
     ...(values.has("--reverses") ? { reverses_change_id: values.get("--reverses") } : {}),
   });
@@ -75,9 +85,9 @@ export async function runChangeCommand(args: readonly string[], cwd: string): Pr
   const candidate = projectRepositoryTree(files, { acceptedChanges: priorChanges });
   if (!candidate.ok) return reportIssues(candidate.issues, json);
 
-  applyAuthoringEdits(cwd, [{ path, body }]);
-  if (json) console.log(JSON.stringify({ scope, source, ok: true, path, change }, null, 2));
-  else console.log(`Created ${path}`);
+  if (!preview) applyAuthoringEdits(cwd, [{ path, body }]);
+  if (json) console.log(JSON.stringify({ scope, source, ok: true, path, change, ...(preview ? { preview } : {}) }, null, 2));
+  else console.log(preview ? `Would create ${path}\n${body}` : `Created ${path}`);
   return 0;
 }
 
@@ -85,27 +95,35 @@ function parseAddOptions(args: readonly string[]) {
   const values = new Map<string, string>();
   const entities: string[] = [];
   const memory: string[] = [];
+  const refs: string[] = [];
+  let preview = false;
   let json = false;
   const options = args.values();
   for (const flag of options) {
+    if (flag === "--preview") {
+      if (preview) throw new Error("Repeated option --preview.");
+      preview = true;
+      continue;
+    }
     if (flag === "--json") {
       if (json) throw new Error("Repeated option --json.");
       json = true;
       continue;
     }
-    if (!scalarFlags.has(flag) && flag !== "--entity" && flag !== "--memory") {
+    if (!scalarFlags.has(flag) && flag !== "--entity" && flag !== "--memory" && flag !== "--evidence") {
       throw new Error(`Unknown change option ${JSON.stringify(flag)}. See change add --help.`);
     }
     if (values.has(flag)) throw new Error(`Repeated option ${flag}.`);
     const value = options.next().value;
     if (!value || value.startsWith("--")) throw new Error(`${flag} requires a value.`);
     if (flag === "--entity") entities.push(value);
+    else if (flag === "--evidence") refs.push(value);
     else if (flag === "--memory") memory.push(value);
     else values.set(flag, value);
   }
   const missing = required.filter((flag) => !values.has(flag));
   if (missing.length) throw new Error(`Missing required options ${missing.join(", ")}. See change add --help.`);
-  return { values, entities, memory, json };
+  return { values, entities, memory, refs, preview, json };
 }
 
 function reportIssues(issues: readonly RepositorySnapshotIssue[], json: boolean): number {

@@ -1,4 +1,4 @@
-import { buildRepositorySetupTree } from "@nutshell/core/fixture-setup-tree";
+import { buildFixtureSetupTree, buildRepositorySetupTree } from "@nutshell/core/fixture-setup-tree";
 import { describe, expect, it, vi } from "vitest";
 import type { createGitHubAppRepository, GitHubRepositoryIdentity } from "./github-app-repository.ts";
 import { createGitHubSetupAdapter } from "./github-app-setup.ts";
@@ -75,7 +75,103 @@ function preparedSetup() {
   return { generated, commit };
 }
 
+function configuredTree(instructions: string) {
+  const files = preparedSetup().generated.map((file) => file.path === "AGENTS.md"
+    ? { path: file.path, body: instructions } : file);
+  return { treeSha: base, paths: files.map(({ path }) => path), files };
+}
+
+function previousInstructions() {
+  return buildFixtureSetupTree(baseFiles, { name: "Before", description: "Previous version", entityId: "repo_46" })
+    .find(({ path }) => path === "AGENTS.md")!.body;
+}
+
 describe("GitHub App repository setup", () => {
+  it("previews only new content without opening a branch or disclosing owner prose", async () => {
+    const { adapter, transport } = scenario();
+    const preview = await adapter.readSetup(userToken, identity.installationId, identity.id, expected);
+    expect(preview.status).toBe("ready");
+    if (preview.status !== "ready") return;
+    const { generated, commit } = preparedSetup();
+    expect(preview.files).toEqual(commit.files.map(({ filename: path }) => {
+      const body = generated.find(file => file.path === path)!.body;
+      return path === "AGENTS.md" ? { path, action: "append", content: body.slice(owner.length) }
+        : { path, action: "create", content: body };
+    }));
+    expect(JSON.stringify(preview.files)).not.toMatch(/Keep this owner|Owner overview/u);
+    expect(transport.userGraphql).not.toHaveBeenCalled();
+    expect(transport.userRequest).not.toHaveBeenCalled();
+  });
+
+  it("requires an explicit revision to propose only the exact legacy instruction upgrade, then rechecks the open PR", async () => {
+    const { adapter, transport, repositories } = scenario();
+    const suffix = "\n# Owner footer\r\nPreserve this.  ";
+    const original = configuredTree(previousInstructions() + suffix);
+    const current = preparedSetup().generated.find(({ path }) => path === "AGENTS.md")!.body;
+    const next = configuredTree(current + suffix);
+    repositories.readImmutableTree.mockImplementation(async (_identity, revision) => revision === base ? original : next);
+    const managed = current.slice(owner.length).trim();
+    expect(managed).toContain("nutshell evidence capture");
+    await expect(adapter.readSetup(userToken, identity.installationId, identity.id, expected)).resolves.toEqual({
+      status: "ready", sourceRevision: base, canConfigure: true,
+      files: [{ path: "AGENTS.md", action: "upgrade", content: managed }],
+    });
+    await expect(adapter.openSetup(userToken, identity.installationId, identity.id, expected)).resolves.toEqual({ status: "conflict" });
+    await expect(adapter.openSetup(userToken, identity.installationId, identity.id, { ...expected, sourceRevision: moved }))
+      .resolves.toEqual({ status: "stale", sourceRevision: base });
+    expect(transport.userGraphql).not.toHaveBeenCalled();
+    transport.userGraphql
+      .mockResolvedValueOnce({ node: { id: identity.nodeId, ref: reference(base) } })
+      .mockResolvedValueOnce({ createCommitOnBranch: { commit: { oid: written } } })
+      .mockResolvedValueOnce({ node: { id: identity.nodeId, ref: reference(written) } })
+      .mockResolvedValueOnce(createdPull());
+    const first = await adapter.openSetup(userToken, identity.installationId, identity.id, { ...expected, sourceRevision: base });
+    expect(first.status).toBe("awaiting_merge");
+    expect(transport.userGraphql.mock.calls[1]?.[2]).toMatchObject({ input: {
+      expectedHeadOid: base, fileChanges: { additions: [{ path: "AGENTS.md", contents: Buffer.from(current + suffix).toString("base64") }] },
+    } });
+    expect(transport.userGraphql.mock.calls[3]?.[2]).toMatchObject({ input: { title: "Update Nutshell agent instructions" } });
+    transport.userPages.mockResolvedValue([openPull()]);
+    transport.userRequest.mockResolvedValue({ sha: written, parents: [{ sha: base }], commit: { message: marker },
+      files: [{ filename: "AGENTS.md", status: "modified" }] });
+    await expect(adapter.readSetup(userToken, identity.installationId, identity.id, expected)).resolves.toEqual(first);
+    repositories.readImmutableTree.mockImplementation(async (_identity, revision) => revision === base ? original : configuredTree(current));
+    await expect(adapter.readSetup(userToken, identity.installationId, identity.id, expected)).resolves.toEqual({ status: "conflict" });
+    expect(transport.userGraphql).toHaveBeenCalledTimes(4);
+  });
+
+  it("leaves owner edits, duplicate markers, missing sections and current guidance configured without proposing changes", async () => {
+    const { adapter, transport, repositories } = scenario();
+    const previous = previousInstructions();
+    const current = preparedSetup().generated.find(({ path }) => path === "AGENTS.md")!.body;
+    for (const body of [previous.replace("Keep one", "Keep two"), previous + previous, owner, current]) {
+      repositories.readImmutableTree.mockResolvedValue(configuredTree(body));
+      const result = { status: "configured", sourceRevision: base };
+      await expect(adapter.readSetup(userToken, identity.installationId, identity.id, expected)).resolves.toEqual(result);
+      await expect(adapter.openSetup(userToken, identity.installationId, identity.id, { ...expected, sourceRevision: base })).resolves.toEqual(result);
+    }
+    expect(transport.userGraphql).not.toHaveBeenCalled();
+  });
+
+  it("recognizes an exact prior initial proposal only when it is already open", async () => {
+    const { adapter, transport, repositories } = scenario();
+    const { commit } = preparedSetup();
+    const previous = previousInstructions();
+    repositories.readImmutableTree.mockImplementation(async (_identity, revision) => revision === base
+      ? { treeSha: base, paths, files: baseFiles } : configuredTree(previous));
+    transport.userRequest.mockResolvedValue(commit);
+    transport.userGraphql.mockResolvedValueOnce({ node: { id: identity.nodeId, ref: reference(written) } });
+    await expect(adapter.openSetup(userToken, identity.installationId, identity.id, { ...expected, sourceRevision: base }))
+      .resolves.toEqual({ status: "conflict" });
+    transport.userPages.mockResolvedValue([openPull()]);
+    await expect(adapter.readSetup(userToken, identity.installationId, identity.id, expected))
+      .resolves.toMatchObject({ status: "awaiting_merge", head: written });
+    repositories.readImmutableTree.mockImplementation(async (_identity, revision) => revision === base
+      ? { treeSha: base, paths, files: baseFiles } : configuredTree(previous.replace(owner, "")));
+    await expect(adapter.readSetup(userToken, identity.installationId, identity.id, expected)).resolves.toEqual({ status: "conflict" });
+    expect(transport.userGraphql).toHaveBeenCalledTimes(1);
+  });
+
   it("uses a stable repository and branch ID, atomically appends owner guidance, and reuses the exact open proposal", async () => {
     const { adapter, transport, repositories } = scenario();
     transport.userGraphql
@@ -159,7 +255,7 @@ describe("GitHub App repository setup", () => {
   it("observes setup as a reader and rejects changed local identity or expected source before writing", async () => {
     const reader = scenario();
     reader.repositories.verifyCurrentUserAccess.mockResolvedValue({ ...author, role: "read", canConfigure: false, canWrite: false });
-    await expect(reader.adapter.readSetup(userToken, identity.installationId, identity.id, expected)).resolves.toEqual({
+    await expect(reader.adapter.readSetup(userToken, identity.installationId, identity.id, expected)).resolves.toMatchObject({
       status: "ready", sourceRevision: base, canConfigure: false,
     });
     expect(reader.transport.userGraphql).not.toHaveBeenCalled();

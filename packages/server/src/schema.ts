@@ -1,8 +1,8 @@
-import type { RepositoryChange, RepositoryProjection } from "@nutshell/core/snapshot";
+import type { AgentEvidence, RepositoryChange, RepositoryProjection } from "@nutshell/core/snapshot";
 import type { TeamNoteContent } from "@nutshell/core/team-note-content";
 import type { WorkspaceRole } from "@nutshell/core/workspace-access";
 import { sql } from "drizzle-orm";
-import { bigint, boolean, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, customType, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { ScreenshotDeclaration } from "./screenshot-assets.ts";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
@@ -167,9 +167,44 @@ export const githubAcceptedChange = pgTable("github_accepted_change", {
   connectionEpoch: integer("connection_epoch").notNull(),
   id: text("id").notNull(),
   sourceRevision: text("source_revision").notNull(),
+  sourceDigest: text("source_digest"),
   payload: jsonb("payload").$type<RepositoryChange>().notNull(),
   observedAt: time("observed_at").notNull().defaultNow(),
 }, (table) => [primaryKey({ columns: [table.repositoryId, table.connectionEpoch, table.id] })]);
+
+export const agentCredential = pgTable("agent_credential", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  repositoryId: numericId("repository_id").notNull().references(() => githubRepositoryAssociation.repositoryId, { onDelete: "cascade" }),
+  connectionEpoch: integer("connection_epoch").notNull(),
+  userId: text("user_id").notNull(),
+  githubId: text("github_id").notNull(),
+  accountRowId: text("account_row_id").references(() => account.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  tokenDigest: text("token_digest").notNull().unique(),
+  createdAt: time("created_at").notNull().defaultNow(),
+  expiresAt: time("expires_at").notNull(),
+  revokedAt: time("revoked_at"),
+  revokedBy: text("revoked_by"),
+}, (table) => [uniqueIndex("agent_credential_scope_idx").on(table.repositoryId, table.connectionEpoch, table.id)]);
+
+const rasterBytes = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+export const agentImage = pgTable("agent_image", {
+  id: text("id").primaryKey(),
+  repositoryId: numericId("repository_id").notNull(),
+  connectionEpoch: integer("connection_epoch").notNull(),
+  agentId: uuid("agent_id").notNull(),
+  requestDigest: text("request_digest").notNull(),
+  evidence: jsonb("evidence").$type<AgentEvidence>().notNull(),
+  mimeType: text("mime_type", { enum: ["image/png", "image/jpeg", "image/webp"] }).notNull(),
+  bytes: rasterBytes("bytes").notNull(),
+  createdAt: time("created_at").notNull().defaultNow(),
+}, (table) => [
+  foreignKey({ columns: [table.repositoryId, table.connectionEpoch, table.agentId],
+    foreignColumns: [agentCredential.repositoryId, agentCredential.connectionEpoch, agentCredential.id] }).onDelete("cascade"),
+  uniqueIndex("agent_image_request_idx").on(table.agentId, table.requestDigest),
+  index("agent_image_scope_idx").on(table.repositoryId, table.connectionEpoch, table.createdAt),
+]);
 
 export const membership = pgTable("repository_membership", {
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),

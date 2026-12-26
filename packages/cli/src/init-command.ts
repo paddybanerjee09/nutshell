@@ -2,7 +2,7 @@ import { buildRepositorySetupTree } from "@nutshell/core/fixture-setup-tree";
 import { applyAuthoringEdits, missingAuthoringDirectories, readAuthoringTree } from "./authoring-files.ts";
 
 const help = `Usage:
-  pnpm nutshell init [--write] [--json]
+  nutshell init [--write] [--json]
 
 Preview Nutshell repository setup in the current directory. Add --write to create
 the missing files and directories and append the managed AGENTS.md section.`;

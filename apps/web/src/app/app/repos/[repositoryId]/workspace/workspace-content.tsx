@@ -224,7 +224,8 @@ export function WorkspaceDetails({ item, items, data, onOpen }: Selection & { da
     {changes.length > 0 && <><h2>Declared changes</h2><ul>{changes.map((change) => <li key={change.id}>
       {change.summary}
       {data.provider === "fixture" ? <WorkspaceDeclaredScreenshots key={data.revision} repositoryId={data.repositoryId} change={change} />
-        : change.evidence.length > 0 && <p>Screenshot evidence is unavailable in this workspace.</p>}
+        : data.provider === "github" && <p><a className="workspace-wikilink"
+          href={data.repositoryHref + "/workspace?" + new URLSearchParams({ history: change.id })}>Open in History</a></p>}
     </li>)}</ul></>}
     {data.canEdit && <WorkspaceScreenshotUpload repositoryId={data.repositoryId} />}
   </div>;

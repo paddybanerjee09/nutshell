@@ -12,6 +12,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { z } from "zod";
 import { loadConfig } from "./config.ts";
+import { findAgentOwner, uploadAgentEvidence, type EvidenceScope } from "./agent-evidence.ts";
 import { createEmailAuthOptions } from "./email-auth.ts";
 import { createGitHubIdentityFlow } from "./github-identity-flow.ts";
 import { hasGitHubProof } from "./github-session-proof.ts";
@@ -359,6 +360,56 @@ async function authorizeGitHubRepository(headers: Headers, repositoryId: string)
 }
 
 type VerifiedRepository = NonNullable<Awaited<ReturnType<typeof authorizeGitHubRepository>>>;
+
+// Authorize with GitHub first, then pin the matching local facts for the entire operation.
+export async function withLiveWorkspace<T>(headers: Headers, repositoryId: string,
+  run: (scope: EvidenceScope, head: string | null) => Promise<T>, observeHead = false) {
+  const access = await authorizeGitHubRepository(headers, repositoryId);
+  if (!access) return null;
+  const { db, actor, association, linked, identity } = access;
+  const head = observeHead ? await observeGitHubDefaultRevision(access) : null;
+  if (observeHead && !head) return null;
+  return db.transaction(async tx => {
+    await tx.execute(sql`select set_config('lock_timeout', '5s', true), set_config('statement_timeout', '10s', true)`);
+    const current = await lockCurrentGitHubRepository(tx, actor, association, linked);
+    if (!current) return null;
+    return run({ tx, userId: actor.userId, githubId: linked.accountId, role: current.workspaceRole,
+      repositoryId: association.repositoryId, connectionEpoch: association.connectionEpoch, repositoryName: identity.owner + "/" + identity.name }, head);
+  });
+}
+
+// A delegated upload has no browser session. Never use this path for an interactive read.
+export async function submitAgentUpload(repositoryId: string, token: string, input: Parameters<typeof uploadAgentEvidence>[2]) {
+  const { db, github } = getRuntime();
+  const id = Number(repositoryId);
+  if (!github || !/^[1-9]\d{0,15}$/u.test(repositoryId) || !Number.isSafeInteger(id)) return null;
+  const issuer = await findAgentOwner(db, id, token);
+  if (!issuer) return null;
+  const [linked, other] = await linkedGitHubAccounts(db, issuer.userId);
+  if (!linked || other || linked.accountId !== issuer.githubId) return null;
+  const [association] = await liveAssociations(db, issuer.userId, id);
+  if (!association) return null;
+  const resolver = createGitHubLiveAccessResolver({ getAccessToken: github.getAccessToken,
+    verifyCurrentUserAccess: github.repository.verifyCurrentUserAccess });
+  const result = await resolver.resolve({ userId: issuer.userId, accountId: issuer.githubId, association });
+  if (result.status !== "ready") return null;
+  const { identity } = result.access;
+  return db.transaction(async tx => {
+    await tx.execute(sql`select set_config('lock_timeout', '5s', true), set_config('statement_timeout', '10s', true)`);
+    const [current] = await tx.select({ role: membership.role }).from(repository)
+      .innerJoin(githubRepositoryAssociation, eq(repository.id, githubRepositoryAssociation.repositoryId))
+      .innerJoin(installation, activeInstallation()).innerJoin(membership, activeMembership(issuer.userId))
+      .innerJoin(account, and(eq(account.userId, issuer.userId), eq(account.id, linked.id),
+        eq(account.providerId, "github"), eq(account.accountId, issuer.githubId)))
+      .where(and(eq(repository.id, id), eq(repository.active, true), eq(repository.installationId, association.installationId),
+        eq(repository.connectionEpoch, association.connectionEpoch), eq(membership.githubId, issuer.githubId), eq(membership.role, "owner"),
+        eq(githubRepositoryAssociation.ownerId, association.ownerId), eq(githubRepositoryAssociation.repositoryNodeId, association.repositoryNodeId)))
+      .for("share");
+    if (!current) return null;
+    return uploadAgentEvidence({ ...issuer, tx, role: current.role, repositoryId: id, connectionEpoch: association.connectionEpoch,
+      repositoryName: identity.owner + "/" + identity.name }, token, input);
+  });
+}
 type PendingInvite = WorkspaceInvite & { repositoryId: string; repositoryName: string };
 
 function workspaceActor({ actor, linked, association, canConfigure }: VerifiedRepository): WorkspaceActor {

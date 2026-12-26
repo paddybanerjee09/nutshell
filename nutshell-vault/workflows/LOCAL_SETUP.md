@@ -69,11 +69,27 @@ To back up local review, stop it cleanly and copy the entire `.local/account-rev
 
 ### Linked account review
 
-For the controlled journey, stop an existing review instance first. Run `node scripts/review.ts verify-linked` with the prerequisites above. It creates a separate verification cluster, temporary credentials and independent Firefox sessions. A browser route supplies the consent response. The verification web process alone loads a [controlled provider](../../scripts/controlled-identity-provider.ts) for token exchange, profiles, installation discovery, repository grants and setup status. The test connects as an administrator, invites a second user, changes their role and removes them. This does not contact GitHub or send invitations externally. An unchanged real-account build also supports `node scripts/review.ts verify-linked --built`.
+For the controlled journey, stop an existing review instance first. Run `node scripts/review.ts verify-linked` with the prerequisites above. It creates a separate verification cluster, temporary credentials and independent Firefox sessions. A browser route supplies the consent response. The verification web and sync worker processes load a [controlled provider](../../scripts/controlled-identity-provider.ts) for token exchange, profiles, installation discovery, repository grants and setup status. The test connects as an administrator, invites a second user, changes their role and removes them. This does not contact GitHub or send invitations externally. An unchanged real-account build also supports `node scripts/review.ts verify-linked --built`.
 
 The owner deferred genuine GitHub testing. Only after explicit authorization for a product App and test repository, use the separate `node scripts/review.ts --github` launch option with the five `GITHUB_APP_*` settings described below in a private `.local/account-review/github.env` file. Keep credentials out of chat, logs, source control and process arguments. Use the exact callback `https://127.0.0.1:3443/api/auth/callback/github`. Neither ordinary `pnpm review` nor the verifier loads this file. No tunnel or external email is configured.
 
-Choose **Link GitHub** after email sign-in or **Continue with GitHub** from the login page. Check the GitHub handle and numeric ID before accepting. Confirmation rotates the session. Closing the preview does not associate accounts. A conflicting link requires sign-in to the original account. A GitHub-first user does not yet have an independently verified email address. Each new email session must confirm GitHub again before discovery or workspace access. The repository sync worker is separate from the identity launcher.
+Choose **Link GitHub** after email sign-in or **Continue with GitHub** from the login page. Check the GitHub handle and numeric ID before accepting. Confirmation rotates the session. Closing the preview does not associate accounts. A conflicting link requires sign-in to the original account. A GitHub-first user does not yet have an independently verified email address. Each new email session must confirm GitHub again before discovery or workspace access. The linked launcher supervises the repository sync worker alongside the web and local mail services.
+
+### Verify private visual history
+
+Use Node 24 and installed workspace dependencies. Install Firefox for review and capture with `pnpm exec playwright install firefox` if missing. Use the same `PLAYWRIGHT_BROWSERS_PATH` for installation and testing. Stop any interactive review service first. Run these PowerShell commands from the Nutshell source root with your normal Git author identity configured.
+
+```powershell
+node scripts/pack-cli.ts
+$install = Join-Path $PWD ('.local/cli-' + [guid]::NewGuid().ToString('N'))
+npm.cmd install --offline --ignore-scripts --no-audit --no-fund --prefix $install dist/nutshell-cli-0.1.0.tgz
+$env:NUTSHELL_VERIFY_CLI = Join-Path $install 'node_modules/@nutshell/cli/src/main.js'
+node scripts/review.ts verify-visual
+```
+
+This creates a separate local checkout and an isolated database. The [controlled provider](../../scripts/controlled-tree.ts) serves only committed test data to the web and worker processes. The [visual journey](../../scripts/verify-visual-history.ts) checks setup preview, credential creation, upload recovery, indexing, duplicate signed local events, pending and accepted image access, a backend change, Product Map and two historical calendar states. It does not open a real PR or contact GitHub. See the [product history guide](../features/product-history/CONTEXT.md) for commands to use inside an authorized repository.
+
+On a connected project, review **Preview proposed files** before requesting setup. If the original managed instructions are unchanged, **Preview updated instructions** offers a separate optional proposal. After indexing, expand **Map this repository with your coding agent** for a first pass. Use only controlled content and test accounts for capture. Credentials are supplied privately to the upload process. The CLI needs a trusted HTTPS origin. For a local issuer outside Node's built-in trust, use Node's system certificate support or a trusted public certificate file via `NODE_EXTRA_CA_CERTS`. Never disable verification.
 
 ### Workspace access
 
