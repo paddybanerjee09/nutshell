@@ -72,6 +72,21 @@ describe("personal downloads", () => {
     expect(JSON.parse(await last.file.text())).toEqual({ ...page, part: 2, hasMore: false });
   });
 
+  it("measures UTF-8 bytes and retries a limited part from its existing boundary", async () => {
+    // Seven pages cross 8 MiB in UTF-8 even though the text is under three million characters.
+    const records = Array.from({ length: 100 }, () => ({ ...message, body: "茶".repeat(4000) }));
+    for (let i = 1; i <= 7; i++) send.mockResolvedValueOnce(Response.json({ ...page, records, nextCursor: "page-" + i }));
+    send.mockResolvedValueOnce(Response.json({}, { status: 429 })).mockResolvedValueOnce(Response.json(page));
+    const part = await prepareDownload(group, session, signal);
+    expect(part.file.size).toBeGreaterThan(8 * 1024 * 1024);
+    expect(part.count).toBe(700);
+    expect(part.next).toEqual({ cursor: "page-7", part: 2 });
+    await expect(prepareDownload(group, session, signal, part.next)).rejects.toThrow("Wait a minute");
+    const last = await prepareDownload(group, session, signal, part.next);
+    for (const [, init] of send.mock.calls.slice(7)) expect(JSON.parse(String(init?.body)).cursor).toBe("page-7");
+    expect(JSON.parse(await last.file.text())).toEqual({ ...page, part: 2, hasMore: false });
+  });
+
   it("discards incomplete files after access loss, repeated pages or a response mismatch", async () => {
     for (const bad of [Response.json({ detail: "private" }, { status: 403 }), Response.json({ ...page, nextCursor: "more" }),
       Response.json({ ...page, conversation: "direct" }), Response.json({ ...page, sessionRef: session }),

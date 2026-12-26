@@ -52,6 +52,7 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 
 | Area | Evidence class | Result |
 | --- | --- | --- |
+| Multipart download limits | Local client verification | Seven client tests passed, including a UTF-8 file with 700 messages. The first part ended on the page crossing 8 MiB. The next part retried at the same boundary after rate limiting and finished without duplicating part one. |
 | Personal download controls | Browser client tests | 24 component and client tests passed across downloads, settings and the message board. Tests checked explicit activation, multi-page file assembly, cancellation, continuing in parts and withholding partial results after an error. |
 | Personal data endpoints | Controlled HTTP, application and PostgreSQL tests | 114 tests passed across 11 targeted suites after migration 0029. Verified origin and session guards, strict response filtering, disabled fixture access, private replies and denial after loss of authority. Account output omitted unverified contact details and session handles. |
 | Contribution downloads | Isolated PostgreSQL and controlled GitHub | In the messaging suite, creator-only task and note pages preserved order across ties. Tests rejected a cursor after a scope or session change and denied lost access. Only the author's visible posts survived group and DM checks. Deleted messages were absent and download left unread state intact. The account, messaging and format run passed 14 tests. |

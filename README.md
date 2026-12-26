@@ -8,6 +8,7 @@ Start with a new account in [private local review](nutshell-vault/runs/PRIVATE_R
 
 | Capability | Verification |
 | --- | --- |
+| [Personal data downloads](nutshell-vault/runs/PRIVATE_RELEASE.md#download-your-data) | Account details, tasks and notes you created, and your own visible messages in a selected conversation. Local account and workspace checks use isolated data |
 | Email code signup, sign-in and sign-out | Working locally with PostgreSQL and a protected mail viewer |
 | Identity linking, repository discovery, membership and setup | Private App registration available. Controlled tests passed. Live consent and installation unverified |
 | Product Map and visual history | Installed CLI, private PR comparison and delayed synchronization verified with an isolated checkout, real worker and controlled GitHub responses |
