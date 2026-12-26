@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: repository-lifecycle
-task_state: pr_open
-task_revision: 219
+task_state: ready_for_review
+task_revision: 220
 repository_id: 1467144605
 branch: feature/repository-lifecycle
 base_branch: main
@@ -28,7 +28,7 @@ Use a confirmed Owner operation and require the same linked Owner with repositor
 
 ## Consequences
 
-PR #44 starts with migration 0025, access policy and command checks. Verify confirmed disconnect, explicit reconnect, concurrent and stale attempts and isolation of prior workspaces and sibling installations.
+PR #44 completed Owner disconnect and explicit reconnect with scoped session checks. Isolated service, HTTP, component, optimized three-account browser and backup restore checks passed. Verify the source check and merge conditions on the exact pushed head, then compare the merged task before guarded cleanup.
 
 ## Affected files
 

@@ -36,15 +36,29 @@ export async function verifyAccountBackup(directory: string, visual = false): Pr
         WHERE repository_id = 8123 AND active)
       AND (SELECT count(*) = 1 AND bool_and(role = 'owner' AND github_id = '7103') FROM public.repository_membership
         WHERE repository_id = 8321 AND active)
-      AND (SELECT count(*) = 2 AND count(DISTINCT repository_id) = 2 FROM public.chat_room
-        WHERE repository_id IN (8123,8321) AND kind = 'board')
+      AND NOT EXISTS (SELECT FROM public.workspace_offer WHERE repository_id = 8321)
+      AND (SELECT count(*) = 2 AND count(DISTINCT action) = 2 AND bool_and(actor_github_id = '7103')
+        FROM public.workspace_audit WHERE repository_id = 8321 AND action IN ('disconnect','reconnect'))
+      AND (SELECT count(*) = 1 AND bool_and(a.revoked_at IS NOT NULL AND a.connection_epoch < r.connection_epoch)
+        FROM public.agent_credential a JOIN public.repository r ON r.id = a.repository_id WHERE r.id = 8321)
+      AND (SELECT count(*) = 1 AND bool_and(i.connection_epoch < r.connection_epoch
+          AND encode(sha256(i.bytes), 'hex') = i.evidence->>'sha256')
+        FROM public.agent_image i JOIN public.repository r ON r.id = i.repository_id WHERE r.id = 8321)
+      AND (SELECT count(*) = 1 AND bool_and(b.connection_epoch = r.connection_epoch AND b.last_sequence = 1)
+        FROM public.chat_room b JOIN public.repository r ON r.id = b.repository_id WHERE r.id = 8123 AND b.kind = 'board')
+      AND (SELECT count(*) = 2 AND count(*) FILTER (WHERE b.connection_epoch < r.connection_epoch AND b.last_sequence = 1) = 1
+          AND count(*) FILTER (WHERE b.connection_epoch = r.connection_epoch AND b.last_sequence = 0) = 1
+        FROM public.chat_room b JOIN public.repository r ON r.id = b.repository_id WHERE r.id = 8321 AND b.kind = 'board')
       AND (SELECT count(*) = 2 AND count(DISTINCT repository_id) = 2 AND bool_and(closed)
         FROM public.chat_room WHERE repository_id IN (8123,8321) AND kind = 'direct')
       AND (SELECT count(*) = 1 AND bool_and(closed) FROM public.chat_room
         WHERE repository_id = 8123 AND kind = 'group')
       AND NOT EXISTS (SELECT FROM public.chat_participant p JOIN public.chat_room r ON r.id = p.room_id WHERE r.closed)
-      AND (SELECT count(*) = 7 AND count(m.body) = 7 FROM public.chat_message m
-        JOIN public.chat_room r ON r.id = m.room_id WHERE r.repository_id IN (8123,8321))` : `
+      AND (SELECT count(*) = 6 AND count(m.body) = 6 FROM public.chat_message m
+        JOIN public.chat_room r ON r.id = m.room_id WHERE r.repository_id = 8123)
+      AND (SELECT count(*) = 2 AND count(m.body) = 2 AND count(DISTINCT c.kind) = 2
+          AND bool_and(c.connection_epoch < r.connection_epoch) FROM public.chat_message m
+        JOIN public.chat_room c ON c.id = m.room_id JOIN public.repository r ON r.id = c.repository_id WHERE r.id = 8321)` : `
       count(*) = 1 AND bool_and(email_verified AND email <> '')
       AND NOT EXISTS (SELECT FROM public.auth_account)
       AND NOT EXISTS (SELECT FROM public.auth_session)
