@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./messaging": "./src/messaging.ts",
     "./task-notifications": "./src/task-notifications.ts",
     "./task-delivery": "./src/task-delivery.ts",
     "./visual-history": "./src/visual-history.ts",

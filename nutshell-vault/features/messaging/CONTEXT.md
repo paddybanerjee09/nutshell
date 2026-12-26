@@ -17,6 +17,8 @@ Use chronological plain-text conversations. Shared board history is available to
 
 A group invitation requires acceptance. The group shares subsequent messages with that participant. A departing lead passes leadership to the earliest remaining member and pending invitations expire. An empty group closes. A downgrade to Viewer or removal withdraws private participation. Closing either side of a direct conversation retires that conversation for both people. A new direct chat starts fresh.
 
+Check the current session on each write, including retries. Check GitHub access for the other party when opening a direct chat, sending or editing a direct message, or inviting someone. Read markers never move backwards. Authors may edit their own visible text or replace it with a deletion marker. A send ID can only repeat the same author's unchanged message in that room. An [author and time index](../../../packages/server/migrations/0022_chat_author_recent.sql) supports a limit of 60 new messages per minute across rooms per account. A retry confirming a saved send does not consume another slot.
+
 ## Consequences
 
 No external delivery, cross-repository chat, attachments or automated deletion. Local database backups may contain previous message contents. Only isolated synthetic accounts are used in verification. See the [acceptance ledger](../../runs/ACCEPTANCE.md).
@@ -24,4 +26,5 @@ No external delivery, cross-repository chat, attachments or automated deletion. 
 ## Affected files
 
 - [Command and view contracts](../../../packages/core/src/messaging.ts) and [role checks](../../../packages/core/src/workspace-access.ts).
+- [Room queries](../../../packages/server/src/message-reads.ts) and [message service](../../../packages/server/src/messaging.ts).
 - [Storage](../../../packages/server/src/schema.ts) and [verified workspace targets](../../../packages/server/src/runtime.ts).

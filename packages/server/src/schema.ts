@@ -498,6 +498,7 @@ export const chatMessage = pgTable("chat_message", {
 }, t => [
   primaryKey({ columns: [t.roomId, t.sequence] }),
   uniqueIndex("chat_send").on(t.roomId, t.authorId, t.nonce),
+  index("chat_author_recent").on(t.authorId, t.createdAt),
 ]);
 
 export const teamNote = pgTable("team_note", {

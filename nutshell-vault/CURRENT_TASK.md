@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: repository-messaging
-task_state: in_progress
-task_revision: 210
+task_state: pr_open
+task_revision: 211
 repository_id: 1467144605
 branch: feature/repository-messaging
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 42
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/42
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Use plain text, participant-only direct messages and explicit group invitations.
 
 ## Consequences
 
-Verified PR #41 cleanup at 56d18a6 and the idle revision. Source preflight confirmed repository, main, identity, push access and no open PRs. Add scoped messaging contracts and storage, then verify conversation access across three controlled accounts and two repositories.
+PR #42 adds the contract, membership lifecycle and one shared board per connection. The migration, contract, policy and connected access checks passed 21 tests. Integrate scoped reads and writes, then verify real browser privacy, narrow layouts, removal and recovery with controlled identities.
 
 ## Affected files
 
