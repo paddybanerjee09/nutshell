@@ -1,7 +1,7 @@
 import { boardCommandSchema, boardQuerySchema, type BoardCommand, type BoardResult, type BoardView } from "@nutshell/core/messaging";
 import { canInWorkspace } from "@nutshell/core/workspace-access";
 import { and, count, eq, gt, gte, inArray, ne, sql } from "drizzle-orm";
-import { matchesAccountSession } from "./account-controls.ts";
+import { workspaceReference } from "./account-controls.ts";
 import { loadConfig } from "./config.ts";
 import { canEnter, capacity, namespace, pairKey, readBoard, seat, suggestions, type BoardScope, type Room } from "./message-reads.ts";
 import { withLiveWorkspace } from "./runtime.ts";
@@ -193,7 +193,7 @@ export async function changeBoard(headers: Headers, repositoryId: string, comman
   const target = input.action === "direct" || input.action === "invite" ? input.userId
     : input.action === "send" || input.action === "edit" ? input.targetUserId : undefined;
   return await withLiveWorkspace<BoardResult>(headers, repositoryId, async scope => {
-    if (!matchesAccountSession(config.authSecret, scope, headers.get("x-nutshell-session"))) return denied;
+    if (headers.get("x-nutshell-session") !== workspaceReference(config.authSecret, scope)) return denied;
     return change(scope, input);
   }, false, target, "message") ?? denied;
 }

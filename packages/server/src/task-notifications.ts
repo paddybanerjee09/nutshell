@@ -1,7 +1,7 @@
 import { notificationCommandSchema, type NotificationCommand, type TaskInbox } from "@nutshell/core/task-notifications";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { sessionReference } from "./account-controls.ts";
+import { workspaceReference } from "./account-controls.ts";
 import { loadConfig } from "./config.ts";
 import { withLiveWorkspace, type RepositoryTransaction } from "./runtime.ts";
 import { accountPreferences, taskNotification as alert, taskNotificationPreferences as preference, teamTask, user } from "./schema.ts";
@@ -31,7 +31,7 @@ async function unread(scope: Scope) {
 }
 
 function reference(scope: Scope) {
-  return sessionReference(loadConfig().authSecret, scope, scope.sessionId);
+  return workspaceReference(loadConfig().authSecret, scope);
 }
 
 export function countUnreadTasks(headers: Headers, repositoryId: string) {

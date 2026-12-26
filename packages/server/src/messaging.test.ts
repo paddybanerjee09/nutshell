@@ -7,7 +7,7 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { sessionReference } from "./account-controls.ts";
+import { workspaceReference } from "./account-controls.ts";
 import { requireLocalDatabaseUrl } from "./config.ts";
 import { changeBoard, getBoard } from "./messaging.ts";
 import { withLiveWorkspace } from "./runtime.ts";
@@ -35,11 +35,14 @@ it("rejects invalid pages, identity injection and cross-origin commands before a
 
 function person(githubId: string, role: WorkspaceRole) {
   const actor = { sessionId: randomUUID(), userId: randomUUID(), githubId, role };
-  const ref = sessionReference(authSecret, actor, actor.sessionId);
-  return { ...actor, headers: new Headers({ origin, "x-nutshell-session": ref }) };
+  return { ...actor, headers: new Headers({ origin }) };
 }
 
 type Actor = ReturnType<typeof person>;
+
+function selectWorkspace(actor: Actor, repositoryId: string, connectionEpoch = 1) {
+  actor.headers.set("x-nutshell-session", workspaceReference(authSecret, { ...actor, repositoryId: Number(repositoryId), connectionEpoch }));
+}
 
 describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations in PostgreSQL", () => {
   const schema = "messaging_test_" + randomBytes(12).toString("hex");
@@ -92,6 +95,7 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
 
   beforeEach(async () => {
     repo = await connect();
+    for (const actor of actors) selectWorkspace(actor, repo);
     unavailable = undefined;
     // Control only current GitHub proof and access. Exercise production room
     // filtering, identities, transactions and database departure triggers.
@@ -147,6 +151,7 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
     expect(await run(member, { action: "direct", userId: viewer.userId })).toEqual(denied);
     expect(await run(member, { action: "direct", userId: randomUUID() })).toEqual(denied);
     const stale = person("7999", "member");
+    selectWorkspace(stale, repo);
     const current = member.headers.get("x-nutshell-session")!;
     member.headers.set("x-nutshell-session", stale.headers.get("x-nutshell-session")!);
     try {
@@ -226,10 +231,13 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
     const [roomId, reverse] = await Promise.all([open(member, direct), open(artist, { action: "direct", userId: member.userId })]);
     expect(reverse).toBe(roomId);
     const other = await connect();
+    expect(await run(member, direct, other)).toEqual(denied);
+    selectWorkspace(member, other);
     const otherId = await open(member, direct, other);
     expect(otherId).not.toBe(roomId);
     expect(await view(member, otherId)).toBeNull();
     expect(await run(member, send(roomId, "Wrong repository", artist.userId), other)).toEqual(denied);
+    selectWorkspace(member, repo);
     expect(await run(member, send(roomId, "Unverified"))).toEqual(denied);
     expect(await run(member, send(roomId, "Wrong peer", manager.userId))).toEqual(denied);
     expect(await run(member, send(roomId, "Private", artist.userId))).toEqual(ok);
@@ -322,6 +330,17 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
     await db.update(repository).set({ active: false }).where(eq(repository.id, Number(repo)));
     await db.update(repository).set({ active: true }).where(eq(repository.id, Number(repo)));
     expect(await view(member, replacement)).toBeNull();
-    expect((await view(member))?.room.id).not.toBe(board);
+    expect(await view(member)).toBeNull();
+    const fresh = await view(owner);
+    expect(fresh?.room.kind).toBe("board");
+    expect(fresh?.room.id).not.toBe(board);
+    const create = { action: "create", name: "Reconnected", nonce: randomUUID() } as const;
+    expect(await run(owner, create)).toEqual(denied);
+    owner.headers.set("x-nutshell-session", fresh!.sessionRef);
+    expect(await run(owner, create)).toMatchObject(ok);
+    await db.update(membership).set({ active: true }).where(and(
+      eq(membership.repositoryId, Number(repo)), eq(membership.userId, member.userId)));
+    expect((await view(member))?.room.id).toBe(fresh!.room.id);
+    expect(await view(member, replacement)).toBeNull();
   });
 });
