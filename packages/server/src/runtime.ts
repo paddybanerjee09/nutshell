@@ -13,7 +13,9 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { z } from "zod";
 import { loadConfig } from "./config.ts";
-import { changeControls, matchesAccountSession, readControls } from "./account-controls.ts";
+import { changeControls, matchesAccountSession, readControls, sessionReference } from "./account-controls.ts";
+import type { ConnectedDraftScope } from "./connected-drafts.ts";
+import type { GitHubDraftReadInput, GitHubDraftInput, GitHubDraftResult } from "./github-app-draft.ts";
 import { accountEmail } from "./account-email.ts";
 import { findAgentOwner, uploadAgentEvidence, type EvidenceScope } from "./agent-evidence.ts";
 import { createEmailAuthOptions } from "./email-auth.ts";
@@ -107,6 +109,7 @@ function createRuntime() {
   const github = app && githubAdapter ? {
     repository: githubAdapter.repository,
     setup: githubAdapter.setup,
+    draft: githubAdapter.draft,
     async getAccessToken(userId: string) {
       const { secretConfig } = await auth.$context;
       return createGitHubAppUserTokens({
@@ -212,6 +215,7 @@ export type Repository = { id: string; name: string; description: string; role?:
 
 export type GitHubWorkspaceRead = {
   repository: Repository;
+  editorSession?: string;
   userId: string;
   accessKey: string;
   snapshot: {
@@ -401,7 +405,8 @@ async function authorizeGitHubRepository(headers: Headers, repositoryId: string)
   const verified = await resolver.resolve({ userId: actor.userId, accountId: linked.accountId, association });
   if (verified.status !== "ready") return null;
   const { role, userId, identity } = verified.access;
-  return { db, github, actor, linked, association, token: token.accessToken, role, identity, canConfigure: isGitHubRepositoryAdmin(verified.access),
+  return { db, github, actor, linked, association, token: token.accessToken, role, identity, canWrite: verified.access.canWrite,
+    canConfigure: isGitHubRepositoryAdmin(verified.access),
     expectation: { userId, ownerId: association.ownerId, nodeId: association.repositoryNodeId } };
 }
 
@@ -687,6 +692,45 @@ export async function openGitHubSetup(headers: Headers, repositoryId: string, ex
   }
 }
 
+function editorReference({ actor, association, linked }: VerifiedRepository) {
+  return sessionReference(getRuntime().config.authSecret, actor,
+    JSON.stringify(["editor", association.repositoryId, association.connectionEpoch, linked.id]));
+}
+
+type ProviderFields = "ownerId" | "nodeId" | "userId" | "defaultBranch";
+export type EditorScope = ConnectedDraftScope & {
+  defaultBranch: string;
+  readTree: () => ReturnType<VerifiedRepository["github"]["repository"]["readImmutableTree"]>;
+  readPull: (input: Omit<GitHubDraftReadInput, ProviderFields>) => Promise<GitHubDraftResult>;
+  writePull: (input: Omit<GitHubDraftInput, ProviderFields>) => Promise<GitHubDraftResult>;
+};
+
+export async function withGitHubEditor<T>(headers: Headers, repositoryId: string, run: (scope: EditorScope) => Promise<T>) {
+  const ref = headers.get("x-nutshell-session");
+  if (!ref || (headers.has("origin") && headers.get("origin") !== getRuntime().config.origin)) return null;
+  const access = await authorizeGitHubRepository(headers, repositoryId);
+  if (!access?.canWrite || ref !== editorReference(access)) return null;
+  const { db, actor, linked, association, github, identity, token, expectation } = access;
+  const headRevision = await observeGitHubDefaultRevision(access);
+  if (!headRevision) return null;
+  const { installationId, repositoryId: id, connectionEpoch } = association;
+  const { defaultBranch } = identity;
+  return db.transaction(async tx => {
+    await tx.execute(sql`select set_config('lock_timeout', '5s', true), set_config('statement_timeout', '10s', true)`);
+    const current = await lockCurrentGitHubRepository(tx, actor, association, linked);
+    if (!current || !canInWorkspace(current.workspaceRole, "propose-change", { canWriteGitHub: access.canWrite })) return null;
+    // Keep the token and provider identity inside this boundary. The adapter
+    // verifies both afresh before touching an author branch.
+    return run({
+      tx, repositoryId: id, connectionEpoch, userId: actor.userId, role: current.workspaceRole,
+      canWrite: access.canWrite, defaultBranch, headRevision,
+      readTree: () => github.repository.readImmutableTree(identity, headRevision, AbortSignal.timeout(30_000)),
+      readPull: input => github.draft.readDraft(token, installationId, id, { ...input, ...expectation, defaultBranch }),
+      writePull: input => github.draft.openDraft(token, installationId, id, { ...input, ...expectation, defaultBranch }),
+    });
+  });
+}
+
 export async function readGitHubWorkspace(headers: Headers, repositoryId: string): Promise<GitHubWorkspaceRead | null> {
   try {
     const scope = await authorizeGitHubRepository(headers, repositoryId);
@@ -716,6 +760,8 @@ export async function readGitHubWorkspace(headers: Headers, repositoryId: string
     else if (revision === headRevision) status = "current";
     return {
       repository: { id: repositoryId, name, description, role }, userId: actor.userId,
+      ...(canInWorkspace(current.workspaceRole, "propose-change", { canWriteGitHub: scope.canWrite })
+        ? { editorSession: editorReference(scope) } : {}),
       accessKey: association.connectionEpoch + ":" + current.workspaceRole,
       snapshot: { status, headRevision, revision, snapshot, indexedAt: indexedAt?.toISOString() ?? null },
     };

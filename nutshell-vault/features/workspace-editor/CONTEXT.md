@@ -39,6 +39,10 @@ Connected repositories use the same reading pane, explorer, graphs and layouts. 
 
 [Connected drafts and proposals](../../../packages/server/migrations/0024_connected_markdown.sql) have a separate GitHub association and connection epoch. This avoids the fixture tree foreign key. The [connected editor contract](../../../packages/core/src/connected-editor.ts) binds a proposal to its base revision, saved author version and expected branch head. Only a reviewed candidate digest may be submitted. The application never accepts a merge command for GitHub.
 
+The [connected draft store](../../../packages/server/src/connected-drafts.ts) uses GitHub write permission and a current Nutshell contributor role. A session reference includes the repository, connection and linked account. Reconciliation is explicit and compares the exact current indexed source and saved draft version. A draft cannot recreate a deleted source or replace a newly occupied path. Controls, policies, workflows and archived notes stay outside the editable set.
+
+The [proposal service](../../../packages/server/src/connected-proposals.ts) validates the immutable tree and retained changes. New notes must include a generated catalog row. A server signature covers the author, scope, source, expected proposal head, saved version and exact files. A stable branch identifier permits recovery if GitHub responded but local storage failed. Only an exact indexed merge with the submitted version and identical text can retire that private draft. A later revision or modified merge keeps the draft available for reconciliation.
+
 ## Consequences
 
 Live-provider proposals and native IME have separate acceptance. Keep graph layout separate from canonical relationships and reuse shared domain services. Consult R-03 when changing the marketing preview.

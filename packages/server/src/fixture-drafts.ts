@@ -1,6 +1,9 @@
-import { createHash } from "node:crypto";
 import { isLiteralPath, isNewVaultNotePath } from "@nutshell/core/vault";
 import { and, count, eq, isNull, sql } from "drizzle-orm";
+import {
+  draftSourceBlob as fixtureDraftSourceBlob, draftTargetAbsent, maxNewDrafts, serializeDraft, starterMarkdown,
+  type MarkdownDraft as FixtureMarkdownDraft,
+} from "./draft-content.ts";
 import { fixturePolicyVersion, fixtureSchemaVersion, isFixtureRevision, lockFixtureConnection, readFixtureTree, type FixtureFile } from "./fixture-sync.ts";
 import { fixtureRepositories } from "./local-fixtures.ts";
 import { getFixtureDatabase, lockRepositoryGrant, resolveRepositoryActor, type FixtureTransaction } from "./runtime.ts";
@@ -10,16 +13,7 @@ export const maxFixtureDraftBytes = 256 * 1024;
 export const maxFixtureDraftPathBytes = 512;
 export const maxFixtureDraftTitleLength = 160;
 const maxExpectedVersion = 2_147_483_646;
-const maxNewDrafts = 5_000;
-
-export type FixtureMarkdownDraft = {
-  path: string;
-  markdown: string;
-  sourceRevision: string;
-  sourceBlob: string | null;
-  version: number;
-  updatedAt: string;
-};
+export { fixtureDraftSourceBlob, serializeDraft, type FixtureMarkdownDraft };
 
 export type SaveFixtureDraftInput = Pick<FixtureMarkdownDraft, "path" | "markdown" | "sourceRevision" | "version">;
 export type CreateFixtureDraftInput = Pick<FixtureMarkdownDraft, "path" | "sourceRevision"> & { title: string };
@@ -42,11 +36,7 @@ export function isFixtureDraftPath(path: string) {
 }
 
 export function isFixtureDraftTargetAbsent(files: readonly FixtureFile[], path: string) {
-  const target = path.toLowerCase();
-  return !files.some((file) => {
-    const existing = file.path.toLowerCase();
-    return existing === target || existing.startsWith(target + "/") || target.startsWith(existing + "/");
-  });
+  return draftTargetAbsent(files, path);
 }
 
 function validSave(input: SaveFixtureDraftInput) {
@@ -109,16 +99,8 @@ export async function readStoredDraft(scope: DraftScope, path: string) {
   return stored;
 }
 
-export function serializeDraft({ path, markdown, sourceRevision, sourceBlob, version, updatedAt }: StoredDraft): FixtureMarkdownDraft {
-  return { path, markdown, sourceRevision, sourceBlob, version, updatedAt: updatedAt.toISOString() };
-}
-
 function conflict(reason: DraftConflict["reason"], currentRevision: string | null, stored: StoredDraft | undefined): DraftConflict {
   return { status: "conflict", reason, currentRevision, draft: stored ? serializeDraft(stored) : null };
-}
-
-export function fixtureDraftSourceBlob(markdown: string) {
-  return createHash("sha256").update(markdown, "utf8").digest("hex");
 }
 
 export async function readEditableSource(scope: DraftScope, path: string) {
@@ -159,14 +141,6 @@ export async function listFixtureNewDrafts(headers: Headers, repositoryId: strin
     drafts: await scope.tx.select({ path: markdownDraft.path }).from(markdownDraft)
       .where(newDraftFilter(scope)).orderBy(markdownDraft.path).limit(maxNewDrafts),
   }));
-}
-
-function starterMarkdown(path: string, title: string) {
-  return [
-    "---", `id: note-${fixtureDraftSourceBlob(path)}`, `date: ${new Date().toISOString().slice(0, 10)}`,
-    "status: active", "tags: [note]", "---", "", `# ${title}`, "",
-    "## Context", "", "## Decision", "", "## Consequences", "", "## Affected files", "",
-  ].join("\n");
 }
 
 export async function createFixtureDraft(headers: Headers, repositoryId: string, input: CreateFixtureDraftInput): Promise<SaveDraftResult> {
