@@ -167,7 +167,7 @@ Better Auth supplies sessions and the GitHub provider. Confirm state, PKCE S256,
 | Pull requests write | Open setup proposals and inspect PRs |
 | Checks write | Only for separately configured check publication. Omitted from the manual sync registration. |
 
-The [private registration](../decisions/2026-12-26-private-providers.md) uses the stable GitHub ID and separate address verification without account email access. Registration on 3445, sign-in on 3443 and installation are separate steps. Narrow installation credentials for routine reads. Omit Workflows, Actions, Issues, Deployments, Members and Administration for unimplemented features. The worker validates proposals without editing `.github/workflows`. [GH5, AUTH1]
+The [private registration](../decisions/2026-12-26-private-provider-owners.md) uses the stable GitHub ID and separate address verification without account email access. Registration on 3445, sign-in on 3443 and installation are separate steps. Narrow installation credentials for routine reads. Omit Workflows, Actions, Issues, Deployments, Members and Administration for unimplemented features. The worker validates proposals without editing `.github/workflows`. [GH5, AUTH1]
 
 After verified sign-in and installation, validate configuration authority and installation/repository association; callback query IDs are not proof. Read the current default-branch revision and existing instruction files. Create an atomic setup commit where practical, preserve owner guidance, and open an idempotent setup PR with a stable operation marker. Refresh a changed base safely. Do not overwrite existing `AGENTS.md`, push directly to a customer's default branch, or merge without exact prior authorization.
 

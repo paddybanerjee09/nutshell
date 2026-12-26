@@ -90,6 +90,8 @@ it("requires the private key, exact loopback host, request origin, session and f
 it("binds the GitHub callback and its single-use state to the same browser", async () => {
   const csrf = await unlock();
   const { body } = await send("/github", { csrf });
+  expect(body).toContain('action="https://github.com/settings/apps/new?state=');
+  expect(body).toContain("your personal account");
   const state = /apps\/new\?state=([\w-]+)/u.exec(body)?.[1];
   expect(state).toHaveLength(43);
   const callback = "/github/callback?state=" + state + "&code=controlled12345";
@@ -99,11 +101,50 @@ it("binds the GitHub callback and its single-use state to the same browser", asy
   vi.mocked(exchangeGitHubManifest).mockResolvedValueOnce({ GITHUB_APP_ID: "1234" });
   vi.mocked(verifyGitHubApp).mockResolvedValueOnce({ slug: "private-test" });
   expect(await send(callback)).toMatchObject({ status: 303, location: "/" });
+  expect(exchangeGitHubManifest).toHaveBeenCalledWith("controlled12345", null);
   expect(verifyGitHubApp).toHaveBeenCalledWith({ GITHUB_APP_ID: "1234" });
   expect(saveProvider).toHaveBeenCalledWith("github", { GITHUB_APP_ID: "1234" });
   store.clear();
   expect((await send(callback)).status).toBe(400);
   expect(exchangeGitHubManifest).toHaveBeenCalledTimes(1);
+});
+
+it("previews a private organization registration and checks the owner selected in this session", async () => {
+  const csrf = await unlock();
+  expect((await send("/")).body).toContain("GitHub organization (optional)");
+  const previous = (await send("/github", { csrf, organization: "" })).body;
+  const oldState = /apps\/new\?state=([\w-]+)/u.exec(previous)![1];
+  const { body } = await send("/github", { csrf, organization: "Studio-Team" });
+  expect(body).toContain('action="https://github.com/organizations/Studio-Team/settings/apps/new?state=');
+  expect(body).toContain("<strong>Studio-Team</strong>");
+  expect(body).not.toContain(csrf);
+  expect(body).not.toContain(secret);
+  const manifest = /name="manifest" value="([^"]+)"/u.exec(body)![1]!.replaceAll("&quot;", '"');
+  expect(JSON.parse(manifest)).toMatchObject({ public: false, default_events: [], request_oauth_on_install: false,
+    default_permissions: { metadata: "read", contents: "write", pull_requests: "write" } });
+  expect((await send("/github/callback?code=controlled12345&state=" + oldState)).status).toBe(400);
+  expect(exchangeGitHubManifest).not.toHaveBeenCalled();
+  const state = /apps\/new\?state=([\w-]+)/u.exec(body)![1];
+  const callback = "/github/callback?code=controlled12345&state=" + state + "&organization=other";
+  vi.mocked(exchangeGitHubManifest).mockResolvedValueOnce({ GITHUB_APP_OWNER: "Organization:601" });
+  vi.mocked(verifyGitHubApp).mockRejectedValueOnce(new Error("owner mismatch"));
+  expect((await send(callback)).status).toBe(303);
+  expect(exchangeGitHubManifest).toHaveBeenCalledWith("controlled12345", "Studio-Team");
+  expect(saveProvider).not.toHaveBeenCalled();
+  expect((await send("/")).body).toContain("Registration failed");
+  expect((await send(callback)).status).toBe(400);
+});
+
+it("refuses invalid organization names without reflecting them or falling back to a personal app", async () => {
+  const csrf = await unlock();
+  for (const organization of ["../settings", "a?b", "bad/name", " ", "-start", "end-", "a--b", "a".repeat(40), '"><script>']) {
+    expect(await send("/github", { csrf, organization })).toMatchObject({ status: 303, location: "/" });
+    const { body } = await send("/");
+    expect(body).toContain('role="alert"');
+    expect(body).not.toContain("https://github.com/");
+    expect(body).not.toContain("<script>");
+  }
+  expect(exchangeGitHubManifest).not.toHaveBeenCalled();
 });
 
 it("never exposes credentials and verifies both providers before activation", async () => {

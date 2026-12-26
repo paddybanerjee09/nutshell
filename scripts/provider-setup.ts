@@ -2,9 +2,9 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import { readSmtpSettings, verifySmtp } from "@nutshell/server/smtp";
-import { exchangeGitHubManifest, githubManifest, verifyGitHubApp } from "./github-registration.ts";
+import { exchangeGitHubManifest, githubManifest, validOrganization, verifyGitHubApp } from "./github-registration.ts";
 import { checkedProviders, providerFields, readProvider, saveProvider } from "./provider-settings.ts";
-import { setupPage } from "./provider-setup-view.ts";
+import { registrationPage, setupPage } from "./provider-setup-view.ts";
 
 export const setupOrigin = "https://127.0.0.1:3445";
 const cookie = "__Host-nutshell-setup";
@@ -35,25 +35,13 @@ function matches(input: string | null, expected: string) {
   return !!input && /^[A-Za-z0-9_-]{43}$/u.test(input) && timingSafeEqual(Buffer.from(input), Buffer.from(expected));
 }
 
-function registration(state: string) {
-  const manifest = JSON.stringify(githubManifest(setupOrigin + "/github/callback")).replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;").replaceAll("<", "&lt;");
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Register on GitHub · Nutshell</title>
-    <style>body{color-scheme:dark;margin:10vh auto;max-width:580px;padding:20px;background:#1e1e1e;color:#dcddde;font:16px/1.6 system-ui}
-    button{background:#7f6df2;color:#161616;font:600 15px system-ui;border:0;border-radius:4px;padding:14px}</style>
-    <h1>Register on GitHub</h1><p>Review your private app on GitHub and return to this browser after creating it.
-    Installation and repository selection happen separately. Nothing is installed by registering.</p>
-    <form method="post" action="https://github.com/settings/apps/new?state=${state}">
-    <input type="hidden" name="manifest" value="${manifest}"><button>Continue to GitHub</button></form></html>`;
-}
-
 export type VerifiedProviders = Awaited<ReturnType<typeof checkedProviders>>;
 type Activate = (settings: VerifiedProviders, ready: () => void) => Promise<void>;
+type Registration = { state: string; organization: string | null };
 
 export function setupHandler(secret: string, activate: Activate): RequestListener {
   if (!/^[A-Za-z0-9_-]{43}$/u.test(secret)) throw new Error("Invalid setup key.");
-  let session: { id: string; csrf: string; expires: number; state?: string } | undefined;
+  let session: { id: string; csrf: string; expires: number; registration?: Registration } | undefined;
   let attempts = 0, windowEnds = 0;
   let busy = false, starting = false, activated = false;
   let error = "", notice = "";
@@ -84,15 +72,16 @@ export function setupHandler(secret: string, activate: Activate): RequestListene
     busy = true;
     try {
       if (callback) {
-        if (!active?.state || url.searchParams.getAll("code").length !== 1 || url.searchParams.getAll("state").length !== 1 ||
-            !matches(url.searchParams.get("state"), active.state) || readProvider("github")) throw new Error();
-        delete active.state;
+        if (!active?.registration || url.searchParams.getAll("code").length !== 1 || url.searchParams.getAll("state").length !== 1 ||
+            !matches(url.searchParams.get("state"), active.registration.state) || readProvider("github")) throw new Error();
+        const { organization } = active.registration;
+        delete active.registration;
         error = notice = "";
         try {
-          const github = await exchangeGitHubManifest(url.searchParams.get("code")!);
+          const github = await exchangeGitHubManifest(url.searchParams.get("code")!, organization);
           await verifyGitHubApp(github);
           saveProvider("github", github);
-          notice = "GitHub verified the app identity and repository permissions.";
+          notice = "GitHub verified the app identity, owner and repository permissions.";
         } catch {
           error = "Registration failed. Check GitHub developer settings for an existing app before trying again.";
         }
@@ -118,8 +107,15 @@ export function setupHandler(secret: string, activate: Activate): RequestListene
       if (activated) throw new Error();
       error = notice = "";
       if (url.pathname === "/github" && !readProvider("github")) {
-        active.state = key();
-        return res.end(registration(active.state));
+        delete active.registration;
+        const organization = form.get("organization") || null;
+        if (organization && !validOrganization(organization)) {
+          error = "Enter the GitHub organization name without spaces, @ or a URL. Leave it blank for a personal app.";
+          return redirect(res);
+        }
+        active.registration = { state: key(), organization };
+        const manifest = githubManifest(setupOrigin + "/github/callback");
+        return res.end(registrationPage(organization, active.registration.state, JSON.stringify(manifest)));
       }
       if (url.pathname === "/smtp" && !readProvider("smtp")) {
         const smtp = Object.fromEntries(providerFields.smtp.map(name => [name, form.get(name) ?? ""]));

@@ -1,10 +1,10 @@
 ---
-id: decision-private-providers
+id: decision-private-provider-owners
 date: "2026-12-26"
 status: accepted
 tags: [decision, integration, github, email, privacy]
 decision_key: integration.private-review
-supersedes: nutshell-vault/archive/2026-12-25-private-integration-review.md
+supersedes: nutshell-vault/archive/2026-12-26-private-providers.md
 ---
 
 # Private GitHub and mail providers
@@ -15,7 +15,9 @@ The owner requested genuine GitHub integration and external delivery after the l
 
 ## Decision
 
-Retain the ordinary account review and its local viewer. A separate explicit provider launch uses a private personal GitHub App, expiring user tokens, manual reconciliation and authenticated SMTP with a private recipient list. Create an independent PostgreSQL cluster, session secret and credentials for that mode. Never import local review verifications or pending mail. Use separate registration and OAuth callbacks on trusted loopback HTTPS. No tunnel or public webhook listener.
+Retain the ordinary account review and its local viewer. A separate explicit provider launch uses a private GitHub App registered to the repository’s personal or organization account, expiring user tokens, manual reconciliation and authenticated SMTP with a private recipient list. Create an independent PostgreSQL cluster, session secret and credentials for that mode. Never import local review verifications or pending mail. Use separate registration and OAuth callbacks on trusted loopback HTTPS. No tunnel or public webhook listener.
+
+For a new registration, bind the selected account type and organization login to the browser session. Verify the returned owner and pin its numeric ID. Reject a transferred App on the next validation. An existing registration without an owner ID keeps its prior checks. Each provider database uses one private App with one owner. See [GitHub App visibility](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/making-a-github-app-public-or-private).
 
 The GitHub owner confirms registration on GitHub and chooses repositories during installation. Use current GitHub read access and Nutshell membership for every participant. Repository writes still require the normal proposal review. No email address grant is needed. Use a verified one-time code to add email.
 

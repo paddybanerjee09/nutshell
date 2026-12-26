@@ -1,8 +1,12 @@
 import { generateKeyPairSync, verify } from "node:crypto";
+import { mkdtempDisposableSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseEnv } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readGitHubAppSettings } from "../packages/server/src/github-app-settings.ts";
 import { exchangeGitHubManifest, githubManifest, verifyGitHubApp } from "./github-registration.ts";
+import { readProvider, saveProvider } from "./provider-settings.ts";
 
 const redirect = "https://127.0.0.1:3445/github/callback";
 const code = "temporary-12345";
@@ -10,8 +14,10 @@ const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 20
 const pem = privateKey.export({ type: "pkcs1", format: "pem" }).toString();
 const identity = {
   id: 173, slug: "nutshell-private", client_id: "Iv1.synthetic",
+  owner: { id: 600, login: "person", type: "User" },
   permissions: { contents: "write", pull_requests: "write", metadata: "read" },
 };
+const organization = { id: 601, login: "Studio-Team", type: "Organization" };
 const conversion = { ...identity, client_secret: "synthetic-client-secret", webhook_secret: "w".repeat(40), pem };
 const mock = vi.fn<typeof fetch>();
 const created = () => Response.json(conversion, { status: 201 });
@@ -41,7 +47,8 @@ describe("private GitHub App registration", () => {
     mock.mockResolvedValueOnce(created()).mockResolvedValueOnce(Response.json(identity));
     const settings = await exchangeGitHubManifest(code);
     expect(Object.keys(settings).sort()).toEqual(["GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_ID",
-      "GITHUB_APP_PRIVATE_KEY", "GITHUB_APP_WEBHOOK_SECRET"]);
+      "GITHUB_APP_OWNER", "GITHUB_APP_PRIVATE_KEY", "GITHUB_APP_WEBHOOK_SECRET"]);
+    expect(settings.GITHUB_APP_OWNER).toBe("User:600");
     expect(settings.GITHUB_APP_WEBHOOK_SECRET).toBe(conversion.webhook_secret);
     const stored = parseEnv(Object.entries(settings).map(([key, value]) => key + "=" + JSON.stringify(value)).join("\n"));
     expect(readGitHubAppSettings(stored).privateKey === pem.trim()).toBe(true);
@@ -56,6 +63,51 @@ describe("private GitHub App registration", () => {
     const [header, body, signature] = new Headers(get?.headers).get("authorization")!.slice(7).split(".");
     expect(JSON.parse(Buffer.from(body!, "base64url").toString()).iss).toBe(identity.client_id);
     expect(verify("RSA-SHA256", Buffer.from(header + "." + body), publicKey, Buffer.from(signature!, "base64url"))).toBe(true);
+  });
+
+  it("checks organization login on exchange and binds subsequent verifications to its stable owner ID", async () => {
+    mock.mockResolvedValueOnce(Response.json({ ...conversion, owner: organization }, { status: 201 }));
+    const settings = await exchangeGitHubManifest(code, "studio-team");
+    expect(settings.GITHUB_APP_OWNER).toBe("Organization:601");
+    const renamed = { ...identity, owner: { ...organization, login: "renamed" } };
+    mock.mockResolvedValueOnce(Response.json(renamed));
+    await expect(verifyGitHubApp(settings)).resolves.toEqual({ slug: identity.slug });
+    for (const owner of [undefined, { ...organization, id: 999 }, { ...organization, type: "User" }]) {
+      mock.mockResolvedValueOnce(Response.json({ ...identity, owner }));
+      await expect(verifyGitHubApp(settings)).rejects.toThrow("Check the GitHub App ID");
+    }
+  });
+
+  it("refuses a mismatched owner or public registration and validates input before exchange", async () => {
+    await expect(exchangeGitHubManifest(code, "wrong/path")).rejects.toThrow("registration could not be completed");
+    expect(mock).not.toHaveBeenCalled();
+    for (const extra of [{ owner: undefined }, { owner: { ...organization, type: "User" } },
+      { owner: { ...organization, login: "other" } }, { owner: { ...organization, id: 0 } },
+      { owner: organization, public: true }]) {
+      mock.mockResolvedValueOnce(Response.json({ ...conversion, ...extra }, { status: 201 }));
+      await expect(exchangeGitHubManifest(code, "studio-team")).rejects.toThrow("registration could not be completed");
+    }
+    mock.mockResolvedValueOnce(Response.json({ ...conversion, owner: organization }, { status: 201 }));
+    await expect(exchangeGitHubManifest(code)).rejects.toThrow("registration could not be completed");
+  });
+
+  it.each([true, false])("loads isolated credential files with and without a saved owner (legacy = %s)", async legacy => {
+    mock.mockResolvedValueOnce(created());
+    const settings = await exchangeGitHubManifest(code);
+    if (legacy) delete settings.GITHUB_APP_OWNER;
+    const temporary = mkdtempDisposableSync(join(tmpdir(), "nutshell-app-"));
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(temporary.path);
+    try {
+      expect(() => saveProvider("github", { ...settings, GITHUB_APP_OWNER: "User:invalid" })).toThrow("Invalid GitHub App owner.");
+      saveProvider("github", settings);
+      const stored = readProvider("github")!;
+      expect(stored.GITHUB_APP_OWNER).toBe(settings.GITHUB_APP_OWNER);
+      mock.mockResolvedValueOnce(Response.json(identity));
+      await expect(verifyGitHubApp(stored)).resolves.toEqual({ slug: identity.slug });
+    } finally {
+      cwd.mockRestore();
+      temporary.remove();
+    }
   });
 
   it("generates independent local replay secrets for disabled webhooks", async () => {
