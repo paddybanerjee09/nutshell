@@ -27,7 +27,7 @@ function read(path: string, limit: number) {
 
 // The test creates a small fresh checkout. Read only its loose, committed Git
 // objects. No hooks, config, untracked files, working tree filters or network.
-export function publishControlledTree(directory: string, checkout: string): string {
+export function publishControlledTree(directory: string, checkout: string, pull?: { base: string }): string {
   const target = store(directory);
   if (checkout !== join(directory, "calendar")) throw new Error("Unexpected verification checkout.");
   const git = requireDirectory(join(requireDirectory(checkout), ".git"));
@@ -65,12 +65,10 @@ export function publishControlledTree(directory: string, checkout: string): stri
     renameSync(temporary, path);
   }
 
-  const tree = /^tree ([a-f0-9]+)\n/u.exec(object(head, "commit").toString("ascii", 0, 80))?.[1];
-  if (!tree || tree.length !== head.length) throw new Error("Missing test commit tree.");
-  const entries: { path: string; mode: string; type: "blob"; sha: string; size?: number }[] = [];
+  type Entry = { path: string; mode: string; type: "blob"; sha: string; size?: number };
   let remaining = 500;
   let total = 0;
-  function visit(id: string, prefix: string, depth: number) {
+  function visit(id: string, prefix: string, depth: number, entries: Entry[]) {
     if (depth > 32) throw new Error("Verification tree too deep.");
     const bytes = object(id, "tree");
     for (let i = 0; i < bytes.length;) {
@@ -83,7 +81,7 @@ export function publishControlledTree(directory: string, checkout: string): stri
       const sha = bytes.toString("hex", end + 1, next);
       i = next;
       if (mode === "40000") {
-        visit(sha, path + "/", depth + 1);
+        visit(sha, path + "/", depth + 1, entries);
         continue;
       }
       if (mode !== "100644" && mode !== "100755") throw new Error("Expected regular verification files.");
@@ -103,12 +101,43 @@ export function publishControlledTree(directory: string, checkout: string): stri
       entries.push({ ...entry, size: body.length });
     }
   }
-  visit(tree, "", 0);
-  publish("trees-" + tree, { sha: tree, truncated: false, tree: entries });
-  publish("commits-" + head, { sha: head, tree: { sha: tree } });
+  // Make every first parent available even if the worker was never told about
+  // that revision. Expose only object identities, never author or message text.
+  function publishCommit(sha: string, depth: number) {
+    if (existsSync(join(target, "commits-" + sha))) return;
+    if (depth >= 32) throw new Error("Too many unpublished verification commits.");
+    const header = object(sha, "commit").toString("ascii").split("\n\n", 1)[0]!;
+    const tree = /^tree ([a-f0-9]+)\n/u.exec(header)?.[1];
+    const parents = header.split("\n").filter(line => line.startsWith("parent ")).map(line => ({ sha: line.slice(7) }));
+    if (!tree || tree.length !== head.length || parents.some(parent => !hash.test(parent.sha) || parent.sha.length !== head.length)) {
+      throw new Error("Invalid test commit references.");
+    }
+    if (parents[0]) publishCommit(parents[0].sha, depth + 1);
+    const entries: Entry[] = [];
+    visit(tree, "", 0, entries);
+    publish("trees-" + tree, { sha: tree, truncated: false, tree: entries });
+    publish("commits-" + sha, { sha, tree: { sha: tree }, parents });
+  }
+  publishCommit(head, 0);
   // Last step only. Older immutable objects stay available for in-flight reads.
-  publish("head", { ref: "refs/heads/main", object: { type: "commit", sha: head } });
+  if (pull) {
+    if (!hash.test(pull.base) || pull.base === head) throw new Error("Invalid controlled PR base.");
+    publish("pull-82", { base: pull.base, head });
+  } else {
+    publish("head", { ref: "refs/heads/main", object: { type: "commit", sha: head } });
+  }
   return head;
+}
+
+export function controlledPullResponse(directory: string, repositoryId: number) {
+  const target = requireDirectory(store(directory));
+  const path = join(target, "pull-82");
+  if (!existsSync(path)) return Response.json({ message: "Not Found" }, { status: 404 });
+  const { base, head } = JSON.parse(decoder.decode(read(path, 512)));
+  const { object } = JSON.parse(decoder.decode(read(join(target, "head"), 512)));
+  const repo = { id: repositoryId };
+  return Response.json({ number: 82, state: object.sha === base ? "open" : "closed",
+    base: { ref: "main", sha: base, repo }, head: { ref: "calendar-columns", sha: head, repo } });
 }
 
 export function controlledTreeResponse(directory: string, route: string): Response | undefined {

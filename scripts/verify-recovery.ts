@@ -37,14 +37,23 @@ export async function verifyRevocation(owner: Page, webhookKey: string, stage: (
   const history = await owner.request.get(api + "/history?entity=calendar", { maxRedirects: 0 });
   assert.equal(history.status(), 200);
   const { entries }: VisualHistory = await history.json();
-  assert.deepEqual(entries.map(entry => entry.id), ["february", "columns", "agenda"]);
-  assert.ok(entries[0]?.precedingGaps.includes("calendar"));
+  assert.deepEqual(entries.map(entry => entry.id), ["march", "february", "columns", "agenda"]);
+  assert.deepEqual(entries[0]?.precedingGaps, []);
+  assert.ok(entries[1]?.precedingGaps.includes("calendar"));
   const assets = entries.map(entry => {
     const visual = entry.visuals[0];
     assert.ok(visual?.status === "matched" && /^asset_[0-9a-f-]{36}$/u.test(visual.evidence.asset_id));
     return "/evidence/" + visual.evidence.asset_id;
   });
-  assert.equal(new Set(assets).size, 3);
+  assert.equal(new Set(assets).size, 4);
+  const thumbnails = assets.map(path => path + "?size=thumbnail");
+  for (const path of thumbnails) {
+    const response = await owner.request.get(api + path, { maxRedirects: 0 });
+    assert.equal(response.status(), 200);
+    assert.equal(response.headers()["content-type"], "image/webp");
+    assert.equal(response.headers()["cache-control"], "private, no-store");
+    assert.ok((await response.body()).length > 0);
+  }
   for (const path of assets) {
     const image = await owner.request.get(api + path, { maxRedirects: 0 });
     assert.equal(image.status(), 200);
@@ -53,7 +62,7 @@ export async function verifyRevocation(owner: Page, webhookKey: string, stage: (
   }
   stage("suspend the controlled GitHub App and deny previously authorized workspace reads and sends");
   await replay(owner, webhookKey, "installation", { action: "suspend", installation: { id: 8484, account: { id: 8111 } } });
-  for (const path of [...assets, "/snapshot", "/history", "/tasks", "/notes", "/notifications", "/messages"]) {
+  for (const path of [...assets, ...thumbnails, "/snapshot", "/history", "/tasks", "/notes", "/notifications", "/messages"]) {
     const response = await owner.request.get(api + path, { maxRedirects: 0 });
     assert.equal(response.status(), 404);
     assert.equal(response.headers()["cache-control"], "private, no-store");

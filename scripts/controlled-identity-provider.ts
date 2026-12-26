@@ -1,6 +1,6 @@
 import { basename, dirname, resolve } from "node:path";
 import { createControlledDraft } from "./controlled-draft.ts";
-import { controlledTreeResponse } from "./controlled-tree.ts";
+import { controlledPullResponse, controlledTreeResponse } from "./controlled-tree.ts";
 
 // Test-only preload. The web application never imports this file.
 const directory = process.env.NUTSHELL_REVIEW_DIRECTORY ?? "";
@@ -46,12 +46,16 @@ globalThis.fetch = async (input, init) => {
     if (request.method === "POST" && pathname === "/app/installations/8484/access_tokens") {
       const { repository_ids, permissions } = await request.json() as { repository_ids: number[]; permissions: Record<string, string> };
       const selected = repository_ids[0];
+      const pullRead = selected === repository.id && permissions.pull_requests === "read";
       if (repository_ids.length !== 1 || (selected !== repository.id && selected !== studio.id) || Object.keys(permissions).length !== 1 ||
-          (permissions.metadata !== "read" && permissions.contents !== "read")) throw new Error("Unexpected installation scope.");
-      const token = selected === studio.id ? "ghs_controlled_studio" : "ghs_controlled_installation";
+          (permissions.metadata !== "read" && permissions.contents !== "read" && !pullRead)) throw new Error("Unexpected installation scope.");
+      const token = pullRead ? "ghs_controlled_pull" : selected === studio.id ? "ghs_controlled_studio" : "ghs_controlled_installation";
       return Response.json({ token, repositories: [{ id: selected }], permissions,
         expires_at: new Date(Date.now() + 3_600_000).toISOString() }, { status: 201 });
     }
+  }
+  if (request.method === "GET" && auth === "Bearer ghs_controlled_pull" && pathname === path + "/pulls/82") {
+    return controlledPullResponse(directory, repository.id);
   }
   // The second repository is tested without indexing. Keep the first tree isolated.
   if (request.method === "GET" && auth === "Bearer ghs_controlled_studio") {

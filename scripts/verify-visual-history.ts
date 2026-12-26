@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import type { VisualHistory } from "../packages/core/src/visual-history.ts";
+import type { VisualHistory, VisualReview } from "../packages/core/src/visual-history.ts";
 import type { Page } from "playwright";
 import { publishControlledTree } from "./controlled-tree.ts";
 import { verifyPushReceipt } from "./verify-account-backup.ts";
@@ -203,6 +203,7 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
       const asset = api + "/evidence/" + id;
       assert.equal((await owner.request.get(asset)).status(), 200);
       assert.equal((await reader.request.get(asset)).status(), 404);
+      assert.equal((await reader.request.get(asset + "?size=thumbnail")).status(), 404);
       assert.equal((await reader.request.get(asset.replace("/8123/", "/8124/"))).status(), 404);
       stage("record and index calendar " + ref);
       await run(["change", "add", "--id", ref, "--entity", "calendar", "--type", index ? "changed" : "added",
@@ -212,6 +213,15 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
         "--pr", index ? "82" : "81"]);
       const metadata = await commit("Describe calendar " + ref, ".nutshell/changes/" + ref + ".json");
       await run(["validate", "--base", base, "--head", metadata]);
+      if (ref === "columns") {
+        stage("open a private calendar pull request without changing the default branch");
+        const before = await history();
+        assert.ok(before.revision && before.status === "current");
+        assert.equal(publishControlledTree(directory, cwd, { base: before.revision }), metadata);
+        await checkPendingReview(owner, reader, directory, before.revision, metadata, refs, stage);
+        assert.deepEqual(await history(), before);
+        assert.equal((await reader.request.get(asset)).status(), 404);
+      }
       assert.equal(await publish(index === 0 ? "manual" : "restart"), metadata);
       stage("read indexed visuals " + ref);
       const events = (await history("?entity=calendar")).entries;
@@ -295,51 +305,146 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
   await checkWidth(reader);
   await reader.setViewportSize({ width: 1440, height: 900 });
   await reader.goto(repo);
-  stage("record a fresh agent import after the missed update");
-  const updated = calendar(true).replace("December 2026", "February 2027");
-  write("calendar.html", updated);
-  const repairedSource = await commit("Move the calendar into February", "calendar.html");
-  // Import a screenshot from a separate, offline rendering context. No user
-  // session, real desktop, external page or repository-supplied script.
-  const offline = await reader.context().browser()!.newContext({ viewport: { width: 960, height: 540 },
-    offline: true, javaScriptEnabled: false });
-  const image = join(directory, "february.png");
-  try {
-    const page = await offline.newPage();
-    await page.setContent(updated);
-    await page.screenshot({ path: image, mask: [page.locator("[data-nutshell-mask]")] });
-  } finally { await offline.close(); }
-  const imported = ["evidence", "import", "--ref", "february", "--repo-id", "8123", "--repo", name,
-    "--entity", "calendar", "--route", "/calendar", "--state", "Week", "--viewport", "960x540",
-    "--environment", "controlled", "--file", image];
-  assert.equal((await run([...imported, "--preview"])).preview, true);
-  assert.equal((await run(imported)).capture.source_revision, repairedSource);
-  const february = (await run(["evidence", "upload", "--ref", "february"], token)).evidence;
-  assert.equal(february.method, "import");
-  await run(["change", "add", "--id", "february", "--entity", "calendar", "--type", "changed",
-    "--summary", "Show February in the weekly calendar.", "--impact", "user_visible",
-    "--technical-summary", "Update the calendar month heading.", "--rationale", "Plan the studio schedule for February.",
-    "--memory", note, "--evidence", "february", "--pr", "84"]);
-  const recorded = await commit("Record the February calendar", ".nutshell/changes/february.json");
-  await run(["validate", "--base", current, "--head", recorded]);
-  await publish("manual");
+  // Each feature has an implementation and a metadata commit. Hold both
+  // features back from the provider until the single March reconciliation.
+  const template = readFileSync(join(cwd, note), "utf8");
+  async function recordMonth(month: string, pull: string, prior: string) {
+    stage("record a fresh offline agent import for " + month);
+    const id = month.toLowerCase();
+    const updated = calendar(true).replace("December 2026", month + " 2027");
+    write("calendar.html", updated);
+    const source = await commit("Move the calendar into " + month, "calendar.html");
+    // Render separately without a user session, external pages or scripts.
+    const offline = await reader.context().browser()!.newContext({ viewport: { width: 960, height: 540 },
+      offline: true, javaScriptEnabled: false });
+    const image = join(directory, id + ".png");
+    try {
+      const page = await offline.newPage();
+      await page.setContent(updated);
+      await page.screenshot({ path: image, mask: [page.locator("[data-nutshell-mask]")] });
+    } finally { await offline.close(); }
+    const imported = ["evidence", "import", "--ref", id, "--repo-id", "8123", "--repo", name,
+      "--entity", "calendar", "--route", "/calendar", "--state", "Week", "--viewport", "960x540",
+      "--environment", "controlled", "--file", image];
+    assert.equal((await run([...imported, "--preview"])).preview, true);
+    assert.equal((await run(imported)).capture.source_revision, source);
+    const evidence = (await run(["evidence", "upload", "--ref", id], token)).evidence;
+    assert.equal(evidence.method, "import");
+    const summary = "Show " + month + " in the weekly calendar.";
+    await run(["change", "add", "--id", id, "--entity", "calendar", "--type", "changed",
+      "--summary", summary, "--impact", "user_visible",
+      "--technical-summary", "Update the calendar month heading.", "--rationale", "Plan the studio schedule for " + month + ".",
+      "--memory", note, "--evidence", id, "--pr", pull]);
+    write(note, template.replace("## Decision", "## Decision\n\n" + summary));
+    const revision = await commit("Record the " + month + " calendar", note, ".nutshell/changes/" + id + ".json");
+    await run(["validate", "--base", prior, "--head", revision]);
+    assert.equal((await reader.request.get(api + "/evidence/" + evidence.asset_id)).status(), 404);
+    return { id, source, revision, asset: evidence.asset_id, summary };
+  }
+  const february = await recordMonth("February", "84", current);
+  const march = await recordMonth("March", "85", february.revision);
+  stage("recover both changes, private images and original notes in one sync");
+  assert.equal(await publish("manual"), march.revision);
   const repaired = await history("?entity=calendar");
+  assert.equal(repaired.revision, march.revision);
   assert.deepEqual(repaired.missingUpdates, []);
-  assert.deepEqual(repaired.entries.map(entry => entry.id), ["february", "columns", "agenda"]);
-  assert.ok(repaired.entries[0]?.precedingGaps.includes("calendar"));
-  assert.equal(repaired.entries[0]?.visuals[0]?.status, "matched");
-  assert.equal(repaired.entries[0]?.visuals[0]?.evidence.asset_id, february.asset_id);
+  assert.deepEqual(repaired.entries.map(entry => entry.id), ["march", "february", "columns", "agenda"]);
+  assert.deepEqual(repaired.entries[0]?.precedingGaps, []);
+  assert.ok(repaired.entries[1]?.precedingGaps.includes("calendar"));
+  for (const [index, recorded] of [march, february].entries()) {
+    const entry = repaired.entries[index]!;
+    assert.equal(entry.sourceRevision, recorded.revision);
+    assert.equal(entry.visuals[0]?.status, "matched");
+    assert.equal(entry.visuals[0]?.evidence.source_revision, recorded.source);
+    assert.equal(entry.visuals[0]?.evidence.asset_id, recorded.asset);
+    const original = await reader.request.get(api + "/history/" + entry.id + "?path=" + encodeURIComponent(note));
+    assert.equal(original.status(), 200);
+    const memory = await original.json();
+    assert.equal(memory.sourceRevision, recorded.revision);
+    assert.ok(memory.markdown.includes(recorded.summary));
+  }
+  stage("compare March with February and stop at the January gap");
   await reader.goto(repo + "/workspace");
   await reader.locator('.workspace-shell[aria-busy="false"]').waitFor();
   await openCalendarMap(reader, stage);
   await reader.locator(".workspace-graph-details .evidence-thumbnail:enabled").waitFor();
   await button(reader, "View visual timeline").click();
+  await reader.getByRole("button", { name: /^Enlarge Before/, disabled: false }).waitFor();
+  await reader.getByRole("button", { name: /^Enlarge After/, disabled: false }).waitFor();
+  await reader.screenshot({ path: join(directory, "delayed-comparison.png") });
+  await button(reader, "Previous change · " + february.summary).click();
   await reader.getByText(/No reliable baseline/).waitFor();
   assert.equal(await reader.getByRole("button", { name: /^Enlarge Before/ }).count(), 0);
   await reader.goto(repo);
   await owner.reload();
-  console.log("Passed installed CLI capture, retry, indexing, signed redelivery, Product Map preview and visual comparison.");
+  console.log("Passed installed CLI capture, retry, signed redelivery, private previews, delayed comparison and original notes.");
   return api + "/evidence/" + refs[0];
+}
+
+async function checkPendingReview(owner: Page, reader: Page, directory: string, base: string, head: string,
+  assets: string[], stage: (name: string) => void) {
+  const endpoint = api + "/visual-review?pull=82";
+  const session = async (page: Page) => {
+    const response = await page.request.get(api + "/notifications");
+    assert.equal(response.status(), 200);
+    return { origin, "x-nutshell-session": (await response.json()).sessionRef };
+  };
+  const ownerHeaders = await session(owner);
+  async function role(value: "manager" | "viewer") {
+    const response = await owner.request.post(origin + "/api/workspace-access", {
+      headers: ownerHeaders, maxRedirects: 0,
+      data: { repositoryId: "8123", command: { action: "role", githubId: "7102", role: value } },
+    });
+    assert.equal(response.status(), 200);
+  }
+  async function denied() {
+    const result = await reader.request.get(endpoint, { headers: await session(reader), maxRedirects: 0 });
+    assert.equal(result.status(), 404);
+    assert.equal(result.headers()["cache-control"], "private, no-store");
+    assert.deepEqual(await result.json(), { status: "unavailable" });
+  }
+  stage("deny pending comparisons to a Manager and a Viewer");
+  await denied();
+  await role("viewer");
+  await denied();
+  await role("manager");
+  stage("compare the proposed calendar against the indexed agenda");
+  await owner.bringToFront();
+  await owner.reload();
+  const panel = owner.locator("details.visual-review");
+  const toggle = panel.locator("summary").filter({ hasText: "Compare a pull request" });
+  await toggle.press("Enter");
+  await owner.getByLabel("Pull request number", { exact: true }).fill("82");
+  const [response] = await Promise.all([
+    owner.waitForResponse(endpoint),
+    button(owner, "Compare changes").press("Enter"),
+  ]);
+  assert.equal(response.status(), 200);
+  assert.equal(response.headers()["cache-control"], "private, no-store");
+  const review: VisualReview = await response.json();
+  assert.equal(review.pullNumber, 82);
+  assert.equal(review.baseRevision, base);
+  assert.equal(review.headRevision, head);
+  assert.deepEqual(review.proposals.map(change => change.id), ["columns"]);
+  assert.equal(review.proposals[0]?.visuals[0]?.status, "matched");
+  stage("verify both private previews and clear the unmerged comparison");
+  await panel.getByText("Unmerged", { exact: true }).waitFor();
+  assert.deepEqual(await panel.locator(".setup-revision code").allTextContents(), [base, head]);
+  const link = panel.getByRole("link", { name: "PR #82", exact: true });
+  assert.equal(await link.getAttribute("href"), "https://github.com/" + name + "/pull/82");
+  for (const [index, label] of [/^Enlarge Before/, /^Enlarge Proposed/].entries()) {
+    const image = panel.getByRole("button", { name: label, disabled: false }).locator("img");
+    assert.equal(await image.evaluate((element: HTMLImageElement) => element.currentSrc),
+      api + "/evidence/" + assets[index] + "?size=thumbnail");
+  }
+  await checkWidth(owner);
+  await panel.screenshot({ path: join(directory, "pending-comparison.png") });
+  await owner.setViewportSize({ width: 320, height: 740 });
+  await checkWidth(owner);
+  await toggle.press("Enter");
+  await panel.locator(".review-images").waitFor({ state: "detached" });
+  await owner.setViewportSize({ width: 1440, height: 900 });
+  await reader.bringToFront();
 }
 
 async function openCalendarMap(reader: Page, stage: (name: string) => void) {
@@ -359,7 +464,11 @@ async function openCalendarMap(reader: Page, stage: (name: string) => void) {
 async function checkVisualPages(reader: Page, directory: string, stage: (name: string) => void) {
   await openCalendarMap(reader, stage);
   stage("Product Map preview");
-  await reader.locator(".workspace-graph-details .evidence-thumbnail:enabled").waitFor();
+  const preview = reader.locator(".workspace-graph-details .evidence-thumbnail:enabled img");
+  await preview.waitFor();
+  const previewURL = await preview.evaluate((element: HTMLImageElement) => element.currentSrc);
+  assert.ok(previewURL.startsWith(api + "/evidence/") && previewURL.endsWith("?size=thumbnail"));
+  assert.deepEqual(await preview.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight]), [640, 360]);
   await checkWidth(reader);
   await reader.screenshot({ path: join(directory, "product-map.png") });
   stage("historical visual comparison");
@@ -371,7 +480,12 @@ async function checkVisualPages(reader: Page, directory: string, stage: (name: s
   await reader.screenshot({ path: join(directory, "comparison.png") });
   stage("historical image enlargement");
   await reader.getByRole("button", { name: /^Enlarge After/, disabled: false }).click();
-  await reader.getByRole("region", { name: "Enlarged image" }).waitFor();
+  const full = reader.getByRole("region", { name: "Enlarged image" }).locator("img");
+  await full.waitFor();
+  assert.deepEqual(await full.evaluate(async (image: HTMLImageElement) => {
+    await image.decode();
+    return [image.currentSrc, image.naturalWidth, image.naturalHeight];
+  }), [previewURL.split("?")[0], 960, 540]);
   await reader.keyboard.press("Escape");
   await reader.setViewportSize({ width: 320, height: 740 });
   await checkWidth(reader);
