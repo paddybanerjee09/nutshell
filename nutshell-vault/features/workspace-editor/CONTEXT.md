@@ -1,6 +1,6 @@
 ---
 id: feature-workspace-editor
-date: "2026-11-27"
+date: "2026-12-26"
 status: active
 tags: [feature, ui, editor, codemirror, graph]
 ---
@@ -36,6 +36,8 @@ The Memory Graph projects the same resolved links used by the note view and back
 Both graph views open as ordinary workspace tabs and share a React Flow canvas. A bounded d3-force simulation arranges display positions. Pan, zoom, drag, and centering stay in the view. Search, filters, and a keyboard list provide the same node details. Reduced motion settles the graph without animated travel. The active canvas refits from its measured dimensions on geometry changes while retaining dragged node positions.
 
 Connected repositories use the same reading pane, explorer, graphs and layouts. The overview links to the indexed revision, including the retained snapshot when the current head fails. Workspace details show its indexed time and current provider head. Product Map and History request [private evidence](../product-history/CONTEXT.md) on demand. [Team tasks and notes](../tasks-notes/CONTEXT.md) use the current workspace role. A task link opens its exact selection and never stores that identifier in layout preferences. A refreshed role or connection replaces in-memory workspace data and controls. The fixture uploader, simulated proposals and draft operations remain isolated.
+
+[Connected drafts and proposals](../../../packages/server/migrations/0024_connected_markdown.sql) have a separate GitHub association and connection epoch. This avoids the fixture tree foreign key. The [connected editor contract](../../../packages/core/src/connected-editor.ts) binds a proposal to its base revision, saved author version and expected branch head. Only a reviewed candidate digest may be submitted. The application never accepts a merge command for GitHub.
 
 ## Consequences
 

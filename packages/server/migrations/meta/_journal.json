@@ -169,6 +169,13 @@
       "when": 1795651200023,
       "tag": "0023_chat_participation",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795651200024,
+      "tag": "0024_connected_markdown",
+      "breakpoints": true
     }
   ]
 }

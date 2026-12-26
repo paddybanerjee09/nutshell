@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./connected-editor": "./src/connected-editor.ts",
     "./messaging": "./src/messaging.ts",
     "./task-notifications": "./src/task-notifications.ts",
     "./account-controls": "./src/account-controls.ts",

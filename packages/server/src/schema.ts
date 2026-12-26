@@ -371,6 +371,44 @@ export const markdownDraft = pgTable("markdown_draft", {
   foreignKey({ columns: [table.repositoryId, table.sourceRevision], foreignColumns: [fixtureTree.repositoryId, fixtureTree.revision] }),
 ]);
 
+function connectedDocument() {
+  return {
+    repositoryId: numericId("repository_id").notNull().references(() => githubRepositoryAssociation.repositoryId, { onDelete: "cascade" }),
+    connectionEpoch: integer("connection_epoch").notNull(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+  };
+}
+
+export const githubMarkdownDraft = pgTable("github_markdown_draft", {
+  ...connectedDocument(),
+  sourceRevision: text("source_revision").notNull(),
+  sourceBlob: text("source_blob"),
+  markdown: text("markdown").notNull(),
+  version: integer("version").notNull(),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.repositoryId, t.connectionEpoch, t.userId, t.path] })]);
+
+export const githubDraftProposal = pgTable("github_draft_proposal", {
+  ...connectedDocument(),
+  id: uuid("id").primaryKey(),
+  baseRevision: text("base_revision").notNull(),
+  defaultBranch: text("default_branch").notNull(),
+  draftVersion: integer("draft_version").notNull(),
+  digest: text("digest").notNull(),
+  pullNumber: numericId("pull_number").notNull(),
+  branch: text("branch").notNull(),
+  headRevision: text("head_revision").notNull(),
+  url: text("url").notNull(),
+  status: text("status", { enum: ["open", "merged", "closed"] }).notNull(),
+  mergeRevision: text("merge_revision"),
+  createdAt: time("created_at").notNull().default(sql`clock_timestamp()`),
+}, t => [
+  uniqueIndex("github_draft_proposal_repository_id_pull_number_key").on(t.repositoryId, t.pullNumber),
+  uniqueIndex("github_draft_open").on(t.repositoryId, t.connectionEpoch, t.userId, t.path).where(sql`status = 'open'`),
+  index("github_draft_latest").on(t.repositoryId, t.connectionEpoch, t.userId, t.path, t.createdAt),
+]);
+
 export const fixtureDraftProposal = pgTable("fixture_draft_proposal", {
   id: text("id").primaryKey(),
   repositoryId: numericId("repository_id").notNull().references(() => repository.id, { onDelete: "cascade" }),
