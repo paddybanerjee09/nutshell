@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: live-providers
-task_state: pr_open
-task_revision: 233
+task_state: ready_for_review
+task_revision: 234
 repository_id: 1467144605
 branch: feature/live-providers
 base_branch: main
@@ -28,7 +28,7 @@ Keep credential setup private and separate from source development. Use the exis
 
 ## Consequences
 
-PR #47 adds separate provider storage, the trusted local registration page, scoped GitHub App discovery and authenticated SMTP for codes and task notifications. Local provider, health, web and PostgreSQL checks passed. Verify a clean optimized build. Real registration, installation and outbound mail require the account owner and sender credentials.
+PR #47 passed local transport and browser tests, TypeScript, lint, clean optimized build, isolated provider startup and vault checks. The private setup page awaits owner registration and the sender's SMTP settings. No live installation, repository read, SMTP acceptance or receipt has been verified. Recheck GitHub source gates after the final evidence commit. Keep this task until a confirmed authorized merge and guarded cleanup.
 
 ## Affected files
 
