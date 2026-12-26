@@ -11,6 +11,8 @@ Every connected repository needs a shared conversation, direct messages and invi
 
 ## Decision
 
+[Personal message downloads](../../../packages/server/src/workspace-download.ts) use the same selected room, active pair, membership and join boundary as [reading a conversation](../../../packages/server/src/message-reads.ts). Return the requester's current non-deleted bodies, versions and timestamps only. A group request also needs the current participation ID. Leaving, rejoining or changing the room invalidates the old selection. Downloading never advances read markers or includes the roster.
+
 Use chronological plain-text conversations. Allow tabs and newlines. Reject other control characters and bidirectional overrides in message text. Shared board history is available to current readers. Viewers can read the board. Contributors can post and contact active contributors. An Owner or Manager can remove a board post. Private conversations require participation regardless of role.
 
 [Migration 0021](../../../packages/server/migrations/0021_repository_messaging.sql) provisions one board per connected repository epoch, including existing connections. A pair can have only one open direct conversation in that scope. Each room has a sequence counter, author-scoped send IDs for retries and versioned messages. Keep read progress separate from message edits.

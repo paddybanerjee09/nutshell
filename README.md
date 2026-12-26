@@ -8,6 +8,7 @@ Start with a new account in [private local review](nutshell-vault/runs/PRIVATE_R
 
 | Capability | Verification |
 | --- | --- |
+| [Personal data downloads](nutshell-vault/runs/PRIVATE_RELEASE.md#download-your-data) | Account details, tasks and notes you created, and your own visible messages in a selected conversation. Local account and workspace checks use isolated data |
 | Email code signup, sign-in and sign-out | Working locally with PostgreSQL and a protected mail viewer |
 | Identity linking, repository discovery, membership and setup | Private App registration available. Controlled tests passed. Live consent and installation unverified |
 | Product Map and visual history | Installed CLI, private PR comparison and delayed synchronization verified with an isolated checkout, real worker and controlled GitHub responses |
@@ -18,6 +19,8 @@ Start with a new account in [private local review](nutshell-vault/runs/PRIVATE_R
 | Live provider acceptance | No authorized product repository or outbound mail target. Source-development PRs are tracked separately |
 
 ## Real accounts and local testing
+
+With the account app running, open [Agents & CLI](https://127.0.0.1:3443/#agents-and-cli) for a calendar example, the [CLI commands](https://127.0.0.1:3443/#cli) and [personal download scopes](https://127.0.0.1:3443/#access). No sign-in is required to read this guide. See [private CLI installation](nutshell-vault/runs/PRIVATE_RELEASE.md#try-the-full-workflow-with-isolated-data) for the local package.
 
 To connect a private GitHub App and a real SMTP account, start with [provider setup](nutshell-vault/runs/PRIVATE_RELEASE.md#connect-github-and-external-email). The default launcher below keeps mail local.
 

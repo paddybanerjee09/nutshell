@@ -99,8 +99,10 @@ async function visibleRooms(scope: BoardScope, selected: Room, lead: boolean) {
   return { rooms, members, invited };
 }
 
-export async function readBoard(scope: BoardScope, roomId?: string, before?: number): Promise<BoardView | null> {
-  const { tx, userId, githubId, repositoryName, role } = scope;
+// A personal download must pass the same room, participation and exact
+// direct-pair checks as a conversation opened in the workspace.
+export async function readableConversation(scope: BoardScope, roomId?: string, before?: number) {
+  const { tx, userId } = scope;
   const [selected] = await tx.select().from(room).where(and(namespace(scope),
     roomId ? eq(room.id, roomId) : eq(room.kind, "board"))).for("share");
   if (!selected) return null;
@@ -114,7 +116,14 @@ export async function readBoard(scope: BoardScope, roomId?: string, before?: num
   const listed = await visibleRooms(scope, selected, lead);
   const current = listed.rooms.find(row => row.id === selected.id);
   if (!current) return null;
+  return { selected, mine, start, lead, listed, current };
+}
 
+export async function readBoard(scope: BoardScope, roomId?: string, before?: number): Promise<BoardView | null> {
+  const access = await readableConversation(scope, roomId, before);
+  if (!access) return null;
+  const { selected, mine, start, lead, listed, current } = access;
+  const { tx, userId, githubId, repositoryName, role } = scope;
   const page = await tx.select({
     sequence: message.sequence, githubId: message.githubId, authorId: message.authorId, body: message.body,
     createdAt: message.createdAt, editedAt: message.editedAt, version: message.version,

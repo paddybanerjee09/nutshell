@@ -4,7 +4,8 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { expect, test } from "vitest";
-import { readControls, changeControls, matchesAccountSession } from "./account-controls.ts";
+import { downloadPageSchema } from "@nutshell/core/personal-download";
+import { readAccountDownload, readControls, changeControls, matchesAccountSession } from "./account-controls.ts";
 import { requireLocalDatabaseUrl } from "./config.ts";
 import { account, githubSessionProof, membership, session, user } from "./schema.ts";
 
@@ -39,9 +40,19 @@ test.skipIf(process.env.NUTSHELL_VERIFY !== "1")("account changes require the cu
     await db.insert(account).values({ id: accountRowId, providerId: "github", userId: actor.userId, accountId: githubId,
       accessToken: "local", refreshToken: "local" });
     expect(await read()).toMatchObject({ linked: true, githubId: null, unlinkBlock: "sign-in", leaveCount: 0 });
+    const download = () => readAccountDownload(db, actor, true);
+    const beforeProof = downloadPageSchema.parse(await download());
+    expect(beforeProof).toMatchObject({ kind: "account", records: [{ email: null, githubLinked: true, githubId: null }] });
+    expect(JSON.stringify(beforeProof)).not.toContain(githubId);
     await db.insert(githubSessionProof).values({ sessionId: actor.sessionId, accountRowId, githubId });
     const profile = await read();
     const currentRef = profile!.sessions[0]!.ref;
+    const file = downloadPageSchema.parse(await download());
+    expect(file).toMatchObject({ kind: "account", records: [{ name: "Review", email: null, githubId, sessionsTruncated: false,
+      sessions: [{ current: true, browser: "Firefox" }, { current: false }] }] });
+    for (const value of [currentRef, actor.userId, actor.sessionId, token, outsider.userId, "Private device", "192.0.2.1", "github.nutshell.invalid"]) {
+      expect(JSON.stringify(file)).not.toContain(value);
+    }
     expect(matchesAccountSession(secret, actor, currentRef)).toBe(true);
     for (const stale of [other, outsider]) expect(matchesAccountSession(secret, stale, currentRef)).toBe(false);
     expect(matchesAccountSession(secret, actor, null)).toBe(false);
@@ -59,6 +70,8 @@ test.skipIf(process.env.NUTSHELL_VERIFY !== "1")("account changes require the cu
     expect(await changeControls(db, outsider, secret, revoke)).toBe("denied");
     expect(await changeControls(db, actor, secret, revoke)).toBe("ok");
     expect(await readControls(db, other, secret, true)).toBeNull();
+    expect(await readAccountDownload(db, other, true)).toBeNull();
+    expect(await readAccountDownload(db, { ...actor, sessionId: outsider.sessionId }, true)).toBeNull();
     await client.query("UPDATE auth_user SET email=$1, email_verified=true WHERE id=$2", [actor.userId + "@example.test", actor.userId]);
     await client.query("INSERT INTO provider_installation(id) VALUES(55070121)");
     await client.query("INSERT INTO repository(id, installation_id, name, description) VALUES(55070122,55070121,'test/review','')");

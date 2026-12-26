@@ -9,6 +9,7 @@ import { getWorkspaceAccess, readGitHubWorkspace, readRepository } from "@nutshe
 import { SiteHeader } from "../../../brand";
 import { entryMode } from "../../../entry-mode";
 import { SignOut } from "../../sign-out";
+import { PersonalDownload } from "../../personal-download";
 import { WorkspacePeople } from "../../workspace-access";
 import { RepositoryConnection } from "../../repository-connection";
 import { RefreshWorkspaceAccess } from "../../refresh-workspace-access";
@@ -68,6 +69,14 @@ export default async function RepositoryPage({ params }: { params: Promise<{ rep
           <GitHubIndexRequest key={access.sessionRef} repositoryId={repository.id} sessionRef={access.sessionRef} />}
       </section>
       <WorkspacePeople repositoryId={repository.id} repositoryName={repository.name} access={access} admin={admin} />
+      <section className="repository-setup" aria-labelledby="work-downloads">
+        <h2 id="work-downloads">Your contributions</h2>
+        <p>Download current versions of tasks and team notes you created here. Large collections come in parts. Keep the JSON files private.</p>
+        <div className="personal-downloads">
+          <PersonalDownload source={{ kind: "tasks", repositoryId }} sessionRef={access.sessionRef} />
+          <PersonalDownload source={{ kind: "notes", repositoryId }} sessionRef={access.sessionRef} />
+        </div>
+      </section>
       {access.role === "owner" && <AgentCredentials key={[access.githubId, repository.id, access.sessionRef].join(":")}
         repositoryId={repository.id} repositoryName={repository.name} sessionRef={access.sessionRef} />}
       {access.role === "owner" && access.disconnect && <RepositoryConnection

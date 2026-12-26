@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useHydrated } from "../../../../use-hydrated";
+import { PersonalDownload } from "../../../personal-download";
 import { canDelete, canSend, earlierCursors } from "./message-api";
 import { MessageDialog, type DialogState, personName } from "./message-dialog";
 import { useConversation } from "./use-conversation";
@@ -151,6 +152,8 @@ export function MessageBoard({ repositoryId, initial }: { repositoryId: string; 
           </button>}
           {room.kind === "group" && <button className="quiet-button" disabled={disabled}
             onClick={() => changeDialog({ kind: "members" })}><Users {...icon} />Group members</button>}
+          <PersonalDownload sessionRef={board.sessionRef} disabled={disabled}
+            source={{ kind: "messages", repositoryId, roomId: room.id, conversation: room.kind, participationId: board.participationId }} />
           <button className="quiet-button" aria-label="Refresh messages" title="Refresh messages" disabled={disabled}
             onClick={() => void update()}><RefreshCw {...icon} /></button>
         </div>

@@ -1,6 +1,6 @@
 ---
 id: product-overview
-date: "2026-12-25"
+date: "2026-12-26"
 status: active
 tags: [product, purpose, scope, brand]
 ---
@@ -18,6 +18,8 @@ Connect concise shared repository memory with product history, a workspace edito
 Use the local-first execution decision in [the finalized note](../decisions/2026-11-26-local-alpha-execution.md). [SPEC.md](../../SPEC.md) owns scope, stack, and acceptance. Follow [UI_GUIDE.md](../design/UI_GUIDE.md) exactly; preserve the supplied logo and exact name/slogan.
 
 The signed-out account homepage uses the original logo, the exact slogan, a linked guide to the Vault, Memory Graph, Product Map and recorded changes, and an About section. The diagram links to public descriptions on the page. It reads no repository or session data. Get started opens signup when email is enabled. Sign in opens the existing login route. An email-only installation explains that GitHub connections are off.
+
+The [Agents & CLI guide](../../apps/web/src/app/product-guide.tsx) follows an illustrative calendar change from the initial map and matching baseline to the reviewed pull request and indexed timeline. Link to `/#agents-and-cli` or `/#cli`. The guide describes agent sessions, CLI commands, repository access and personal downloads. Examples are plain text. The capture example uses `--preview` and the upload instructions are separate. Account download copy follows the configured email capability.
 
 Only the isolated local alpha includes the Orbit Garden demo and its preview navigation. The preview reuses the read-only Markdown editor and Memory Graph with bundled synthetic notes.
 

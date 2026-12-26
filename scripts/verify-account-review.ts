@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "playwright";
+import { personalFile } from "./verify-personal-download.ts";
 
 const app = "https://127.0.0.1:3443";
 const viewer = "https://127.0.0.1:3444";
@@ -19,6 +20,18 @@ async function isolatedPage(browser: Browser, origin: typeof app | typeof viewer
 
 async function checkWidth(page: Page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+}
+
+async function verifyProductGuide(page: Page, narrow: boolean) {
+  if (narrow) await page.locator(".marketing-mobile-menu summary").press("Enter");
+  await page.getByRole("link", { name: "Agents & CLI" }).press("Enter");
+  await page.waitForURL(app + "/#agents-and-cli");
+  await page.getByRole("link", { name: "CLI commands" }).press("Enter");
+  await page.waitForURL(app + "/#cli");
+  await page.locator("#cli summary").press("Enter");
+  await page.locator("#cli pre").filter({ hasText: "nutshell evidence capture" }).waitFor();
+  await checkWidth(page);
+  await page.goto("/");
 }
 
 async function sendWithHeldResponse(page: Page) {
@@ -106,6 +119,9 @@ export async function verifyAccountReview(viewerKey: string): Promise<void> {
         const page = await isolatedPage(browser, app, !signup);
         await page.goto("/");
         await checkWidth(page);
+        stage = journey + " product guide";
+        await verifyProductGuide(page, !signup);
+        stage = journey + " account entry";
         await page.getByRole("link", { name: signup ? "Get started" : "Sign in", exact: true }).click();
         await page.waitForURL(app + (signup ? "/login?intent=signup" : "/login"));
         assert.equal(await page.getByRole("list", { name: "Local fixture identities" }).count(), 0);
@@ -154,6 +170,15 @@ export async function verifyAccountReview(viewerKey: string): Promise<void> {
           assert.equal(await profile.inputValue(), "Private reviewer");
           assert.equal(await zone.inputValue(), "Europe/London");
         }
+        stage = journey + " private account download";
+        const { records: [account] } = await personalFile(page, "account");
+        assert.ok(account);
+        assert.equal(account.email, email);
+        assert.equal(account.name, "Private reviewer");
+        assert.equal(account.timeZone, "Europe/London");
+        assert.equal(account.githubLinked, false);
+        assert.equal(account.githubId, null);
+        assert.equal(account.sessions.filter(row => row.current).length, 1);
         await checkWidth(page);
         stage = journey + " sign-out";
         await page.getByRole("button", { name: "Sign out" }).click();

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { GitHubSignIn } from "../../login/github-sign-in";
 import { useHydrated } from "../../use-hydrated";
+import { PersonalDownload } from "../personal-download";
 import { accountMessage, requestAccount } from "./account-request";
 
 type Session = AccountControls["sessions"][number];
@@ -223,6 +224,12 @@ export function AccountSettings({ initial, github, externalMail, timeZones }: {
             confirm: "Confirm sign out all others",
           })}>Sign out all other sessions</button>}
         {feedback("sessions")}
+      </section>
+      <section aria-labelledby="account-download">
+        <h2 id="account-download">Your account data</h2>
+        <p>Save a private JSON copy of your profile, sign-in methods and up to 50 active session summaries.</p>
+        <p className="account-hint">For tasks and team notes, open the repository. Download your own messages from each conversation.</p>
+        <PersonalDownload source={{ kind: "account" }} sessionRef={sessionRef} />
       </section>
     </fieldset>
     {change && <ReviewDialog change={change} close={() => review(null)} submit={submit} />}

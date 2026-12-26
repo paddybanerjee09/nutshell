@@ -1,4 +1,5 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import type { DownloadPage, DownloadRequest } from "@nutshell/core/personal-download";
 import { accountCommandSchema, type AccountResult } from "@nutshell/core/account-controls";
 import type { RepositoryProjection } from "@nutshell/core/snapshot";
 import {
@@ -14,7 +15,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { z } from "zod";
 import { loadConfig } from "./config.ts";
-import { changeControls, matchesAccountSession, readControls, sessionReference, workspaceReference } from "./account-controls.ts";
+import { changeControls, matchesAccountSession, readAccountDownload, readControls, sessionReference, workspaceReference } from "./account-controls.ts";
 import type { ConnectedDraftScope } from "./connected-drafts.ts";
 import type { GitHubDraftReadInput, GitHubDraftInput, GitHubDraftResult } from "./github-app-draft.ts";
 import { accountEmail } from "./account-email.ts";
@@ -149,15 +150,37 @@ export async function getAccountControls(headers: Headers) {
 
 // Bound authenticated writes on this private instance. Email challenges additionally
 // enforce persistent attempt and cooldown limits independently of this process.
-const controlRequests = new Map<string, { until: number; count: number }>();
-function allowAccountChange(userId: string) {
-  const now = Date.now();
-  const previous = controlRequests.get(userId);
-  if (previous && previous.until > now) return ++previous.count <= 30;
-  for (const [id, data] of controlRequests) if (data.until <= now) controlRequests.delete(id);
-  if (controlRequests.size >= 4096) return false;
-  controlRequests.set(userId, { until: now + 60_000, count: 1 });
-  return true;
+function requestBudget(perMinute: number) {
+  const requests = new Map<string, { until: number; count: number }>();
+  return (userId: string) => {
+    const now = Date.now();
+    const previous = requests.get(userId);
+    if (previous && previous.until > now) return ++previous.count <= perMinute;
+    for (const [id, data] of requests) if (data.until <= now) requests.delete(id);
+    if (requests.size >= 4096) return false;
+    requests.set(userId, { until: now + 60_000, count: 1 });
+    return true;
+  };
+}
+const allowAccountChange = requestBudget(30);
+const allowDownload = requestBudget(120);
+
+export async function getPersonalDownload(headers: Headers, request: DownloadRequest,
+  repositoryId?: string): Promise<DownloadPage | "limited" | null> {
+  const { db, config, flow } = getRuntime();
+  if (config.mode !== "live" || headers.get("origin") !== config.origin) return null;
+  const actor = identityActor(await getSession(headers));
+  if (!actor || !headers.get("x-nutshell-session")) return null;
+  if (request.kind === "account") {
+    if (repositoryId !== undefined || !(config.smtp ?? config.reviewMail) ||
+        !matchesAccountSession(config.authSecret, actor, headers.get("x-nutshell-session"))) return null;
+    return allowDownload(actor.userId) ? readAccountDownload(db, actor, !!flow) : "limited";
+  }
+  if (!config.githubApp || !repositoryId) return null;
+  if (!allowDownload(actor.userId)) return "limited";
+  // The provider check and transaction compare the exact session and connection again on every page.
+  const { readWorkspaceDownload } = await import("./workspace-download.ts");
+  return readWorkspaceDownload(headers, repositoryId, request);
 }
 
 export async function updateAccountControls(headers: Headers, input: unknown): Promise<AccountResult> {

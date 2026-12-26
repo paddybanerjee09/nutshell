@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import type { AccountCommand, AccountControls, AccountStatus } from "@nutshell/core/account-controls";
+import { personalDownloadFormat, type DownloadPage } from "@nutshell/core/personal-download";
 import { and, asc, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { hasGitHubProof } from "./github-session-proof.ts";
@@ -24,7 +25,7 @@ export function matchesAccountSession(secret: string, actor: Actor, reference: s
   return reference === sessionReference(secret, actor, actor.sessionId);
 }
 
-function browser(agent: string | null) {
+function browser(agent: string | null): "Browser" | "Chrome" | "Edge" | "Firefox" | "Safari" {
   if (!agent) return "Browser";
   if (/Edg(?:e|A|iOS)?\//u.test(agent)) return "Edge";
   if (/Firefox\/|FxiOS\//u.test(agent)) return "Firefox";
@@ -34,14 +35,16 @@ function browser(agent: string | null) {
 
 async function readActor(tx: Transaction, actor: Actor, write: boolean) {
   await tx.execute(sql`select set_config('statement_timeout','8s',true), set_config('lock_timeout','4s',true)`);
-  const [person] = await tx.select({ name: user.name, email: user.email, verified: user.emailVerified }).from(user)
+  const [person] = await tx.select({ name: user.name, email: user.email, verified: user.emailVerified,
+    createdAt: user.createdAt, updatedAt: user.updatedAt }).from(user)
     .where(eq(user.id, actor.userId)).for(write ? "update" : "share");
   if (!person) return null;
   const [current] = await tx.select({ id: session.id }).from(session)
     .where(and(eq(session.id, actor.sessionId), eq(session.userId, actor.userId),
       gt(session.expiresAt, sql`clock_timestamp()`))).for("share");
   if (!current) return null;
-  return { name: person.name, email: person.verified && !person.email.toLowerCase().endsWith("@github.nutshell.invalid")
+  return { name: person.name, createdAt: person.createdAt.toISOString(), updatedAt: person.updatedAt.toISOString(),
+    email: person.verified && !person.email.toLowerCase().endsWith("@github.nutshell.invalid")
     ? person.email : null };
 }
 
@@ -59,25 +62,51 @@ function teams(tx: Transaction, actor: Actor, githubId: string) {
       eq(membership.active, true), eq(repository.active, true))).orderBy(asc(repository.id));
 }
 
+async function readProfile(tx: Transaction, actor: Actor, githubEnabled: boolean) {
+  const person = await readActor(tx, actor, false);
+  if (!person) return null;
+  const [prefs] = await tx.select({ timeZone: accountPreferences.timeZone }).from(accountPreferences)
+    .where(eq(accountPreferences.userId, actor.userId));
+  const [link] = await tx.select({ githubId: account.accountId }).from(account)
+    .where(and(eq(account.userId, actor.userId), eq(account.providerId, "github")));
+  const githubId = link && githubEnabled && await hasGitHubProof(tx, actor, true) ? link.githubId : null;
+  const rows = await sessions(tx, actor);
+  if (rows[0]?.id !== actor.sessionId) return null;
+  return { person, timeZone: prefs?.timeZone ?? "UTC", githubLinked: Boolean(link), githubId, rows };
+}
+
+type LoginRow = Awaited<ReturnType<typeof sessions>>[number];
+function loginSummary(row: LoginRow, actor: Actor) {
+  return { current: row.id === actor.sessionId, createdAt: row.createdAt.toISOString(),
+    expiresAt: row.expiresAt.toISOString(), browser: browser(row.agent) };
+}
+
 export async function readControls(db: NodePgDatabase, actor: Actor, secret: string, githubEnabled: boolean) {
   return db.transaction<AccountControls | null>(async tx => {
-    const person = await readActor(tx, actor, false);
-    if (!person) return null;
-    const [prefs] = await tx.select().from(accountPreferences).where(eq(accountPreferences.userId, actor.userId));
-    const [link] = await tx.select({ githubId: account.accountId }).from(account)
-      .where(and(eq(account.userId, actor.userId), eq(account.providerId, "github")));
-    const githubId = link && githubEnabled && await hasGitHubProof(tx, actor, true) ? link.githubId : null;
+    const profile = await readProfile(tx, actor, githubEnabled);
+    if (!profile) return null;
+    const { person, timeZone, githubLinked, githubId, rows } = profile;
     const active = githubId ? await teams(tx, actor, githubId) : [];
-    const rows = await sessions(tx, actor);
-    if (rows[0]?.id !== actor.sessionId) return null;
     return {
-      ...person, timeZone: prefs?.timeZone ?? "UTC", linked: Boolean(link), githubId, leaveCount: active.length,
-      unlinkBlock: !link ? null : !githubId ? "sign-in" : !person.email ? "email"
+      name: person.name, email: person.email, timeZone, linked: githubLinked, githubId, leaveCount: active.length,
+      unlinkBlock: !githubLinked ? null : !githubId ? "sign-in" : !person.email ? "email"
         : active.some(team => team.role === "owner") ? "owner" : null,
       sessions: rows.slice(0, limit).map(row => ({
-        ref: sessionReference(secret, actor, row.id), current: row.id === actor.sessionId,
-        createdAt: row.createdAt.toISOString(), expiresAt: row.expiresAt.toISOString(), browser: browser(row.agent),
+        ...loginSummary(row, actor), ref: sessionReference(secret, actor, row.id),
       })), truncated: rows.length > limit,
+    };
+  });
+}
+
+export async function readAccountDownload(db: NodePgDatabase, actor: Actor, githubEnabled: boolean): Promise<DownloadPage | null> {
+  return db.transaction(async tx => {
+    const profile = await readProfile(tx, actor, githubEnabled);
+    if (!profile) return null;
+    const { person, timeZone, githubLinked, githubId, rows } = profile;
+    return {
+      kind: "account" as const, format: personalDownloadFormat, exportedAt: new Date().toISOString(),
+      records: [{ ...person, timeZone, githubLinked, githubId, sessionsTruncated: rows.length > limit,
+        sessions: rows.slice(0, limit).map(row => loginSummary(row, actor)) }],
     };
   });
 }
