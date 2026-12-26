@@ -23,6 +23,10 @@ The messages and notification routes share an origin, provider and repository gu
 
 [Migration 0023](../../../packages/server/migrations/0023_chat_participation.sql) identifies each period of group participation. A send must match the current participation. Revoking a pending invitation cannot remove someone who already accepted it. A current contributor is suggested from the local roster and verified against GitHub on contact. An unavailable recipient can therefore appear until the roster or tokens change. A failed recipient check blocks delivery without invalidating the sender's session.
 
+The [Messages screen](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/messages/page.tsx) opens the shared board. Keep room selection out of the address bar and refresh visible conversations every six seconds, on focus and after reconnect. Unload the private view on history suspension or denial. Load 50 messages at a time with pinned pages for earlier history. The room and contact limits are 200. Marking as read is explicit.
+
+Preserve an unconfirmed send or group creation and its request ID in memory until confirmed or discarded. A hard reload clears unsent text and requests. Review the current conversation and group list before starting a new attempt after a reload.
+
 ## Consequences
 
 No external delivery, cross-repository chat, attachments or automated deletion. Local database backups may contain previous message contents. Only isolated synthetic accounts are used in verification. See the [acceptance ledger](../../runs/ACCEPTANCE.md).
