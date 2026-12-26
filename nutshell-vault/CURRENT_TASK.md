@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: repository-lifecycle
-task_state: in_progress
-task_revision: 218
+task_state: pr_open
+task_revision: 219
 repository_id: 1467144605
 branch: feature/repository-lifecycle
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 44
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/44
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Use a confirmed Owner operation and require the same linked Owner with repositor
 
 ## Consequences
 
-Verified main idle revision 217 after PR #43, authorization, checkout and feature branch. Existing revocation advances epochs. The current connect path rejects inactive installations and associations. Implement deliberate re-entry and verify stale requests, revoked grants and isolation.
+PR #44 starts with migration 0025, access policy and command checks. Verify confirmed disconnect, explicit reconnect, concurrent and stale attempts and isolation of prior workspaces and sibling installations.
 
 ## Affected files
 

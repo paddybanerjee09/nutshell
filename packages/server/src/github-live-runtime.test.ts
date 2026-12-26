@@ -73,7 +73,7 @@ async function proveWorkspaceMembership(adapter: ReturnType<typeof controlledRun
   });
 
   expect(await ownerAccess()).toEqual({ githubId: ownerId, githubAdmin: true, role: "owner", members: [{ githubId: ownerId, role: "owner" }],
-    invites: [], transfer: null });
+    invites: [], transfer: null, disconnect: { connectionEpoch: 1, sessionRef: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u) } });
   expect(await invite("manager")).toEqual(denied);
   expect((await ownerAccess())?.invites).toEqual([]);
   readerGrant = "admin";

@@ -2,7 +2,8 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { accountCommandSchema, type AccountResult } from "@nutshell/core/account-controls";
 import type { RepositoryProjection } from "@nutshell/core/snapshot";
 import {
-  canInWorkspace, workspaceRequestSchema, type WorkspaceAccess, type WorkspaceCommand, type WorkspaceInvite, type WorkspaceResult,
+  canInWorkspace, connectionActionSchema, workspaceRequestSchema, type ConnectionAction, type WorkspaceAccess, type WorkspaceCommand,
+  type WorkspaceInvite, type WorkspaceResult,
 } from "@nutshell/core/workspace-access";
 import { betterAuth } from "better-auth";
 import type { BetterAuthPlugin } from "better-auth";
@@ -33,12 +34,12 @@ import {
 import type { GitHubSetupReadResult, GitHubSetupResult } from "./github-app-setup.ts";
 import { createGitHubLiveAccessResolver, type GitHubLiveAssociation } from "./github-live-access.ts";
 import {
-  createGitHubLiveOnboarding, type ConnectGitHubRepositoryInput, type ConnectGitHubRepositoryResult, type GitHubConnectionsResult,
+  createGitHubLiveOnboarding, type ConnectGitHubRepositoryInput, type ConnectGitHubRepositoryResult,
 } from "./github-live-onboarding.ts";
 import { personas } from "./local-fixtures.ts";
 import {
   account, githubIndexState, githubRepositoryAssociation, githubSnapshot, installation, membership, providerGrant, repository, session, user,
-  githubSessionProof, verification, workspaceOffer,
+  githubSessionProof, verification, workspaceAudit, workspaceOffer,
 } from "./schema.ts";
 
 function localPersonaPlugin(origin: string) {
@@ -283,11 +284,27 @@ export async function resolveRepositoryActor(headers: Headers) {
 
 export type RepositoryActor = NonNullable<Awaited<ReturnType<typeof resolveRepositoryActor>>>;
 
-export async function listGitHubConnections(headers: Headers): Promise<GitHubConnectionsResult> {
+function confirmation(actor: RepositoryActor, repositoryId: number, command: ConnectionAction) {
+  const { action, connectionEpoch } = command;
+  const installationId = action === "reconnect" ? command.installationId : null;
+  const scope = JSON.stringify(["connection", action, repositoryId, connectionEpoch, installationId]);
+  return { connectionEpoch, sessionRef: sessionReference(getRuntime().config.authSecret, actor, scope) };
+}
+
+export async function listGitHubConnections(headers: Headers) {
   const { githubOnboarding } = getRuntime();
-  if (!githubOnboarding) return { status: "unavailable" };
+  if (!githubOnboarding) return { status: "unavailable" } as const;
   const actor = await resolveRepositoryActor(headers);
-  return actor ? githubOnboarding.list(actor) : { status: "unavailable" };
+  if (!actor) return { status: "unavailable" } as const;
+  const list = await githubOnboarding.list(actor);
+  if (list.status !== "ready") return list;
+  return { ...list, candidates: list.candidates.map(({ reconnectEpoch, ...item }) => {
+    if (!reconnectEpoch) return item;
+    const reconnect = confirmation(actor, item.repositoryId, {
+      action: "reconnect", connectionEpoch: reconnectEpoch, installationId: item.installationId,
+    });
+    return { ...item, reconnect };
+  }) };
 }
 
 export async function connectGitHubRepository(headers: Headers, input: ConnectGitHubRepositoryInput): Promise<ConnectGitHubRepositoryResult> {
@@ -522,10 +539,52 @@ export async function getWorkspaceAccess(headers: Headers, repositoryId: string)
     const access = await authorizeGitHubRepository(headers, repositoryId);
     if (!access) return null;
     const view = await readWorkspaceAccess(access.db, workspaceActor(access));
-    return view && { ...view, githubAdmin: access.canConfigure };
+    if (!view) return null;
+    const { association, actor } = access;
+    return { ...view, githubAdmin: access.canConfigure,
+      ...(canInWorkspace(view.role, "disconnect") && { disconnect: confirmation(actor, association.repositoryId,
+        { action: "disconnect", connectionEpoch: association.connectionEpoch }) }) };
   } catch {
     return null;
   }
+}
+
+export async function changeGitHubConnection(headers: Headers, repositoryId: string, command: ConnectionAction):
+Promise<ConnectGitHubRepositoryResult | { status: "disconnected"; repositoryId: string }> {
+  const { config, githubOnboarding } = getRuntime();
+  const parsed = connectionActionSchema.safeParse(command);
+  const ref = headers.get("x-nutshell-session");
+  if (!githubOnboarding || !parsed.success || !ref || headers.get("origin") !== config.origin ||
+    !workspaceRequestSchema.shape.repositoryId.safeParse(repositoryId).success) return { status: "denied" };
+  const input = parsed.data;
+  const id = Number(repositoryId);
+  if (input.action === "reconnect") {
+    const actor = await resolveRepositoryActor(headers);
+    if (!actor || ref !== confirmation(actor, id, input).sessionRef) return { status: "denied" };
+    return githubOnboarding.reconnect(actor, { repositoryId: id, installationId: input.installationId,
+      connectionEpoch: input.connectionEpoch });
+  }
+
+  const access = await authorizeGitHubRepository(headers, repositoryId);
+  if (!access || ref !== confirmation(access.actor, id, input).sessionRef) return { status: "denied" };
+  const { actor, association, linked, db } = access;
+  if (input.connectionEpoch !== association.connectionEpoch) return { status: "conflict" };
+  return db.transaction(async tx => {
+    await tx.execute(sql`select set_config('lock_timeout', '5s', true), set_config('statement_timeout', '15s', true)`);
+    // Lock the user, installation and repository in the same order as connect.
+    await tx.select({ id: user.id }).from(user).where(eq(user.id, actor.userId)).for("update");
+    await tx.select({ id: installation.id }).from(installation).where(eq(installation.id, association.installationId)).for("share");
+    await tx.select({ id: repository.id }).from(repository).where(eq(repository.id, id)).for("update");
+    const current = await lockCurrentGitHubRepository(tx, actor, association, linked);
+    if (!current || !canInWorkspace(current.workspaceRole, "disconnect")) return { status: "denied" } as const;
+    const [retired] = await tx.update(repository).set({ active: false }).where(and(eq(repository.id, id),
+      eq(repository.installationId, association.installationId), eq(repository.active, true),
+      eq(repository.connectionEpoch, input.connectionEpoch))).returning({ epoch: repository.connectionEpoch });
+    if (!retired) return { status: "conflict" } as const;
+    await tx.insert(workspaceAudit).values({ repositoryId: id, connectionEpoch: input.connectionEpoch,
+      action: "disconnect", role: "owner", actorGithubId: linked.accountId, targetGithubId: linked.accountId });
+    return { status: "disconnected", repositoryId } as const;
+  });
 }
 
 // An invitation permits checking only its own identity and repository. It is never
