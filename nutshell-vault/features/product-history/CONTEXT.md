@@ -43,6 +43,10 @@ Fresh user-visible records without evidence or a meaningful nonvisual explanatio
 
 The [preview component](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/evidence-preview.tsx) requests a private WebP thumbnail on demand. Each request authorizes the current user and verifies the stored digest. The preview fits within 640 × 440 pixels with no enlargement. Opening the dialog fetches the original separately. Neither response permits caching. There is no public thumbnail directory or arbitrary transform endpoint.
 
+The Owner can [compare an open pull request](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/visual-review.tsx) with the current index before publication. The server reads only an open same-repository proposal against the current default branch. It verifies exact revisions, rechecks the Owner and workspace after provider requests, validates the proposed records against accepted history and checks their declarations against private uploads. A matching capture describes the PR head's source inventory. It does not prove deployment or approve a merge. Closing or hiding the view clears the comparison. Compare again after new commits.
+
+Review is bounded to 20 proposed records, 64 declared images and the latest 100 accepted changes. If the baseline falls outside that window, the comparison states the limit. A proposal cannot add an event, publish a Check or grant a teammate access to pending images. An unavailable or stale image never becomes the proposed screenshot.
+
 ## Consequences
 
 Select a Product Map node on the canvas or keyboard list to inspect its latest change. Choose a state and open **View visual timeline** to compare the selected view with an earlier matching capture. The [visuals panel](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-visuals.tsx) distinguishes a first appearance, incomplete history, missing bytes, unverified evidence and stale images. An unavailable latest image leaves a gap. It never promotes an earlier capture. Enlarge either image or inspect the agent, source revision and original notes. The Memory Graph keeps its separate navigation and data.

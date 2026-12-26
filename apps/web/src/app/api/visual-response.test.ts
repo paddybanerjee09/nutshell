@@ -5,10 +5,11 @@ import { POST as upload } from "./repos/[repositoryId]/evidence/route";
 import { GET as image } from "./repos/[repositoryId]/evidence/[assetId]/route";
 import { GET as history } from "./repos/[repositoryId]/history/route";
 import { GET as note } from "./repos/[repositoryId]/history/[changeId]/route";
+import { GET as review } from "./repos/[repositoryId]/visual-review/route";
 
 const { live, fixture } = vi.hoisted(() => ({
   live: {
-    getVisualHistory: vi.fn(), getOriginalMemory: vi.fn(), getEvidenceImage: vi.fn(),
+    getVisualHistory: vi.fn(), getOriginalMemory: vi.fn(), getEvidenceImage: vi.fn(), getVisualReview: vi.fn(),
     listAgents: vi.fn(), manageAgent: vi.fn(), uploadEvidence: vi.fn(),
   },
   fixture: vi.fn(),
@@ -83,6 +84,24 @@ async function denial(response: Response, status: number) {
   expect(response.headers.has("x-nutshell-provider")).toBe(false);
   expect(await response.json()).toEqual({ status: "unavailable" });
 }
+
+it("requires a private same-site review request for one exact pull number", async () => {
+  const request = (query: string) => new Request(base + "visual-review?" + query, { headers: agentHeaders });
+  for (const query of ["pull=0", "pull=-3", "pull=1.1", "pull=1&pull=2", "pull=1&repo=a", "pull=9007199254740992"]) {
+    await denial(await review(request(query), context), 404);
+  }
+  await denial(await review(read("visual-review?pull=82"), context), 404);
+  const foreign = request("pull=82");
+  foreign.headers.set("origin", "https://elsewhere.invalid");
+  await denial(await review(foreign, context), 403);
+  expect(live.getVisualReview).not.toHaveBeenCalled();
+  const valid = request("pull=82");
+  live.getVisualReview.mockResolvedValueOnce({ proposals: [] }).mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("private"));
+  await result(await review(valid, context), { proposals: [] });
+  expect(live.getVisualReview).toHaveBeenCalledWith(valid.headers, repositoryId, 82);
+  await denial(await review(valid, context), 404);
+  await denial(await review(valid, context), 503);
+});
 
 it("uses the linked session and the exact repository, entity, cursor and original note", async () => {
   const page = { entries: [{ id: changeId }], truncated: true };

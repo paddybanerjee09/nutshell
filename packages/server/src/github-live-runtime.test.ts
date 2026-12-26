@@ -18,7 +18,7 @@ import {
 } from "./runtime.ts";
 import { account, session, user } from "./schema.ts";
 import { migrateLiveDatabase } from "./setup.ts";
-import { getOriginalMemory, getVisualHistory, listAgents, manageAgent } from "./visual-history.ts";
+import { getOriginalMemory, getVisualHistory, getVisualReview, listAgents, manageAgent } from "./visual-history.ts";
 import { bindGitHubProof, hasGitHubProof } from "./github-session-proof.ts";
 import { createTeamTask, deleteTeamTask, listTeamTasks, updateTeamTask } from "./team-tasks.ts";
 import { createTeamNote, deleteTeamNote, listTeamNotes, updateTeamNote } from "./team-notes.ts";
@@ -36,6 +36,7 @@ function controlledRuntimeAdapter() {
   const verifyInstalledRepository = vi.fn<GitHubAdapter["repository"]["verifyInstalledRepository"]>();
   const readDefaultRevision = vi.fn<GitHubAdapter["repository"]["readDefaultRevision"]>();
   const readImmutableTree = vi.fn<GitHubAdapter["repository"]["readImmutableTree"]>();
+  const observePullRequestHead = vi.fn<GitHubAdapter["repository"]["observePullRequestHead"]>();
   const readPullRequestComparison = vi.fn<GitHubAdapter["repository"]["readPullRequestComparison"]>();
   const publishPullRequestCheck = vi.fn<GitHubAdapter["repository"]["publishPullRequestCheck"]>();
   const original = githubApp.createGitHubAppAdapter;
@@ -43,10 +44,10 @@ function controlledRuntimeAdapter() {
     const adapter = original(...args);
     return { ...adapter, setup: { ...adapter.setup, readSetup, openSetup },
       repository: { ...adapter.repository, verifyCurrentUserAccess, verifyInstalledRepository, readDefaultRevision, readImmutableTree,
-        readPullRequestComparison, publishPullRequestCheck } };
+        observePullRequestHead, readPullRequestComparison, publishPullRequestCheck } };
   });
   return { readSetup, openSetup, verifyCurrentUserAccess, verifyInstalledRepository, readDefaultRevision, readImmutableTree,
-    readPullRequestComparison, publishPullRequestCheck };
+    observePullRequestHead, readPullRequestComparison, publishPullRequestCheck };
 }
 
 type WorkspaceSession = { headers: Headers; token: string; githubId: number; userId: string };
@@ -561,6 +562,7 @@ async function proveControlledIndexing(
     if (!ownerAccess || !readerAccess) throw new Error("Missing renewed workspace grants.");
     expect(ownerAccess.sessionRef).not.toBe(coordinatorHeaders.get("x-nutshell-session"));
     expect(await listAgents(coordinatorHeaders, repositoryId)).toBeNull();
+    expect(await getVisualReview(coordinatorHeaders, repositoryId, 82)).toBeNull();
     expect(await manageAgent(coordinatorHeaders, repositoryId, { action: "issue", name: "Earlier connection", days: 1 })).toBeNull();
     expect(await changeWorkspaceAccess(coordinatorHeaders, repositoryId, { action: "remove", githubId: readerAccess.githubId }))
       .toEqual({ status: "denied" });
@@ -594,6 +596,36 @@ async function proveControlledIndexing(
     expect(await reconcilingReceipts()).toEqual([{ ...scopedReceipt, status: "published", attempts: 1 }]);
     expect((await readWorkspace())?.snapshot).toMatchObject({ status: "current", headRevision: head, revision: head });
     expect(await reconcile()).toEqual({ status: "current", revision: head });
+
+    const reviewPull = () => getVisualReview(coordinatorHeaders, repositoryId, 82);
+    expect(await getVisualReview(readerHeaders, repositoryId, 82)).toBeNull();
+    expect(adapter.observePullRequestHead).not.toHaveBeenCalled();
+    const candidate = "6".repeat(40);
+    const baseFiles = new Map(files.map(file => [file.path, file.body]));
+    const headFiles = new Map(baseFiles);
+    const path = ".nutshell/changes/preview.json";
+    headFiles.set(path, JSON.stringify({ ...JSON.parse(baseFiles.get(".nutshell/changes/chg_nutshell_setup.json")!), id: "preview" }));
+    const comparison = { baseRevision: head, headRevision: candidate, baseFiles, headFiles, changedPaths: [path] };
+    adapter.observePullRequestHead.mockResolvedValue(candidate);
+    adapter.readPullRequestComparison.mockResolvedValueOnce(comparison);
+    expect(await reviewPull()).toMatchObject({ baseRevision: head, headRevision: candidate, pullNumber: 82,
+      proposals: [{ id: "preview", sourceRevision: candidate }], history: { entries: [{ id: "chg_nutshell_setup" }] } });
+    expect(adapter.readPullRequestComparison).toHaveBeenCalledWith(identity,
+      { pullNumber: 82, expectedHead: candidate, expectedBase: head }, expect.any(AbortSignal));
+    adapter.readPullRequestComparison.mockResolvedValueOnce({ ...comparison, headRevision: "9".repeat(40) })
+      .mockResolvedValueOnce({ ...comparison, baseRevision: "9".repeat(40) })
+      .mockResolvedValueOnce({ ...comparison, headFiles: new Map([[path, "{}"]]) });
+    expect(await reviewPull()).toBeNull();
+    expect(await reviewPull()).toBeNull();
+    expect(await reviewPull()).toBeNull();
+    adapter.readPullRequestComparison.mockImplementationOnce(async () => {
+      await setCoordinatorActive(false);
+      return comparison;
+    });
+    expect(await reviewPull()).toBeNull();
+    await setCoordinatorActive(true);
+    expect((await getVisualHistory(coordinatorHeaders, repositoryId))?.entries.map(entry => entry.id)).toEqual(["chg_nutshell_setup"]);
+    expect(adapter.publishPullRequestCheck).not.toHaveBeenCalled();
 
     adapter.readDefaultRevision.mockImplementationOnce(async () => {
       await setCoordinatorActive(false);

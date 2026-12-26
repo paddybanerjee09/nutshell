@@ -14,6 +14,14 @@ export type VisualEntry = {
   change: RepositoryChange;
   visuals: VisualState[];
 };
+/** A private observation of a PR, always separate from indexed history. */
+export type VisualReview = {
+  pullNumber: number;
+  baseRevision: string;
+  headRevision: string;
+  proposals: VisualEntry[];
+  history: VisualHistory;
+};
 export type VisualHistory = {
   /** Indexed entities needing source review. Null means the comparison is unavailable. */
   missingUpdates: string[] | null;
