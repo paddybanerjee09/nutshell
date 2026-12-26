@@ -1,16 +1,16 @@
 ---
 id: control-current-task
-date: "2026-12-25"
+date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: account-controls
-task_state: in_progress
-task_revision: 202
+task_state: pr_open
+task_revision: 203
 repository_id: 1467144605
 branch: feature/account-controls
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 40
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/40
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Use the local mail viewer for verification. Require current GitHub proof before 
 
 ## Consequences
 
-Confirmed the verified main branch, idle revision 201 and source authority. Build and exercise controls in the email and linked review journeys. Check conflicting identities, replay, session expiry and ownership before review.
+PR #40 introduces the account command contract and session-bound verification storage. The contract, identity and credential suites passed 17 tests on the isolated cluster. Integrate protected commands and local email enrollment, then verify active sessions, profile changes and unlink safeguards with controlled accounts.
 
 ## Affected files
 

@@ -1,6 +1,6 @@
 ---
 id: feature-auth-permissions
-date: "2026-12-25"
+date: "2026-12-26"
 status: active
 tags: [feature, auth, permissions, isolation]
 ---
@@ -12,6 +12,8 @@ The local login creates standard Better Auth database sessions for three fixture
 ## Decision
 
 [Account controls](../../../packages/core/src/account-controls.ts) separate profile edits, session revocation, email enrollment and unlinking. [Migration 0019](../../../packages/server/migrations/0019_account_controls.sql) stores a time zone preference and one verification challenge per account. The challenge is tied to its requesting session and expires within five minutes. Removing the session removes its challenge. Internal GitHub addresses cannot receive a code.
+
+[Account settings](../../../packages/server/src/account-controls.ts) return browser family, UTC timestamps and opaque references specific to the requesting session for at most 50 active sessions. A user may sign out one other session or all others. Unlink requires an independently verified login, proof of the same GitHub identity, an unchanged workspace count and no active ownership. Unlinking ends the other sessions, withdraws pending offers, audits each departure and removes local GitHub credentials. It leaves the GitHub App installed.
 
 The [session proof](../../../packages/server/src/github-session-proof.ts) ties a new session to an exact GitHub account row and numeric ID. A second session of the same user does not inherit proof. The [migration](../../../packages/server/migrations/0015_github_session_proof.sql) enforces one GitHub identity per user and one owner per identity. Resolve pre-existing duplicates with the owner before migration. Never silently delete or transfer a binding. GitHub-first internal identifiers under `github.nutshell.invalid` are ineligible for OTP.
 
