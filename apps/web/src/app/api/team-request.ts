@@ -18,6 +18,25 @@ export function teamResponse<T extends { status: keyof typeof statusCodes }>(bod
 
 type TeamWrite = { ok: true; input: unknown } | { ok: false; response: Response };
 
+type TeamSearch = (headers: Headers, repositoryId: string, input: unknown) =>
+  Promise<{ status: "ready" | "invalid" | "forbidden" | "unavailable" }>;
+
+// A search is read-only. Send it through the same session-bound JSON guard
+// as an edit so private terms stay out of URLs and access logs.
+export function teamSearchHandler(kind: "task" | "note", search: TeamSearch) {
+  return async function POST(request: Request, { params }: { params: Promise<{ repositoryId: string }> }): Promise<Response> {
+    try {
+      const { repositoryId } = await params;
+      const body = await readTeamWrite(request, repositoryId, kind);
+      if (!body.ok) return body.response;
+      if (new URL(request.url).search) return teamResponse({ status: "invalid" });
+      return teamResponse(await search(request.headers, repositoryId, body.input));
+    } catch {
+      return teamResponse({ status: "unavailable" }, 503);
+    }
+  };
+}
+
 // The task and note services recheck the session, membership and repository grant.
 export function teamRequestDenial(request: Request, repositoryId: string, write = false) {
   const config = loadConfig();

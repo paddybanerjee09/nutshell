@@ -16,6 +16,7 @@
     "./snapshot": "./src/repo-snapshot.ts",
     "./source-task": "./src/source-task.ts",
     "./team-note-content": "./src/team-note-content.ts",
+    "./team-search": "./src/team-search.ts",
     "./vault": "./src/vault.ts",
     "./workspace-access": "./src/workspace-access.ts"
   },

@@ -7,7 +7,7 @@ import { preserveFixtureTestHistory } from "./fixture-history-test-support.ts";
 import { acceptFixtureDelivery, processNextFixtureDelivery, setFixtureHead } from "./fixture-sync.ts";
 import { closeRuntime, getAuth, getSession } from "./runtime.ts";
 import { migrateAndSeed } from "./setup.ts";
-import { createTeamTask, createTeamTaskSchema, deleteTeamTask, listTeamTasks, updateTeamTask } from "./team-tasks.ts";
+import { createTeamTask, createTeamTaskSchema, deleteTeamTask, listTeamTasks, searchTeamTasks, updateTeamTask } from "./team-tasks.ts";
 
 const repositoryId = 1001;
 const repositoryKey = String(repositoryId);
@@ -155,5 +155,55 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("PostgreSQL repository team
     }
     expect(await listTeamTasks(reader, repositoryKey)).toMatchObject({ tasks: expect.arrayContaining([winner.task, expect.objectContaining({ id: assigned.task.id })]) });
     expect(await deleteTeamTask(coordinator, repositoryKey, own.task.id, { version: winner.task.version })).toEqual({ status: "deleted", id: own.task.id });
+  });
+
+  it("pages tied timestamps, pins an older task once and filters the entire connection before limiting", async () => {
+    const reader = await login("reader");
+    const ids = Array.from({ length: 206 }, () => randomUUID()).sort();
+    tasks.push(...ids);
+    const title = "Milestone " + revision;
+    await db.query(`INSERT INTO team_task (id, repository_id, connection_epoch, creator_id, assignee_id,
+        title, description, updated_at, deadline, status, blocker)
+      SELECT id, $1, CASE WHEN n = 206 THEN 1 ELSE 0 END, 'local-reader',
+        CASE WHEN n = 203 THEN 'local-coordinator' ELSE 'local-reader' END, $3,
+        CASE WHEN n = 205 THEN 'Coverage 75%_draft' ELSE 'Coverage 750draft' END,
+        CASE WHEN n <= 201 THEN '2040-01-01 00:00:00.000909+00'::timestamptz ELSE '2040-01-01 00:00:00.000908+00'::timestamptz END,
+        CASE WHEN n IN (202, 203) THEN date '2032-02-28' WHEN n = 204 THEN date '2032-02-29' WHEN n = 205 THEN date '2032-03-01' END,
+        CASE WHEN n = 203 THEN 'blocked' WHEN n IN (202,204) THEN 'done' ELSE 'todo' END,
+        CASE WHEN n = 203 THEN 'Waiting on access' END
+      FROM unnest($2::uuid[]) WITH ORDINALITY AS seed(id, n)`, [repositoryId, ids, title]);
+
+    const first = await searchTeamTasks(reader, repositoryKey, { q: title });
+    if (first.status !== "ready" || !first.nextCursor) throw new Error("Missing task continuation.");
+    expect(first.tasks.map(task => task.id)).toEqual(ids.slice(0, 200));
+    const cursor = first.nextCursor;
+    const rest = await searchTeamTasks(reader, repositoryKey, { q: title, cursor });
+    expect(rest).toMatchObject({ status: "ready", truncated: false, tasks: ids.slice(200, 205).map(id => ({ id })) });
+    expect(rest).not.toHaveProperty("nextCursor");
+    expect(await searchTeamTasks(reader, repositoryKey, { cursor, q: title, status: "todo" })).toMatchObject({ status: "invalid" });
+    expect(await searchTeamTasks(await login("coordinator"), repositoryKey, { cursor, q: title })).toMatchObject({ status: "invalid" });
+    expect(await searchTeamTasks(await login("other"), repositoryKey, { cursor, q: title })).toMatchObject({ status: "unavailable" });
+
+    const focusTaskId = ids[204]!;
+    const pinned = await listTeamTasks(reader, repositoryKey, focusTaskId);
+    if (pinned.status !== "ready" || !pinned.nextCursor) throw new Error("Missing linked continuation.");
+    expect(pinned.tasks.map(task => task.id)).toEqual([focusTaskId, ...ids.slice(0, 199)]);
+    const more = await searchTeamTasks(reader, repositoryKey, { focusTaskId, cursor: pinned.nextCursor });
+    if (more.status !== "ready") throw new Error("Missing linked task page.");
+    expect(more.tasks.filter(task => task.title === title).map(task => task.id)).toEqual(ids.slice(199, 204));
+    expect(await searchTeamTasks(reader, repositoryKey, { cursor: pinned.nextCursor })).toMatchObject({ status: "invalid" });
+
+    const today = "2032-02-29";
+    for (const [input, index] of [
+      [{ q: "WAITING ON ACCESS", status: "blocked", assignee: "local-coordinator", deadline: "overdue", today }, 202],
+      [{ q: title, deadline: "overdue", today }, 202], [{ q: title, deadline: "today", today }, 203],
+      [{ q: "75%_draft", deadline: "upcoming", today }, 204],
+    ] as const) {
+      expect(await searchTeamTasks(reader, repositoryKey, input)).toMatchObject({ status: "ready", tasks: [{ id: ids[index] }] });
+    }
+    expect(await searchTeamTasks(reader, repositoryKey, { q: title, deadline: "none", status: "done" }))
+      .toMatchObject({ status: "ready", tasks: [] });
+    await db.query("UPDATE team_task SET version = version + 1 WHERE id = $1", [ids[199]]);
+    expect(await searchTeamTasks(reader, repositoryKey, { cursor, q: title })).toMatchObject({ status: "invalid" });
   });
 });

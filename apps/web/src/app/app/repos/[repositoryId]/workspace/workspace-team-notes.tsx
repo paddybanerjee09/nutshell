@@ -2,8 +2,9 @@
 
 import { emptyTeamNoteContent, type TeamNoteContent } from "@nutshell/core/team-note-content";
 import type { CreateTeamNoteInput, TeamNote, TeamNoteConflict, TeamNoteList, UpdateTeamNoteInput } from "@nutshell/server/team-notes";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { matchesProvider, noteControls, teamMutation } from "./workspace-work";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { noteControls, teamMutation } from "./workspace-work";
+import { useWorkResults, type WorkNavigation } from "./workspace-work-results";
 
 type NoteFields = { title: string; content: TeamNoteContent };
 type NoteEditor = { note: TeamNote | null; fields: NoteFields; conflict: TeamNoteConflict | null };
@@ -16,7 +17,7 @@ type NoteClient = {
   dirty: boolean;
   error: string;
   status: string;
-  refresh: () => Promise<void>;
+  navigation: WorkNavigation;
   select: (id: string) => void;
   edit: (note?: TeamNote) => void;
   change: (fields: Partial<NoteFields>) => void;
@@ -70,18 +71,19 @@ async function readFailure(response: Response) {
   return failureMessage(response.status);
 }
 
-export function WorkspaceTeamNotesProvider({ repositoryId, live, sessionRef, children }: {
+type NoteProviderProps = {
   repositoryId: string; live: boolean; sessionRef?: string; children: ReactNode;
-}) {
-  const endpoint = "/api/repos/" + encodeURIComponent(repositoryId) + "/notes";
-  const [data, setData] = useState<TeamNoteList | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+};
+
+export function WorkspaceTeamNotesProvider(props: NoteProviderProps) {
+  return <NoteState key={JSON.stringify([props.repositoryId, props.live, props.sessionRef])} {...props} />;
+}
+
+function NoteState({ repositoryId, live, sessionRef, children }: NoteProviderProps) {
   const [editor, setEditor] = useState<NoteEditor | null>(null);
-  const [loading, setLoading] = useState(false);
   const [pending, setPending] = useState(false);
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
-  const operation = useRef<"load" | "mutate" | null>(null);
+  const { endpoint, data, setData, navigation, selectedId, choose, operation, loading, error, setError, status, setStatus, clearAccess, afterWrite, afterConflict } =
+    useWorkResults<TeamNoteList>("notes", repositoryId, live, sessionRef, () => setEditor(null));
   const selected = data?.notes.find(({ id }) => id === selectedId) ?? null;
   const dirty = Boolean(editor && Object.keys(noteChanges(editor)).length);
 
@@ -95,46 +97,12 @@ export function WorkspaceTeamNotesProvider({ repositoryId, live, sessionRef, chi
     return () => window.removeEventListener("beforeunload", protect);
   }, [dirty, pending]);
 
-  const clearAccess = useCallback(() => {
-    setData(null);
-    setEditor(null);
-    setSelectedId(null);
-    setStatus("");
-  }, []);
-
-  const refresh = useCallback(async () => {
-    if (operation.current) return;
-    operation.current = "load";
-    setLoading(true);
-    setError("");
-    try {
-      const response = await fetch(endpoint, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000) });
-      if (!response.ok) {
-        if (response.status === 403 || response.status === 404) clearAccess();
-        setError(response.status === 404 ? "Team notes are unavailable." : failureMessage(response.status));
-        return;
-      }
-      const list = await response.json() as TeamNoteList;
-      if (!matchesProvider(list, live, sessionRef)) {
-        clearAccess();
-        setError("Team notes are unavailable. Reload the workspace.");
-        return;
-      }
-      setData(list);
-    } catch {
-      setError("Couldn’t load team notes. Try again.");
-    } finally {
-      operation.current = null;
-      setLoading(false);
-    }
-  }, [clearAccess, endpoint, live, sessionRef]);
-
   function replace(note: TeamNote) {
     setData((current) => current && { ...current, notes: [note, ...current.notes.filter(({ id }) => id !== note.id)] });
   }
 
   function canLeaveEditor() {
-    if (operation.current === "mutate") return false;
+    if (operation.current) return false;
     if (!dirty) return true;
     setError("Save or cancel your current note edits first.");
     return false;
@@ -150,13 +118,13 @@ export function WorkspaceTeamNotesProvider({ repositoryId, live, sessionRef, chi
   function select(id: string) {
     if (selectedId === id || !canLeaveEditor()) return;
     cancel();
-    setSelectedId(id);
+    choose(id);
   }
 
   function edit(note?: TeamNote) {
     if (!data || !noteControls(data, note).edit || !canLeaveEditor()) return;
     setEditor({ note: note ?? null, fields: noteFields(note), conflict: null });
-    setSelectedId(note?.id ?? null);
+    choose(note?.id ?? null);
     setStatus("");
     setError("");
   }
@@ -178,6 +146,8 @@ export function WorkspaceTeamNotesProvider({ repositoryId, live, sessionRef, chi
     if (!data || operation.current) return;
     const controls = noteControls(data, note);
     if (method === "DELETE" ? !controls.remove : !controls.edit) return;
+    let changed: string | null | undefined;
+    let conflictId: string | undefined;
     operation.current = "mutate";
     setPending(true);
     setStatus("");
@@ -187,21 +157,20 @@ export function WorkspaceTeamNotesProvider({ repositoryId, live, sessionRef, chi
         teamMutation(data, method, input));
       if (response.status === 409) {
         const conflict = await response.json() as TeamNoteConflict;
+        conflictId = conflict.note.id;
         replace(conflict.note);
         if (method === "DELETE") setError("The note changed. Review the saved version before confirming deletion again.");
         else setEditor((current) => current && { ...current, conflict });
       } else if (!response.ok) {
-        if (live && (response.status === 403 || response.status === 404)) clearAccess();
+        if (response.status === 403 || response.status === 404) clearAccess();
         setError(await readFailure(response));
       }
       else if (method === "DELETE" && note) {
-        setData((current) => current && { ...current, notes: current.notes.filter(({ id }) => id !== note.id) });
-        setSelectedId(null);
+        changed = null;
         setStatus("Note deleted");
       } else {
         const { note: saved } = await response.json() as { note: TeamNote };
-        replace(saved);
-        setSelectedId(saved.id);
+        changed = saved.id;
         setEditor(null);
         setStatus(method === "POST" ? "Note created" : "Note saved");
       }
@@ -210,6 +179,8 @@ export function WorkspaceTeamNotesProvider({ repositoryId, live, sessionRef, chi
     } finally {
       operation.current = null;
       setPending(false);
+      if (changed !== undefined) afterWrite(changed ?? undefined);
+      else if (conflictId) afterConflict(conflictId);
     }
   }
 
@@ -222,7 +193,7 @@ export function WorkspaceTeamNotesProvider({ repositoryId, live, sessionRef, chi
   }
 
   return <NoteContext.Provider value={{
-    data, selected, editor, loading, pending, dirty, error, status, refresh, select, edit, change, resolveConflict, cancel, save,
+    data, selected, editor, loading, pending, dirty, error, status, navigation, select, edit, change, resolveConflict, cancel, save,
     remove: (note) => mutate("DELETE", note, { version: note.version }),
   }}>{children}</NoteContext.Provider>;
 }

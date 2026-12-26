@@ -1,4 +1,5 @@
 import { canInWorkspace } from "@nutshell/core/workspace-access";
+import { teamTaskIdSchema, type TeamNoteSearch, type TeamTaskSearch } from "@nutshell/core/team-search";
 import type { TeamTask, TeamTaskList } from "@nutshell/server/team-tasks";
 import type { TeamNote, TeamNoteList } from "@nutshell/server/team-notes";
 
@@ -7,8 +8,7 @@ export const tasksTabId = "view:team-tasks";
 // Keep malformed and absent links distinct. Never store the URL or task ID in layout preferences.
 export function taskTarget(value: string | string[] | undefined) {
   if (value === undefined) return undefined;
-  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(value)
-    ? value : null;
+  return teamTaskIdSchema.safeParse(value).data ?? null;
 }
 
 export function taskHref(repositoryHref: string, id: string) {
@@ -28,11 +28,34 @@ export function matchesProvider(data: TeamTaskList | TeamNoteList, live: boolean
     /^[A-Za-z0-9_-]{43}$/u.test(sessionRef) && data.sessionRef === sessionRef);
 }
 
-export function teamMutation(view: TeamTaskList | TeamNoteList, method: "POST" | "PATCH" | "DELETE", input: unknown): RequestInit {
+export function teamMutation(view: { sessionRef?: string }, method: "POST" | "PATCH" | "DELETE", input: unknown): RequestInit {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (view.sessionRef) headers.set("x-nutshell-session", view.sessionRef);
   return { method, headers, credentials: "same-origin", redirect: "error", cache: "no-store",
     body: JSON.stringify(input), signal: AbortSignal.timeout(15_000) };
+}
+
+export type WorkFilters = Omit<TeamTaskSearch, "focusTaskId" | "cursor" | "today">;
+export type WorkPage = { filters: WorkFilters; today?: string; focusTaskId?: string; cursors: string[] };
+
+// Resolve relative deadlines once per search so paging across midnight keeps a consistent date.
+export function firstWorkPage({ q, status, assignee, deadline }: WorkFilters, focusTaskId?: string, date = new Date()): WorkPage {
+  const filters = { q: q?.trim() || undefined, status: status || undefined, assignee: assignee || undefined, deadline: deadline || undefined };
+  const today = deadline && deadline !== "none"
+    ? [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, "0")).join("-")
+    : undefined;
+  return { filters, today, focusTaskId: Object.values(filters).some(Boolean) ? undefined : focusTaskId, cursors: [] };
+}
+
+export function workPageRequest(endpoint: string, page: WorkPage, sessionRef?: string) {
+  const { filters, today, focusTaskId, cursors } = page;
+  const cursor = cursors.at(-1);
+  if (cursor || Object.values(filters).some(Boolean)) {
+    const input: TeamTaskSearch | TeamNoteSearch = { ...filters, today, cursor, focusTaskId };
+    return { url: endpoint + "/search", init: teamMutation({ sessionRef }, "POST", input) };
+  }
+  const query = focusTaskId ? "?" + new URLSearchParams({ task: focusTaskId }) : "";
+  return { url: endpoint + query, init: { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000) } as RequestInit };
 }
 
 export function taskControls(data: TeamTaskList, task?: TeamTask | null, newAssignee = data.viewerId) {

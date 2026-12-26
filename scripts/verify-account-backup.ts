@@ -22,15 +22,41 @@ function verificationCluster(directory: string) {
     throw new Error("The account verification cluster is unavailable.");
   }
 
+  const guard = `current_setting('cluster_name') = '${instance}'
+    AND inet_server_addr() = '127.0.0.1'::inet AND inet_server_port() = 55441`;
   // Return only a boolean. The account identity and session data must stay in the private cluster.
   async function check(database: string, expected: string) {
-    const query = `SELECT current_setting('cluster_name') = '${instance}'
-      AND inet_server_addr() = '127.0.0.1'::inet AND inet_server_port() = 55441
-      AND ${expected}`;
+    const query = `SELECT ${guard} AND ${expected}`;
     const result = await runAccountPostgresTool("psql", [...client, "-XAt", "-d", database, "-c", query], password);
     if (result !== "t") throw new Error("Unexpected account verification database state.");
   }
-  return { check, password };
+  return { check, password, guard };
+}
+
+// Insert unassigned records in one statement after the browser has created the
+// real test items. Tied timestamps exercise the ID tie-breaker on both lists.
+export async function populateWorkLists(directory: string) {
+  const { guard, password } = verificationCluster(directory);
+  const query = `WITH scope AS (
+      SELECT r.id, r.connection_epoch, m.user_id
+      FROM public.repository r JOIN public.repository_membership m ON m.repository_id = r.id
+      WHERE ${guard} AND r.id = 8123 AND r.installation_id = 8484 AND r.name = 'review-org/review-project'
+        AND r.active AND r.connection_epoch > 0 AND m.active AND m.github_id = '7102' AND m.role = 'manager'
+        AND (SELECT count(*) = 2 FROM public.team_task WHERE repository_id = r.id AND connection_epoch = r.connection_epoch)
+        AND (SELECT count(*) = 1 FROM public.team_note WHERE repository_id = r.id AND connection_epoch = r.connection_epoch)
+      FOR SHARE OF r, m
+    ), tasks AS (
+      INSERT INTO public.team_task (id, repository_id, connection_epoch, creator_id, title)
+      SELECT gen_random_uuid(), id, connection_epoch, user_id, 'Review layout ' || n
+      FROM scope CROSS JOIN generate_series(1, 200) AS n RETURNING 1
+    ), notes AS (
+      INSERT INTO public.team_note (id, repository_id, connection_epoch, creator_id, title, content)
+      SELECT gen_random_uuid(), id, connection_epoch, user_id, 'Layout draft ' || n,
+        '{"schemaVersion":1,"doc":{"type":"doc","content":[{"type":"paragraph"}]}}'::jsonb
+      FROM scope CROSS JOIN generate_series(1, 50) AS n RETURNING 1
+    ) SELECT (SELECT count(*) FROM tasks) = 200 AND (SELECT count(*) FROM notes) = 50`;
+  const result = await runAccountPostgresTool("psql", [...client, "-XAt", "-d", source, "-c", query], password);
+  if (result !== "t") throw new Error("Expected the isolated connected work review.");
 }
 
 export async function verifyPushReceipt(directory: string, id: string, revision: string, status: "queued" | "published") {
@@ -70,6 +96,12 @@ export async function verifyAccountBackup(directory: string, visual = false): Pr
         WHERE c.repository_id = 8123 AND c.id IN ('agenda','columns','february','march') AND c.source_digest = i.evidence->>'source_digest')
       AND (SELECT count(*) = 1 AND bool_and(role = 'owner') FROM public.repository_membership
         WHERE repository_id = 8123 AND active)
+      AND (SELECT count(*) = 202 AND count(*) FILTER (WHERE t.title = 'Review the weekly calendar' AND t.status = 'blocked') = 1
+        FROM public.team_task t JOIN public.repository r ON r.id = t.repository_id
+        WHERE t.repository_id = 8123 AND t.connection_epoch = r.connection_epoch)
+      AND (SELECT count(*) = 51 AND count(*) FILTER (WHERE n.title = 'Approved calendar handoff' AND n.version = 2) = 1
+        FROM public.team_note n JOIN public.repository r ON r.id = n.repository_id
+        WHERE n.repository_id = 8123 AND n.connection_epoch = r.connection_epoch)
       AND (SELECT count(*) = 1 AND bool_and(role = 'owner' AND github_id = '7103') FROM public.repository_membership
         WHERE repository_id = 8321 AND active)
       AND NOT EXISTS (SELECT FROM public.workspace_offer WHERE repository_id = 8321)

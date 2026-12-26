@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { verifyConnectedWork, verifyReadOnlyWork } from "./verify-connected-work.ts";
+import { verifyConnectedWork, verifyReadOnlyWork, verifyWorkSearch } from "./verify-connected-work.ts";
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "playwright";
 import { checkWidth, isolatedPage, readCode } from "./verify-account-review.ts";
@@ -151,7 +151,8 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
     await verifyConnectedEditor(owner, reader, stage);
     work = await verifyConnectedWork(owner, reader, stage);
     const url = await verifyTaskNotifications(owner, reader, inbox, viewerKey, email, work.link, stage);
-    stage("signed out mail link returns to the same task");
+    await verifyWorkSearch(reader, visual.directory, work.noteId, stage);
+    stage("signed out mail link returns to a task beyond the first page");
     const guest = await isolatedPage(browser, app);
     const approved = await controlledAuthorization(guest);
     await guest.goto(url);
@@ -235,6 +236,15 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
     assert.equal((await reader.request.get(app + "/api/repos/8123/messages")).status(), 404);
     assert.equal((await reader.request.get(app + "/api/repos/8123/tasks")).status(), 404);
     assert.equal((await reader.request.get(app + "/api/repos/8123/notes")).status(), 404);
+    stage("removed Viewer cannot search shared work");
+    for (const kind of ["tasks", "notes"]) {
+      const denied = await reader.request.post(app + "/api/repos/8123/" + kind + "/search", {
+        headers: { origin: app, "x-nutshell-session": readerRef }, maxRedirects: 0, data: { q: "calendar" },
+      });
+      assert.equal(denied.status(), 404);
+      assert.equal(denied.headers()["cache-control"], "private, no-store");
+      assert.equal((await denied.json()).status, "unavailable");
+    }
   }
   await reader.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
   await reader.getByRole("heading", { name: "Page unavailable" }).waitFor();
