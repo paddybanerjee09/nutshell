@@ -1,22 +1,9 @@
 import { notificationCommandSchema, notificationCursorSchema } from "@nutshell/core/task-notifications";
-import { workspaceRequestSchema } from "@nutshell/core/workspace-access";
 import { changeTaskInbox, countUnreadTasks, getTaskInbox } from "@nutshell/server/task-notifications";
-import { linkedOrigin, privateFailure, privateJson, readVisualBody, type RepoParams } from "../../../visual-response";
+import { collaborationDenial as denial, privateFailure, privateJson, readVisualBody, type RepoParams } from "../../../visual-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function denial(request: Request, repositoryId: string, write = false) {
-  const origin = linkedOrigin();
-  if (!origin || !workspaceRequestSchema.shape.repositoryId.safeParse(repositoryId).success) return privateFailure();
-  const from = request.headers.get("origin");
-  const site = request.headers.get("sec-fetch-site");
-  if ((request.headers.get("host") ?? new URL(request.url).host) !== new URL(origin).host ||
-      ((write || from !== null) && from !== origin) ||
-      (site && site !== "same-origin" && (write || site !== "none")) ||
-      (write && !/^[A-Za-z0-9_-]{43}$/u.test(request.headers.get("x-nutshell-session") ?? ""))) return privateFailure(403);
-  return null;
-}
 
 export async function GET(request: Request, { params }: RepoParams) {
   try {

@@ -19,6 +19,8 @@ A group invitation requires acceptance. The group shares subsequent messages wit
 
 Check the current session on each write, including retries. Check GitHub access for the other party when opening a direct chat, sending or editing a direct message, or inviting someone. Read markers never move backwards. Authors may edit their own visible text or replace it with a deletion marker. A send ID can only repeat the same author's unchanged message in that room. An [author and time index](../../../packages/server/migrations/0022_chat_author_recent.sql) supports a limit of 60 new messages per minute across rooms per account. A retry confirming a saved send does not consume another slot.
 
+The messages and notification routes share an origin, provider and repository guard. Message reads do not acknowledge receipt. Return a generic private failure on denied reads and reject duplicate or unknown query fields. Actions require a session token and a bounded JSON body.
+
 ## Consequences
 
 No external delivery, cross-repository chat, attachments or automated deletion. Local database backups may contain previous message contents. Only isolated synthetic accounts are used in verification. See the [acceptance ledger](../../runs/ACCEPTANCE.md).
@@ -27,4 +29,5 @@ No external delivery, cross-repository chat, attachments or automated deletion. 
 
 - [Command and view contracts](../../../packages/core/src/messaging.ts) and [role checks](../../../packages/core/src/workspace-access.ts).
 - [Room queries](../../../packages/server/src/message-reads.ts) and [message service](../../../packages/server/src/messaging.ts).
+- [Messages endpoint](../../../apps/web/src/app/api/repos/%5BrepositoryId%5D/messages/route.ts) and [shared response checks](../../../apps/web/src/app/api/visual-response.ts).
 - [Storage](../../../packages/server/src/schema.ts) and [verified workspace targets](../../../packages/server/src/runtime.ts).
