@@ -128,7 +128,10 @@ export async function verifyAccountBackup(directory: string, visual = false): Pr
           AND bool_and(c.connection_epoch < r.connection_epoch) FROM public.chat_message m
         JOIN public.chat_room c ON c.id = m.room_id JOIN public.repository r ON r.id = c.repository_id WHERE r.id = 8321)` : `
       count(*) = 1 AND bool_and(email_verified AND email <> '')
-      AND NOT EXISTS (SELECT FROM public.auth_account)
+      AND (SELECT count(*) = 1 AND count(*) FILTER (WHERE a.provider_id = 'credential'
+          AND a.account_id = a.user_id AND length(a.password) > 64 AND a.access_token IS NULL
+          AND a.refresh_token IS NULL AND a.id_token IS NULL) = 1
+        FROM public.auth_account a JOIN public.auth_user u ON u.id = a.user_id)
       AND NOT EXISTS (SELECT FROM public.auth_session)
       AND NOT EXISTS (SELECT FROM public.repository)
       AND NOT EXISTS (SELECT FROM public.repository_membership)

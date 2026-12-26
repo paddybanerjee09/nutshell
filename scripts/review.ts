@@ -172,7 +172,9 @@ async function run(providers?: VerifiedProviders, ready?: () => void) {
       ...providers ? {} : { NUTSHELL_REVIEW_CAPTURE_KEY: randomKey() },
     };
     const web = {
-      ...common, ...github, NEXT_TELEMETRY_DISABLED: "1", NUTSHELL_ACCOUNT_REVIEW: "1", NUTSHELL_MODE: "live",
+      ...common, ...github,
+      ...(!verifier && { GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET }),
+      NEXT_TELEMETRY_DISABLED: "1", NUTSHELL_ACCOUNT_REVIEW: "1", NUTSHELL_MODE: "live",
       NUTSHELL_DEPLOYMENT: "local", NUTSHELL_ORIGIN: "https://127.0.0.1:3443",
       NUTSHELL_REVIEW_CERT: cert, BETTER_AUTH_SECRET: authSecret, DATABASE_URL: db.url,
     };
@@ -240,7 +242,7 @@ async function run(providers?: VerifiedProviders, ready?: () => void) {
       }
       const { verifyAccountReview } = await import("./verify-account-review.ts");
       await verifyAccountReview(viewerKey);
-      console.log("Passed desktop signup, protected mail, returning mobile sign-in, fixture denial, sign-out and code reuse refusal.");
+      console.log("Passed desktop signup, protected mail, returning mobile sign-in, fixture denial, sign-out and password recovery.");
       phase = "isolated PostgreSQL backup and restore";
       const { verifyAccountBackup } = await import("./verify-account-backup.ts");
       await verifyAccountBackup(directory);

@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: account-sign-in
-task_state: pr_open
-task_revision: 259
+task_state: ready_for_review
+task_revision: 260
 repository_id: 1467144605
 branch: feature/account-sign-in
 base_branch: main
@@ -28,7 +28,7 @@ The lead integrates configuration, sessions, mail, browser tests and shared deci
 
 ## Consequences
 
-Source access and branch preflight passed. PR #52 is open. Verify changes locally and record the tested head. Keep the app undeployed.
+PR #52 has verified password and link workflows, explicit Google linking with controlled provider responses, and GitHub proof and onboarding. The optimized build, PostgreSQL, browser and restore checks passed locally. Live consent and external delivery require provider setup. Verify the final PR head and trusted checks before merging. After confirmation perform the guarded cleanup. No deployment.
 
 ## Affected files
 
