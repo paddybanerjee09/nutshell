@@ -74,7 +74,9 @@ describe("authorized snapshot workspace", () => {
     expect(markup).toContain('aria-label="Product Map"');
     expect(markup).toContain(indexedAt);
     expect(markup).toContain('aria-label="History"');
-    expect(markup).not.toMatch(/aria-label="(?:Team tasks|Team notes)"|Simulate|New Markdown note|Fixture observation|Upload screenshot/u);
-    expect(renderToStaticMarkup(<WorkspaceShell data={{ ...live, provider: "demo" }} />)).not.toContain('aria-label="History"');
+    expect(markup).toContain('aria-label="Team tasks"');
+    expect(markup).toContain('aria-label="Team notes"');
+    expect(markup).not.toMatch(/Simulate|New Markdown note|Fixture observation|Upload screenshot/u);
+    expect(renderToStaticMarkup(<WorkspaceShell data={{ ...live, provider: "demo" }} />)).not.toMatch(/aria-label="(?:History|Team tasks|Team notes)"/u);
   });
 });

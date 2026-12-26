@@ -9,29 +9,33 @@ vi.mock("@nutshell/server/team-notes", async (importOriginal) => ({
   listTeamNotes: services.list, createTeamNote: services.create, updateTeamNote: services.update, deleteTeamNote: services.remove,
 }));
 
-const origin = "http://127.0.0.1:3000";
-const repositoryId = "1001";
-const noteId = "0b945c41-122d-4a30-875b-831f028ce1bf";
-const endpoint = `${origin}/api/repos/${repositoryId}/notes`;
-const collection = { params: Promise.resolve({ repositoryId }) };
-const item = { params: Promise.resolve({ repositoryId, noteId }) };
+describe.each([
+  { mode: "local-alpha", deployment: "local", origin: "http://127.0.0.1:3000" },
+  { mode: "live", deployment: "local", origin: "https://127.0.0.1:3443", githubApp: {}, reviewMail: {} },
+  { mode: "live", deployment: "hosted", origin: "https://example.invalid", githubApp: {} },
+])("team note HTTP routes in $mode on $deployment", config => {
+  const { origin } = config;
+  const repositoryId = "1001";
+  const noteId = "0b945c41-122d-4a30-875b-831f028ce1bf";
+  const endpoint = `${origin}/api/repos/${repositoryId}/notes`;
+  const collection = { params: Promise.resolve({ repositoryId }) };
+  const item = { params: Promise.resolve({ repositoryId, noteId }) };
 
-function noteContent(text: string) {
-  return { schemaVersion: 1, doc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] } };
-}
+  function noteContent(text: string) {
+    return { schemaVersion: 1, doc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] } };
+  }
 
-function mutation(method: string, body: unknown, options: { origin?: string; mediaType?: string; raw?: Uint8Array<ArrayBuffer> } = {}) {
-  return new Request(method === "POST" ? endpoint : `${endpoint}/${noteId}`, {
-    method,
-    headers: { origin: options.origin ?? origin, "content-type": options.mediaType ?? "application/json", cookie: "test-session=1" },
-    body: options.raw ?? JSON.stringify(body),
-  });
-}
+  function mutation(method: string, body: unknown, options: { origin?: string; mediaType?: string; raw?: Uint8Array<ArrayBuffer> } = {}) {
+    return new Request(method === "POST" ? endpoint : `${endpoint}/${noteId}`, {
+      method,
+      headers: { origin: options.origin ?? origin, "content-type": options.mediaType ?? "application/json", cookie: "test-session=1" },
+      body: options.raw ?? JSON.stringify(body),
+    });
+  }
 
-describe("team note HTTP routes", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    services.config.mockReturnValue({ mode: "local-alpha", deployment: "local", origin });
+    services.config.mockReturnValue(config);
   });
 
   it("forwards the viewer session and repository and returns private authorized data", async () => {
@@ -49,7 +53,7 @@ describe("team note HTTP routes", () => {
     expect(await failed.json()).toEqual({ status: "unavailable" });
   });
 
-  it("rejects nonlocal or cross-origin mutation and malformed, unsupported, or oversized bodies before service access", async () => {
+  it("rejects unsupported modes, cross-origin requests, malformed data and oversized bodies before service access", async () => {
     const input = { title: "Notes", content: noteContent("Content") };
     const denied = await POST(mutation("POST", input, { origin: "https://other.test" }), collection);
     expect(denied.status).toBe(403);
@@ -63,6 +67,33 @@ describe("team note HTTP routes", () => {
     expect(services.create).not.toHaveBeenCalled();
     expect(services.update).not.toHaveBeenCalled();
     expect(services.remove).not.toHaveBeenCalled();
+  });
+
+  it("denies email-only accounts and nonlocal fixture deployments without reading the body", async () => {
+    for (const unsupported of [
+      { mode: "live", deployment: "local", reviewMail: {}, origin },
+      { mode: "local-alpha", deployment: "hosted", origin },
+    ]) {
+      services.config.mockReturnValue(unsupported);
+      const write = mutation("POST", { title: "Review" });
+      const denial = await GET(new Request(endpoint), collection);
+      expect(denial.status).toBe(404);
+      expect(denial.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+      expect((await POST(write, collection)).status).toBe(404);
+      expect(write.bodyUsed).toBe(false);
+    }
+    expect(services.list).not.toHaveBeenCalled();
+    expect(services.create).not.toHaveBeenCalled();
+  });
+
+  it("requires the configured origin even when cookies and JSON are present", async () => {
+    const write = mutation("POST", { title: "Review" });
+    write.headers.delete("origin");
+    const response = await POST(write, collection);
+    expect(response.status).toBe(403);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(write.bodyUsed).toBe(false);
+    expect(services.create).not.toHaveBeenCalled();
   });
 
   it("passes versioned content through unchanged and returns the authoritative mutation outcome", async () => {

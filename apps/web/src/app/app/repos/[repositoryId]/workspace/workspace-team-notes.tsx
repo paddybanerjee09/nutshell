@@ -3,6 +3,7 @@
 import { emptyTeamNoteContent, type TeamNoteContent } from "@nutshell/core/team-note-content";
 import type { CreateTeamNoteInput, TeamNote, TeamNoteConflict, TeamNoteList, UpdateTeamNoteInput } from "@nutshell/server/team-notes";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { matchesProvider, noteControls } from "./workspace-work";
 
 type NoteFields = { title: string; content: TeamNoteContent };
 type NoteEditor = { note: TeamNote | null; fields: NoteFields; conflict: TeamNoteConflict | null };
@@ -69,7 +70,7 @@ async function readFailure(response: Response) {
   return failureMessage(response.status);
 }
 
-export function WorkspaceTeamNotesProvider({ repositoryId, children }: { repositoryId: string; children: ReactNode }) {
+export function WorkspaceTeamNotesProvider({ repositoryId, live, children }: { repositoryId: string; live: boolean; children: ReactNode }) {
   const endpoint = "/api/repos/" + encodeURIComponent(repositoryId) + "/notes";
   const [data, setData] = useState<TeamNoteList | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -92,6 +93,13 @@ export function WorkspaceTeamNotesProvider({ repositoryId, children }: { reposit
     return () => window.removeEventListener("beforeunload", protect);
   }, [dirty, pending]);
 
+  const clearAccess = useCallback(() => {
+    setData(null);
+    setEditor(null);
+    setSelectedId(null);
+    setStatus("");
+  }, []);
+
   const refresh = useCallback(async () => {
     if (operation.current) return;
     operation.current = "load";
@@ -100,18 +108,24 @@ export function WorkspaceTeamNotesProvider({ repositoryId, children }: { reposit
     try {
       const response = await fetch(endpoint, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
       if (!response.ok) {
-        if (response.status === 403 || response.status === 404) setData(null);
+        if (response.status === 403 || response.status === 404) clearAccess();
         setError(response.status === 404 ? "Team notes are unavailable." : failureMessage(response.status));
         return;
       }
-      setData(await response.json() as TeamNoteList);
+      const list = await response.json() as TeamNoteList;
+      if (!matchesProvider(list, live)) {
+        clearAccess();
+        setError("Team notes are unavailable.");
+        return;
+      }
+      setData(list);
     } catch {
       setError("Couldn’t load team notes. Try again.");
     } finally {
       operation.current = null;
       setLoading(false);
     }
-  }, [endpoint]);
+  }, [clearAccess, endpoint, live]);
 
   function replace(note: TeamNote) {
     setData((current) => current && { ...current, notes: [note, ...current.notes.filter(({ id }) => id !== note.id)] });
@@ -138,7 +152,7 @@ export function WorkspaceTeamNotesProvider({ repositoryId, children }: { reposit
   }
 
   function edit(note?: TeamNote) {
-    if (!data || !canLeaveEditor()) return;
+    if (!data || !noteControls(data, note).edit || !canLeaveEditor()) return;
     setEditor({ note: note ?? null, fields: noteFields(note), conflict: null });
     setSelectedId(note?.id ?? null);
     setStatus("");
@@ -159,7 +173,9 @@ export function WorkspaceTeamNotesProvider({ repositoryId, children }: { reposit
   }
 
   async function mutate(method: "POST" | "PATCH" | "DELETE", note: TeamNote | null, input: CreateTeamNoteInput | UpdateTeamNoteInput | { version: number }) {
-    if (operation.current) return;
+    if (!data || operation.current) return;
+    const controls = noteControls(data, note);
+    if (method === "DELETE" ? !controls.remove : !controls.edit) return;
     operation.current = "mutate";
     setPending(true);
     setStatus("");
@@ -173,7 +189,10 @@ export function WorkspaceTeamNotesProvider({ repositoryId, children }: { reposit
         replace(conflict.note);
         if (method === "DELETE") setError("The note changed. Review the saved version before confirming deletion again.");
         else setEditor((current) => current && { ...current, conflict });
-      } else if (!response.ok) setError(await readFailure(response));
+      } else if (!response.ok) {
+        if (live && (response.status === 403 || response.status === 404)) clearAccess();
+        setError(await readFailure(response));
+      }
       else if (method === "DELETE" && note) {
         setData((current) => current && { ...current, notes: current.notes.filter(({ id }) => id !== note.id) });
         setSelectedId(null);

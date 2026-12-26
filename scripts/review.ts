@@ -17,7 +17,8 @@ function stopPath(id: string) {
   return join(local, "account-review-" + id + ".stop");
 }
 const visualTest = process.argv[2] === "verify-visual";
-const linkedTest = process.argv[2] === "verify-linked" || visualTest;
+const workTest = process.argv[2] === "verify-work";
+const linkedTest = process.argv[2] === "verify-linked" || visualTest || workTest;
 const verifier = process.argv[2] === "verify" || linkedTest;
 const randomKey = () => randomBytes(32).toString("base64url");
 const options = { mode: 0o600, flag: "wx" };
@@ -167,7 +168,8 @@ async function run() {
       if (linkedTest) {
         const { verifyLinkedBrowser } = await import("./verify-linked-browser.ts");
         if (config.mode !== "live" || !config.githubApp) throw new Error();
-        await verifyLinkedBrowser(viewerKey, visualTest ? { directory, webhookKey: config.githubApp.webhookSecret } : undefined);
+        await verifyLinkedBrowser(viewerKey, visualTest || workTest
+          ? { directory, webhookKey: config.githubApp.webhookSecret, workOnly: workTest } : undefined);
         if (failed) throw new Error();
         console.log("Passed GitHub linking, fresh proof, workspace invitations, roles and removal with controlled responses.");
         if (visualTest) {
@@ -237,7 +239,7 @@ async function requestStop() {
 try {
   if (process.argv[2] === "stop") await requestStop();
   else if (["", "--built", "--github", "verify", "verify --built", "verify-linked", "verify-linked --built",
-    "verify-visual", "verify-visual --built"].includes(process.argv.slice(2).join(" "))) await run();
+    "verify-work", "verify-work --built", "verify-visual", "verify-visual --built"].includes(process.argv.slice(2).join(" "))) await run();
   else throw new Error();
   console.log("Nutshell account review stopped.");
 } catch (error) {

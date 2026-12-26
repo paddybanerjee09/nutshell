@@ -91,6 +91,10 @@ This creates a separate local checkout and an isolated database. The [controlled
 
 On a connected project, review **Preview proposed files** before requesting setup. If the original managed instructions are unchanged, **Preview updated instructions** offers a separate optional proposal. After indexing, expand **Map this repository with your coding agent** for a first pass. Use only controlled content and test accounts for capture. Credentials are supplied privately to the upload process. The CLI needs a trusted HTTPS origin. For a local issuer outside Node's built-in trust, use Node's system certificate support or a trusted public certificate file via `NODE_EXTRA_CA_CERTS`. Never disable verification.
 
+### Verify team work
+
+Use the same offline installation and environment above. Run `node scripts/review.ts verify-work` for an indexed workspace and two isolated GitHub identities. This skips image capture. The [browser check](../../scripts/verify-connected-work.ts) uses a Manager with GitHub read access to assign the Owner a calendar task. It opens the exact task, resolves concurrent edits, checks the brief and structured note, then verifies role and access changes. No teammate is contacted. `verify-visual` also runs the team work journey.
+
 ### Workspace access
 
 The first repository administrator with write access who explicitly connects becomes Owner. For an existing workspace without an Owner, an administrator who was already a member must connect again. An additional GitHub administrator needs an invitation like everyone else.

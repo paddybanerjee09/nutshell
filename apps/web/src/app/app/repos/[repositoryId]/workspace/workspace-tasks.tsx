@@ -3,6 +3,7 @@
 import type { CreateTeamTaskInput, TeamTask, TeamTaskConflict, TeamTaskList, TeamTaskStatus } from "@nutshell/server/team-tasks";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { matchesProvider, taskControls, taskSelection } from "./workspace-work";
 
 export const taskStatusLabels: Record<TeamTaskStatus, string> = {
   todo: "To do", in_progress: "In progress", blocked: "Blocked", done: "Done",
@@ -30,9 +31,10 @@ type TaskClient = {
   status: string;
   pending: boolean;
   selected: TeamTask | null;
+  missing: boolean;
   editor: TaskEditor | null;
   deleteConfirmation: DeleteConfirmation | null;
-  load: () => Promise<void>;
+  load: (reset?: boolean) => Promise<void>;
   select: (id: string) => void;
   edit: (task?: TeamTask) => void;
   change: (patch: Partial<TaskFields>) => void;
@@ -52,9 +54,9 @@ export function useWorkspaceTasks() {
   return value;
 }
 
-function fieldsFor(viewerId: string, task?: TeamTask): TaskFields {
+export function fieldsFor(viewerId: string, task?: TeamTask): TaskFields {
   return {
-    title: task?.title ?? "", description: task?.description ?? "", assigneeId: task?.assigneeId ?? viewerId,
+    title: task?.title ?? "", description: task?.description ?? "", assigneeId: task ? task.assigneeId ?? "" : viewerId,
     deadline: task?.deadline ?? "", status: task?.status ?? "todo", blocker: task?.blocker ?? "",
     entityIds: task?.entityIds ?? [], issueNumbers: task?.issueNumbers.join(", ") ?? "",
     pullRequestNumbers: task?.pullRequestNumbers.join(", ") ?? "",
@@ -75,9 +77,9 @@ function references(input: string) {
   return [...new Set(numbers)];
 }
 
-function requestFields(fields: TaskFields): CreateTeamTaskInput {
+export function requestFields(fields: TaskFields): CreateTeamTaskInput {
   const { title, description, assigneeId, deadline, status, blocker, entityIds, issueNumbers, pullRequestNumbers } = fields;
-  return { title, description, assigneeId, deadline: deadline || null, status, blocker: status === "blocked" ? blocker : null,
+  return { title, description, assigneeId: assigneeId || null, deadline: deadline || null, status, blocker: status === "blocked" ? blocker : null,
     entityIds, issueNumbers: references(issueNumbers), pullRequestNumbers: references(pullRequestNumbers) };
 }
 
@@ -95,11 +97,14 @@ async function taskError(response: Response) {
   return messageFor(response.status);
 }
 
-export function WorkspaceTasksProvider({ repositoryId, children }: { repositoryId: string; children: ReactNode }) {
+export function WorkspaceTasksProvider({ repositoryId, initialTask, live, children }: {
+  repositoryId: string; initialTask?: string | null; live: boolean; children: ReactNode;
+}) {
   const endpoint = "/api/repos/" + encodeURIComponent(repositoryId) + "/tasks";
   const [data, setData] = useState<ListResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState(initialTask);
+  const target = useRef(initialTask);
   const [editor, setEditor] = useState<TaskEditor | null>(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
   const [error, setError] = useState("");
@@ -107,7 +112,7 @@ export function WorkspaceTasksProvider({ repositoryId, children }: { repositoryI
   const [pending, setPending] = useState(false);
   const loadingRef = useRef(false);
   const mutation = useRef(false);
-  const selected = data?.tasks.find(({ id }) => id === selectedId) ?? null;
+  const { selected, missing } = taskSelection(data?.tasks ?? [], selectedId);
   const dirty = Boolean(editor && Object.keys(changesBetween(editor.baseline, editor.fields)).length);
 
   useEffect(() => {
@@ -120,26 +125,49 @@ export function WorkspaceTasksProvider({ repositoryId, children }: { repositoryI
     return () => window.removeEventListener("beforeunload", protect);
   }, [dirty, pending]);
 
-  const load = useCallback(async () => {
+  function choose(id?: string) {
+    target.current = id;
+    setSelectedId(id);
+  }
+
+  const clearAccess = useCallback(() => {
+    setData(null);
+    setEditor(null);
+    setDeleteConfirmation(null);
+    setStatus("");
+  }, []);
+
+  const load = useCallback(async (reset = false) => {
     if (loadingRef.current || mutation.current) return;
+    if (reset) {
+      target.current = undefined;
+      setSelectedId(undefined);
+    }
     loadingRef.current = true;
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(endpoint, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+      const query = target.current ? "?" + new URLSearchParams({ task: target.current }) : "";
+      const response = await fetch(endpoint + query, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
       if (!response.ok) {
-        if (response.status === 403 || response.status === 404) setData(null);
+        if (response.status === 403 || response.status === 404) clearAccess();
         setError(messageFor(response.status));
         return;
       }
-      setData(await response.json() as ListResult);
+      const list = await response.json() as ListResult;
+      if (!matchesProvider(list, live)) {
+        clearAccess();
+        setError("Team tasks are unavailable.");
+        return;
+      }
+      setData(list);
     } catch {
       setError("Couldn’t load team tasks. Try again.");
     } finally {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [endpoint]);
+  }, [clearAccess, endpoint, live]);
 
   function replaceTask(task: TeamTask) {
     setData((current) => current && {
@@ -158,18 +186,20 @@ export function WorkspaceTasksProvider({ repositoryId, children }: { repositoryI
   }
 
   function select(id: string) {
-    if (mutation.current || selectedId === id) return;
+    if (mutation.current || loadingRef.current || selectedId === id || !data?.tasks.some(task => task.id === id)) return;
     if (dirty) {
       setError("Save or cancel your current task edits first.");
       return;
     }
     cancel();
     setStatus("");
-    setSelectedId(id);
+    choose(id);
   }
 
   function edit(task?: TeamTask) {
-    if (!data || mutation.current) return;
+    if (!data || mutation.current || loadingRef.current) return;
+    const controls = taskControls(data, task);
+    if (!controls.details && !controls.status) return;
     if (dirty) {
       setError("Save or cancel your current task edits first.");
       return;
@@ -179,7 +209,7 @@ export function WorkspaceTasksProvider({ repositoryId, children }: { repositoryI
     setDeleteConfirmation(null);
     setStatus("");
     setError("");
-    setSelectedId(task?.id ?? null);
+    choose(task?.id);
   }
 
   function change(patch: Partial<TaskFields>) {
@@ -192,18 +222,34 @@ export function WorkspaceTasksProvider({ repositoryId, children }: { repositoryI
     const task = editor.conflict.task;
     const current = fieldsFor(data.viewerId, task);
     const attempted = keep ? changesBetween(editor.baseline, editor.fields) : {};
+    const controls = taskControls(data, task);
+    const changedAssignment = attempted.assigneeId !== undefined && attempted.assigneeId !== current.assigneeId;
+    if (!controls.status) {
+      delete attempted.status;
+      delete attempted.blocker;
+    }
+    if (changedAssignment && (attempted.assigneeId
+      ? !controls.assignees.some(member => member.id === attempted.assigneeId) : !controls.unassign)) delete attempted.assigneeId;
+    if (!controls.details && !controls.status) {
+      setEditor(null);
+      setStatus("The current saved task is loaded. You can no longer edit this task.");
+      return;
+    }
     setEditor({ task, baseline: current, fields: { ...current, ...attempted }, conflict: null });
     setError("");
-    setStatus(keep ? "Your edits are ready to save against the current version." : "The current saved task is loaded.");
+    setStatus(keep && editor.task?.assigneeId !== task.assigneeId
+      ? "The assignment changed. Review your remaining edits before saving."
+      : keep ? "Your edits are ready to save against the current version." : "The current saved task is loaded.");
   }
 
   async function save() {
     if (!data || !editor || editor.conflict || mutation.current || loadingRef.current) return;
     const { task, baseline, fields } = editor;
-    const canEditDetails = !task || data.canManage || task.creatorId === data.viewerId;
+    const controls = taskControls(data, task, fields.assigneeId);
+    if (!controls.details && !controls.status) return;
     let input: CreateTeamTaskInput | { version: number; changes: Partial<CreateTeamTaskInput> };
     try {
-      if (task && !canEditDetails) {
+      if (task && !controls.details) {
         const changes = changesBetween({ status: baseline.status, blocker: baseline.blocker },
           { status: fields.status, blocker: fields.status === "blocked" ? fields.blocker : "" });
         if (!Object.keys(changes).length) return;
@@ -236,10 +282,13 @@ export function WorkspaceTasksProvider({ repositoryId, children }: { repositoryI
       } else if (response.ok) {
         const { task: saved } = await response.json() as { task: TeamTask };
         replaceTask(saved);
-        setSelectedId(saved.id);
+        choose(saved.id);
         setEditor(null);
         setStatus(task ? "Task saved" : "Task created");
-      } else setError(await taskError(response));
+      } else {
+        if (live && (response.status === 403 || response.status === 404)) clearAccess();
+        setError(await taskError(response));
+      }
     } catch {
       setError("Couldn’t save the task. Your edits are still open.");
     } finally {
@@ -249,14 +298,15 @@ export function WorkspaceTasksProvider({ repositoryId, children }: { repositoryI
   }
 
   function confirmDelete(task: TeamTask) {
-    if (mutation.current) return;
+    if (mutation.current || !data || !taskControls(data, task).remove) return;
     setDeleteConfirmation({ id: task.id, version: task.version });
     setStatus("");
     setError("");
   }
 
   async function remove() {
-    if (!deleteConfirmation || mutation.current || loadingRef.current) return;
+    if (!data || !selected || !taskControls(data, selected).remove || deleteConfirmation?.id !== selected.id ||
+      mutation.current || loadingRef.current) return;
     const { id, version } = deleteConfirmation;
     mutation.current = true;
     setPending(true);
@@ -273,10 +323,13 @@ export function WorkspaceTasksProvider({ repositoryId, children }: { repositoryI
         setError("The task changed. Review the saved version before confirming deletion again.");
       } else if (response.ok) {
         setData((current) => current && { ...current, tasks: current.tasks.filter((task) => task.id !== id) });
-        setSelectedId(null);
+        choose();
         setDeleteConfirmation(null);
         setStatus("Task deleted");
-      } else setError(await taskError(response));
+      } else {
+        if (live && (response.status === 403 || response.status === 404)) clearAccess();
+        setError(await taskError(response));
+      }
     } catch {
       setError("Couldn’t delete the task. Try again.");
     } finally {
@@ -286,7 +339,7 @@ export function WorkspaceTasksProvider({ repositoryId, children }: { repositoryI
   }
 
   return <TaskContext.Provider value={{
-    data, loading, error, status, pending, selected, editor, deleteConfirmation, load, select, edit, change, cancel,
+    data, loading, error, status, pending, selected, missing, editor, deleteConfirmation, load, select, edit, change, cancel,
     resolveConflict, save, confirmDelete, cancelDelete: () => setDeleteConfirmation(null), remove,
   }}>{children}</TaskContext.Provider>;
 }

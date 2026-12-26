@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { verifyConnectedWork, verifyReadOnlyWork } from "./verify-connected-work.ts";
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "playwright";
 import { checkWidth, isolatedPage, readCode } from "./verify-account-review.ts";
@@ -53,7 +54,7 @@ async function confirm(page: Page, label: string, expected = 200) {
   assert.deepEqual(await response.json(), { status: expected === 200 ? "ok" : "denied" });
 }
 
-type VisualOptions = { directory: string; webhookKey: string };
+type VisualOptions = { directory: string; webhookKey: string; workOnly: boolean };
 async function verifyMembership(browser: Browser, owner: Page, stage: (name: string) => void, visual?: VisualOptions) {
   stage("GitHub first reader signup");
   const reader = await isolatedPage(browser, app);
@@ -120,10 +121,12 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   await checkWidth(reader);
 
   let previousImage: string | undefined;
+  let work: Awaited<ReturnType<typeof verifyConnectedWork>> | undefined;
   if (visual) {
     stage("visual history setup");
     const { verifyVisualHistory } = await import("./verify-visual-history.ts");
     previousImage = await verifyVisualHistory(owner, reader, visual, stage);
+    work = await verifyConnectedWork(owner, reader, stage);
   }
 
   stage("transfer to non administrator");
@@ -134,6 +137,12 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   await button(owner, "Transfer ownership").press("Enter");
   await confirm(owner, "Transfer ownership", 403);
   await owner.getByRole("alert").filter({ hasText: "GitHub administrator access" }).waitFor();
+  const openTask = work && await reader.context().newPage();
+  if (work && openTask) {
+    stage("Manager opens an assignment in another tab");
+    await openTask.goto(work.link);
+    await button(openTask, "Edit task").waitFor();
+  }
   stage("Owner changes Manager to Viewer");
   await owner.setViewportSize({ width: 1440, height: 900 });
   await member.getByRole("combobox").selectOption("viewer");
@@ -141,10 +150,23 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   await confirm(owner, "Change role");
   await member.getByText("GitHub ID 7102 · Viewer").waitFor();
   await checkWidth(owner);
+  if (openTask) {
+    stage("Downgraded open workspace refreshes controls");
+    await openTask.bringToFront();
+    await openTask.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await openTask.getByRole("button", { name: "Edit task", exact: true }).waitFor({ state: "hidden" });
+    await openTask.getByRole("heading", { name: "Review the weekly calendar" }).waitFor();
+    await openTask.close();
+    await reader.bringToFront();
+  }
   await reader.setViewportSize({ width: 320, height: 740 });
   await reader.evaluate(() => window.dispatchEvent(new Event("focus")));
   await reader.getByText("Your Nutshell role · Viewer", { exact: false }).waitFor();
   if (previousImage) assert.equal((await reader.request.get(previousImage)).status(), 200);
+  if (work) {
+    stage("Viewer cannot edit tasks or notes");
+    await verifyReadOnlyWork(reader, work);
+  }
   await checkWidth(reader);
 
   stage("Owner removes Viewer");
@@ -155,9 +177,11 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   const stale = await reader.request.get(app + "/api/repos/8123/snapshot", { maxRedirects: 0 });
   assert.equal(stale.status(), 404);
   assert.deepEqual(await stale.json(), { status: "unavailable" });
-  if (previousImage) {
-    assert.equal((await reader.request.get(previousImage)).status(), 404);
+  if (previousImage) assert.equal((await reader.request.get(previousImage)).status(), 404);
+  if (work) {
     assert.equal((await reader.request.get(app + "/api/repos/8123/history")).status(), 404);
+    assert.equal((await reader.request.get(app + "/api/repos/8123/tasks")).status(), 404);
+    assert.equal((await reader.request.get(app + "/api/repos/8123/notes")).status(), 404);
   }
   await reader.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
   await reader.getByRole("heading", { name: "Page unavailable" }).waitFor();

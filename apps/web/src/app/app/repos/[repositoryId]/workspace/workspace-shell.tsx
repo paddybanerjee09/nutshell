@@ -33,6 +33,7 @@ import { WorkspaceTaskPanel } from "./workspace-task-panel";
 import { WorkspaceTasksProvider } from "./workspace-tasks";
 import { WorkspaceTeamNotePanel } from "./workspace-team-note-panel";
 import { WorkspaceTeamNotesProvider } from "./workspace-team-notes";
+import { tasksTabId } from "./workspace-work";
 
 const sides: DockSide[] = ["left", "right"];
 const moduleLabels: Record<DockModule, string> = { explorer: "Explorer", details: "Details" };
@@ -43,7 +44,7 @@ const workspaceTabs = [
   { id: "view:memory-graph", title: graphTitles.memory, kind: "graph", mode: "memory", icon: Network },
   { id: "view:product-map", title: graphTitles.product, kind: "graph", mode: "product", icon: Boxes },
   { id: historyTabId, title: "History", kind: "history", icon: History },
-  { id: "view:team-tasks", title: "Team tasks", kind: "tasks", icon: ListTodo },
+  { id: tasksTabId, title: "Team tasks", kind: "tasks", icon: ListTodo },
   { id: "view:team-notes", title: "Team notes", kind: "notes", icon: NotebookText },
   newNoteTab,
 ] as const;
@@ -119,32 +120,34 @@ function ExplorerItem({ item, active, open }: { item: WorkspaceItem; active: boo
   );
 }
 
-type WorkspaceShellProps = { data: WorkspaceData; initialHistory?: HistoryFocus };
+type WorkspaceShellProps = { data: WorkspaceData; initialHistory?: HistoryFocus; initialTask?: string | null };
 
 export function WorkspaceShell(props: WorkspaceShellProps) {
   const { data } = props;
   const shell = <WorkspaceShellLayout {...props} />;
   if (data.provider === "demo") return shell;
-  const history = <WorkspaceHistoryProvider repositoryId={data.repositoryId} revision={data.revision} live={data.provider === "github"}
-    snapshotKey={`${data.revision}:${data.status}:${data.headRevision ?? ""}`}>{shell}</WorkspaceHistoryProvider>;
-  if (data.provider === "github") return history;
-  return <WorkspaceDraftProvider repositoryId={data.repositoryId} canEdit={data.canEdit}>
-    <WorkspaceTasksProvider repositoryId={data.repositoryId}>
-      <WorkspaceTeamNotesProvider repositoryId={data.repositoryId}>
-        {history}
-      </WorkspaceTeamNotesProvider>
-    </WorkspaceTasksProvider>
+  const live = data.provider === "github";
+  const workspace = <WorkspaceHistoryProvider repositoryId={data.repositoryId} revision={data.revision} live={live}
+    snapshotKey={`${data.revision}:${data.status}:${data.headRevision ?? ""}`}>
+    <WorkspaceTeamNotesProvider repositoryId={data.repositoryId} live={live}>
+      <WorkspaceTasksProvider key={String(props.initialTask)} repositoryId={data.repositoryId} live={live} initialTask={props.initialTask}>
+        {shell}
+      </WorkspaceTasksProvider>
+    </WorkspaceTeamNotesProvider>
+  </WorkspaceHistoryProvider>;
+  return live ? workspace : <WorkspaceDraftProvider repositoryId={data.repositoryId} canEdit={data.canEdit}>
+    {workspace}
   </WorkspaceDraftProvider>;
 }
 
-function WorkspaceShellLayout({ data, initialHistory }: WorkspaceShellProps) {
+function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceShellProps) {
   const drafts = useWorkspaceDrafts();
   const newPathsReady = drafts?.newPathsReady ?? true;
   const fixture = data.provider === "fixture";
   const hasHistory = data.provider !== "demo";
   const canCreateNote = fixture && data.canEdit && data.status === "current";
-  const availableTabs = useMemo(() => workspaceTabs.filter((tab) => tab.kind === "graph" || (hasHistory && tab.kind === "history") ||
-    (fixture && (tab.kind !== "new-note" || canCreateNote))), [fixture, canCreateNote, hasHistory]);
+  const availableTabs = useMemo(() => workspaceTabs.filter((tab) => tab.kind === "graph" ||
+    (tab.kind === "new-note" ? canCreateNote : hasHistory)), [canCreateNote, hasHistory]);
   const availableById = useMemo(() => new Map<string, (typeof workspaceTabs)[number]>(
     availableTabs.map((tab) => [tab.id, tab])), [availableTabs]);
   const restoreKey = JSON.stringify([data.layoutKey, initialHistory ?? null]);
@@ -204,13 +207,16 @@ function WorkspaceShellLayout({ data, initialHistory }: WorkspaceShellProps) {
       // The workspace also works when browser preferences are disabled.
     }
     const restored = restoreWorkspaceLayout(saved, allowed, data.initialItemId ?? undefined);
-    if (initialHistory && availableById.has(historyTabId)) {
+    if (initialTask !== undefined && availableById.has(tasksTabId)) {
+      const paneId = listPanes(restored.root).find(pane => pane.tabs.includes(tasksTabId))?.id ?? restored.activePaneId;
+      setLayout(workspaceLayoutReducer(restored, { type: "open-tab", paneId, tabId: tasksTabId }));
+    } else if (initialHistory && availableById.has(historyTabId)) {
       const paneId = restored.activePaneId;
       setHistoryTargets((current) => current[paneId] ? current : { ...current, [paneId]: { focus: initialHistory, request: 0 } });
       setLayout(workspaceLayoutReducer(restored, { type: "open-tab", paneId, tabId: historyTabId }));
     } else setLayout(restored);
     setRestoredKey(restoreKey);
-  }, [availableById, data.initialItemId, data.layoutKey, initialHistory, itemsById, newPathsReady, restoreKey, restoredKey]);
+  }, [availableById, data.initialItemId, data.layoutKey, initialHistory, initialTask, itemsById, newPathsReady, restoreKey, restoredKey]);
 
   useEffect(() => {
     if (!layoutReady) return;

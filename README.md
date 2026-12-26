@@ -11,7 +11,8 @@ Start with a new account in private local review. The separate alpha harness is 
 | Email code signup, sign-in and sign-out | Working locally with PostgreSQL and a protected mail viewer |
 | Identity linking, repository discovery, membership and setup | Controlled GitHub responses. Real consent and installation remain deferred |
 | Product Map and visual history | Installed CLI and real indexing worker with a local test repository and signed webhook replays |
-| Markdown proposals, tasks and team notes | Available in isolated alpha. Connected editing and collaboration remain pending |
+| Tasks and team notes | Connected service and editor checks with local PostgreSQL and controlled GitHub roles |
+| Markdown proposals | Available in isolated alpha. Connected editing remains pending |
 | Messaging and task notifications | Pending |
 | Live provider acceptance | No authorized product repository or outbound mail target. Source-development PRs are tracked separately |
 
@@ -27,6 +28,10 @@ pnpm review
 Open [Nutshell](https://127.0.0.1:3443), choose **Get started**, then **Continue with email**. Request a code for a test address. Open the [local viewer](https://127.0.0.1:3444) in a separate browser profile and enter the key from `.local/account-review/viewer-key.txt`. Check the local certificate fingerprint printed at startup. Keep the key private. No external mail is sent. Stop with `pnpm review:stop` in another terminal.
 
 Accounts persist in an isolated PostgreSQL cluster with no sample data. [Linked account review](nutshell-vault/workflows/LOCAL_SETUP.md#linked-account-review) requires fresh GitHub sign-in after each email login. The first connecting repository administrator becomes Owner. Other users need an invitation and current GitHub read access. Run `node scripts/review.ts verify-linked` with the review service stopped to exercise the two-account flow locally with controlled GitHub responses. The [GitHub-only configuration](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) is separate. Genuine provider testing remains pending.
+
+### Work with teammates
+
+Open **Team tasks** in the indexed workspace. Choose **New task** to enter an assignee, calendar deadline and related product records. Owners and Managers can delegate work. Members can claim their own unassigned tasks. Select **Copy task brief** for the current version, indexed revision and a direct task link. In **Team notes**, write a shared note or checklist. Tasks and notes stay in the workspace database. They never overwrite the source vault's current task.
 
 ### Agent-maintained visual history
 
@@ -63,7 +68,7 @@ The entry page includes a synthetic editor and graph demo. **Open full demo** gi
 
 Run `pnpm alpha:verify` on the dedicated test database. `pnpm alpha:verify --webpack` runs the complete verifier with Next.js's Webpack build. Use this option if Windows runs out of native memory in Turbopack. Run `pnpm alpha:reset` to restore its generated fixture scenario once verification has stopped. `pnpm alpha:stop` stops the interactive web and worker. The [setup guide](nutshell-vault/workflows/LOCAL_SETUP.md) includes Playwright installation and local operations.
 
-The [acceptance ledger](nutshell-vault/runs/ACCEPTANCE.md) records local, simulated-provider, live-provider, and source PR evidence. The configured live GitHub mode supports verified setup, read-only indexed workspaces, reconciliation, signed revocation, and exact-head Checks. Editing, Markdown proposals, and collaboration are available in local-alpha mode. Actual OAuth consent, installation, and disposable GitHub repository operations require the resources and authorization described in the [GitHub setup guide](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately).
+The [acceptance ledger](nutshell-vault/runs/ACCEPTANCE.md) records local, simulated-provider, live-provider, and source PR evidence. The configured live GitHub mode supports verified setup, indexed browsing, reconciliation, signed revocation, and exact-head Checks. Shared tasks and team notes use workspace roles. Markdown editing and proposals are available in local-alpha mode. Actual OAuth consent, installation, and disposable GitHub repository operations require the resources and authorization described in the [GitHub setup guide](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately).
 
 ## Start the first megarun
 

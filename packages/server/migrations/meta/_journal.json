@@ -127,6 +127,13 @@
       "when": 1795651200017,
       "tag": "0017_agent_evidence",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795651200018,
+      "tag": "0018_connected_work",
+      "breakpoints": true
     }
   ]
 }
