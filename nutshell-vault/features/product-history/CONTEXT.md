@@ -35,6 +35,10 @@ Only an exact declaration in an accepted record exposes a connected asset to ord
 
 The [history service](../../../packages/server/src/visual-history.ts) reads up to 100 accepted records per page, newest first, with optional entity filtering and an exclusive prior change ID cursor. It compares full server-owned evidence declarations on the current connection. Missing assets stay unavailable. A null index digest means unverified provenance. The service returns agent names only for matching private records. Each image read rechecks current access and verifies the sanitized bytes.
 
+On each valid publication the worker also compares the Git object IDs, modes and names of files mapped to each entity. A changed set with no new record for that entity marks it for review. Unrelated changes and retries cannot clear a gap. Product Map withholds the preview and the count of matching states while History retains each recorded image. A later record can clear the warning, but its comparison stops at the intervening gap even across a nonvisual explanation.
+
+This comparison covers declared source mappings at observed revisions. It cannot detect edits reverted between observations, an unmapped dependency or changes hidden by a misleading record. Mapping budget exhaustion or a pre-upgrade snapshot without an inventory leaves current previews unavailable. A subsequent indexed revision rebuilds the inventory. The capture itself still has to match the original full source digest.
+
 Fresh user-visible records without evidence or a meaningful nonvisual explanation receive a warning. A placeholder explanation is invalid. Missing evidence does not prevent an otherwise valid proposal. The underlying coverage errors still block acceptance. CLI status reports local cache state and upload receipts. Only the default-branch worker can accept a change.
 
 ## Consequences
@@ -42,6 +46,8 @@ Fresh user-visible records without evidence or a meaningful nonvisual explanatio
 Select a Product Map node on the canvas or keyboard list to inspect its latest change. Choose a state and open **View visual timeline** to compare the selected view with an earlier matching capture. The [visuals panel](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-visuals.tsx) distinguishes a first appearance, incomplete history, missing bytes, unverified evidence and stale images. An unavailable latest image leaves a gap. It never promotes an earlier capture. Enlarge either image or inspect the agent, source revision and original notes. The Memory Graph keeps its separate navigation and data.
 
 Owners manage upload credentials on the repository overview. Store the one-time value privately. Revoke a credential to end uploads or discard a pending image to withdraw a preview. Never put secrets or personal data in a capture.
+
+If the feature pull request is open, include its number with `nutshell change add --pr 23` alongside the other required fields. Repeat `--pr` for additional related proposals in this repository. History displays declared links. The worker still requires default-branch indexing for acceptance.
 
 For abandoned proposals, use **Load more credentials and uploads** to inspect older items. Each page returns up to 30 of each. Discarding is explicit. A repeat request for the same absent image leaves other files alone, including any new upload. An exact accepted declaration protects its image from pending cleanup. If publication and cleanup overlap, a completed acceptance wins over a later discard. There is no age-based deletion.
 
@@ -68,7 +74,7 @@ nutshell change add --id calendar_columns --entity calendar --type changed --imp
 
 Include only masks that exist on the page. Use `nutshell evidence import --ref scene2 --repo-id 8123 --repo review-org/review-project --entity calendar --route /scene/Calendar --state Week --viewport 960x540 --environment controlled --file ../private/scene.png --json` for an image generated outside the browser. Upload it and repeat `--evidence` for additional views. For a justified backend-only change use `--nonvisual "Only the reminder worker changed."` without image references. The generic import has no native engine integration.
 
-Build the offline CLI from a checkout with installed workspace dependencies using `node scripts/pack-cli.ts`. Install `dist/nutshell-cli-0.2.0.tgz` in a separate private directory using `npm install --offline --no-audit --no-fund --ignore-scripts --prefix <directory> "file:<absolute archive path>"`. Run `<directory>/node_modules/.bin/nutshell --version` from the destination repository under Node 24. On Windows use the `.cmd` executable. The package includes Playwright libraries. It does not install browser executables.
+Build the offline CLI from a checkout with installed workspace dependencies using `node scripts/pack-cli.ts`. Install `dist/nutshell-cli-0.3.0.tgz` in a separate private directory using `npm install --offline --no-audit --no-fund --ignore-scripts --prefix <directory> "file:<absolute archive path>"`. Run `<directory>/node_modules/.bin/nutshell --version` from the destination repository under Node 24. On Windows use the `.cmd` executable. The package includes Playwright libraries. It does not install browser executables.
 
 Human review and deployment each require separate evidence. Product events come from repository change records. The [acceptance ledger](../../runs/ACCEPTANCE.md) records graph, history, and media evidence.
 
@@ -77,6 +83,7 @@ Human review and deployment each require separate evidence. Product events come 
 - [SPEC.md](../../../SPEC.md) — cited product requirements.
 - [SYSTEM.md](../../architecture/SYSTEM.md) and [GITHUB_CONTRACT.md](../../architecture/GITHUB_CONTRACT.md) — data and event contracts.
 - [Repository schemas and projection](../../../packages/core/src/repo-snapshot.ts).
+- [Mapped source comparison](../../../packages/server/src/mapped-sources.ts), [current inventory](../../../packages/server/migrations/0027_mapped_sources.sql) and [comparison gaps](../../../packages/server/migrations/0028_history_gaps.sql).
 - [Workspace relationship model](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-graph-model.ts).
 - [Raster validation](../../../packages/server/src/raster.ts), [asset service](../../../packages/server/src/screenshot-assets.ts), and [asset migration](../../../packages/server/migrations/0007_screenshot_assets.sql).
 - [Workspace evidence panel](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-screenshot-evidence.tsx) and [controlled capture verification](../../../scripts/fixture-screenshot-evidence.ts).

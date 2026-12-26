@@ -18,7 +18,7 @@ const after: VisualState = { evidence, status: "matched", agentName: "Calendar u
 
 function event(id: string, visuals: VisualState[] = [after]): VisualEntry {
   return {
-    id, visuals, sourceRevision: id.repeat(40), observedAt: "2026-12-26T05:00:00Z",
+    id, visuals, precedingGaps: [], sourceRevision: id.repeat(40), observedAt: "2026-12-26T05:00:00Z",
     entities: [{ id: "calendar", title: "Calendar", kind: "screen" }],
     change: {
       schema_version: 1, id, entity_ids: ["calendar"], change_type: "changed", summary: "Calendar layout " + id,
@@ -73,6 +73,17 @@ describe("connected visual history", () => {
     expect(unavailable).not.toMatch(/<img|First recorded/);
   });
 
+  it("never bridges a missed source update even across a subsequent nonvisual declaration", () => {
+    const repaired = { ...current, precedingGaps: ["calendar"] };
+    expect(markup(repaired, [repaired, first])).toContain("No reliable baseline");
+    const internal = event("c", []);
+    internal.precedingGaps = ["calendar"];
+    internal.change.nonvisual_reason = "Reminder service";
+    expect(markup(current, [current, internal, first])).toContain("No reliable baseline");
+    const next = event("f");
+    expect(baseline([next, repaired, first], next, after, false)).toMatchObject({ entry: repaired });
+  });
+
   it("requires matching scene, state, size, environment, method and entity", () => {
     for (const change of [{ route: "/day" }, { state: "Week" }, { viewport: { width: 1440, height: 800 } },
       { environment: "other" }, { method: "import" as const }, { entity_id: "settings" }]) {
@@ -102,7 +113,7 @@ describe("connected visual history", () => {
   });
 
   it("retains the latest visual status even when older pages include matched captures", () => {
-    const page: VisualHistory = { status: "current", repositoryName: source.repositoryName, revision: current.sourceRevision,
+    const page: VisualHistory = { status: "current", missingUpdates: [], repositoryName: source.repositoryName, revision: current.sourceRevision,
       entries: [event("f", []), current], truncated: true };
     const older = { ...page, entries: [current, first], truncated: false };
     const all = appendEarlier(page, older);
@@ -110,6 +121,8 @@ describe("connected visual history", () => {
     expect(all?.truncated).toBe(false);
     expect(latestVisualCounts(all!.entries).get("calendar")).toBe(0);
     expect(latestVisualCounts([current, first]).get("calendar")).toBe(1);
+    expect(latestVisualCounts([current, first], ["calendar"]).get("calendar")).toBe(0);
+    expect(latestVisualCounts([current, first], null).size).toBe(0);
     expect(appendEarlier(page, page)).toBeNull();
     expect(appendEarlier(page, { ...older, revision: first.sourceRevision })).toBeNull();
     expect(appendEarlier(page, { ...older, repositoryName: "another/project" })).toBeNull();

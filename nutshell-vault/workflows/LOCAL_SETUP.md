@@ -84,7 +84,7 @@ Use Node 24 and installed workspace dependencies. Install Firefox for review and
 ```powershell
 node scripts/pack-cli.ts
 $install = Join-Path $PWD ('.local/cli-' + [guid]::NewGuid().ToString('N'))
-$archive = (Resolve-Path -LiteralPath 'dist/nutshell-cli-0.2.0.tgz').Path
+$archive = (Resolve-Path -LiteralPath 'dist/nutshell-cli-0.3.0.tgz').Path
 npm.cmd install --offline --ignore-scripts --no-audit --no-fund --prefix $install "file:$archive"
 $env:NUTSHELL_VERIFY_CLI = Join-Path $install 'node_modules/@nutshell/cli/src/main.js'
 node scripts/review.ts verify-visual
@@ -161,7 +161,7 @@ Stop the interactive web and worker before taking a matched database and media b
 
 ### Configure the product runtime separately
 
-The [private review decision](../decisions/2026-12-26-private-providers.md) defines loopback registration, manual sync and external mail isolation. The following describes the separate GitHub-only adapter. Do not expose a public webhook URL. The GitHub-only adapter cannot use either dedicated review database.
+The [private review decision](../decisions/2026-12-26-private-provider-owners.md) defines loopback registration, manual sync and external mail isolation. The following describes the separate GitHub-only adapter. Do not expose a public webhook URL. The GitHub-only adapter cannot use either dedicated review database.
 
 The ordinary web build targets real accounts. The explicit alpha harness supplies both `NUTSHELL_MODE=local-alpha` and `NUTSHELL_DEPLOYMENT=local` for a fixture build. Do not mix these outputs. Rebuild after switching modes, including after `alpha:verify`. The web build inlines only its target, never an App credential. Configuration errors or a mismatched target deny access. A production build alone cannot validate actual GitHub consent.
 

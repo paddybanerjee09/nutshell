@@ -6,6 +6,10 @@ const origin = "https://127.0.0.1:3443";
 const permissions = { metadata: "read", contents: "write", pull_requests: "write" };
 const maxBytes = 64 * 1024;
 
+export function validOrganization(login: string) {
+  return login.length <= 39 && /^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/u.test(login);
+}
+
 export function githubManifest(redirectUrl: string) {
   if (redirectUrl !== "https://127.0.0.1:3445/github/callback") throw new Error("Invalid registration callback.");
   // GitHub enables expiring user tokens by default. Sign-in and installation are separate steps.
@@ -24,6 +28,13 @@ export function githubManifest(redirectUrl: string) {
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function ownerIdentity(owner: unknown) {
+  if (!record(owner) || (owner.type !== "User" && owner.type !== "Organization") ||
+    typeof owner.id !== "number" || !Number.isSafeInteger(owner.id) || owner.id < 1 ||
+    typeof owner.login !== "string" || !owner.login) throw new Error();
+  return { login: owner.login, type: owner.type, identity: owner.type + ":" + owner.id };
 }
 
 // This one-time exchange has no bearer token. Never send a source credential or follow a redirect.
@@ -55,16 +66,21 @@ async function convert(code: string): Promise<unknown> {
   }
 }
 
-export async function exchangeGitHubManifest(code: string): Promise<Record<string, string>> {
+export async function exchangeGitHubManifest(code: string, organization: string | null = null): Promise<Record<string, string>> {
   try {
+    if (organization !== null && !validOrganization(organization)) throw new Error();
     const data = await convert(code);
-    if (!record(data) || !Number.isSafeInteger(data.id) || typeof data.client_id !== "string" ||
+    if (!record(data) || data.public === true || !Number.isSafeInteger(data.id) || typeof data.client_id !== "string" ||
       typeof data.client_secret !== "string" || typeof data.pem !== "string") throw new Error();
+    const owner = ownerIdentity(data.owner);
+    if (organization === null ? owner.type !== "User" :
+      owner.type !== "Organization" || owner.login.toLowerCase() !== organization.toLowerCase()) throw new Error();
     // A disabled webhook may have no secret. Keep signed local replay isolated in that case.
     const webhook = data.webhook_secret ?? randomBytes(32).toString("base64url");
     if (typeof webhook !== "string" || !/^[A-Za-z0-9_.-]+$/u.test(webhook)) throw new Error();
     const settings = {
       GITHUB_APP_ID: String(data.id),
+      GITHUB_APP_OWNER: owner.identity,
       GITHUB_APP_CLIENT_ID: data.client_id,
       GITHUB_APP_CLIENT_SECRET: data.client_secret,
       GITHUB_APP_PRIVATE_KEY: data.pem.replaceAll("\r\n", "\n").trim(),
@@ -82,8 +98,10 @@ export async function verifyGitHubApp(settings: Readonly<Record<string, string |
     if (!record(settings)) throw new Error();
     const app = readGitHubAppSettings(settings);
     const result = await createGitHubAppTransport(app).appRequest("/app");
-    if (!record(result) || result.id !== Number(app.appId) || result.client_id !== app.clientId ||
+    if (!record(result) || result.public === true || result.id !== Number(app.appId) || result.client_id !== app.clientId ||
       typeof result.slug !== "string" || !/^[a-z\d][a-z\d-]{0,99}$/u.test(result.slug)) throw new Error();
+    // The original personal-only wizard did not record an owner. New registrations pin the stable ID across renames.
+    if (settings.GITHUB_APP_OWNER !== undefined && ownerIdentity(result.owner).identity !== settings.GITHUB_APP_OWNER) throw new Error();
     const grants = result.permissions;
     if (!record(grants) || !Object.entries(permissions).every(([key, level]) => grants[key] === level)) throw new Error();
     return { slug: result.slug };

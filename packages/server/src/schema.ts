@@ -6,6 +6,7 @@ import type { WorkspaceRole } from "@nutshell/core/workspace-access";
 import { sql } from "drizzle-orm";
 import { bigint, boolean, customType, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { ScreenshotDeclaration } from "./screenshot-assets.ts";
+import type { MappedSource } from "./mapped-sources.ts";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
 const numericId = (name: string) => bigint(name, { mode: "number" });
@@ -166,6 +167,7 @@ export const githubSnapshot = pgTable("github_snapshot", {
 }, (table) => [primaryKey({ columns: [table.repositoryId, table.connectionEpoch, table.revision, table.schemaVersion, table.policyVersion] })]);
 
 export const githubIndexState = pgTable("github_index_state", {
+  mappedSources: jsonb("mapped_sources").$type<MappedSource[]>(),
   repositoryId: numericId("repository_id").notNull().references(() => githubRepositoryAssociation.repositoryId, { onDelete: "cascade" }),
   connectionEpoch: integer("connection_epoch").notNull(),
   headRevision: text("head_revision").notNull(),
@@ -180,6 +182,7 @@ export const githubIndexState = pgTable("github_index_state", {
 ]);
 
 export const githubAcceptedChange = pgTable("github_accepted_change", {
+  precedingGaps: jsonb("preceding_gaps").$type<string[]>().notNull().default([]),
   repositoryId: numericId("repository_id").notNull().references(() => githubRepositoryAssociation.repositoryId, { onDelete: "cascade" }),
   connectionEpoch: integer("connection_epoch").notNull(),
   id: text("id").notNull(),

@@ -69,10 +69,16 @@ function providers(state: SetupState, token: string) {
     ${state.notice ? `<p role="status">${escapeHtml(state.notice)}</p>` : ""}
     <section>
       <h2>GitHub App${state.github ? " · Verified" : ""}</h2>
-      ${state.github ? "" : `<p>Register a private app under your personal GitHub account. It requests read access to repository metadata
+      ${state.github ? "" : `<p>Register a private app under the account that owns your repository. It requests read access to repository metadata
         and write access to contents and pull requests so you can propose changes for review.</p>`}
       <p>${install}</p>
-      ${state.github ? "" : `<form method="post" action="/github">${token}<button type="submit">Register on GitHub</button></form>`}
+      ${state.github ? "" : `<form method="post" action="/github" autocomplete="off">${token}
+        <label>GitHub organization (optional)<input name="organization" maxlength="39" autocapitalize="none"
+          spellcheck="false" aria-describedby="owner"></label>
+        <small id="owner">Leave blank for your personal account. For a team, enter the organization name from its GitHub URL.
+          Only members of that organization can authorize its private app.</small>
+        <div class="actions"><button type="submit">Register on GitHub</button></div>
+      </form>`}
     </section>
     <section>
       <h2>SMTP email${state.smtp ? " · Verified" : ""}</h2>
@@ -105,14 +111,31 @@ function providers(state: SetupState, token: string) {
     </section>`;
 }
 
-export function setupPage(state: SetupState | null): string {
-  const token = state ? `<input type="hidden" name="csrf" value="${escapeHtml(state.csrf)}">` : "";
+function page(content: string, compact: boolean, token = "") {
   return `<!doctype html>
     <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>GitHub and email setup · Nutshell</title><style>${styles}</style></head>
     <body><header><div><img src="/logo.png" alt="" width="567" height="523"><strong>Nutshell</strong>
-      ${state ? `<form method="post" action="/lock">${token}<button type="submit">Lock setup</button></form>` : ""}
+      ${token ? `<form method="post" action="/lock">${token}<button type="submit">Lock setup</button></form>` : ""}
     </div></header>
-    <main${!state || state.activated ? ' class="compact"' : ""}>${state ? providers(state, token) : unlock()}</main>
+    <main${compact ? ' class="compact"' : ""}>${content}</main>
     </body></html>`;
+}
+
+export function setupPage(state: SetupState | null): string {
+  const token = state ? `<input type="hidden" name="csrf" value="${escapeHtml(state.csrf)}">` : "";
+  return page(state ? providers(state, token) : unlock(), !state || !!state.activated, token);
+}
+
+export function registrationPage(organization: string | null, state: string, manifest: string) {
+  const owner = organization ? `the <strong>${escapeHtml(organization)}</strong> organization` : "your personal account";
+  const prefix = organization ? "/organizations/" + encodeURIComponent(organization) : "";
+  return page(`<h1>Register on GitHub</h1>
+    <p>This private app can only be installed on ${owner}. Review the owner and permissions on GitHub,
+    then return to this browser. Installation and repository selection happen separately.</p>
+    ${organization ? "<p>Register as an organization owner or a manager of all its apps. An owner may need to approve installation.</p>" : ""}
+    <form method="post" action="https://github.com${prefix}/settings/apps/new?state=${escapeHtml(state)}">
+      <input type="hidden" name="manifest" value="${escapeHtml(manifest)}">
+      <div class="actions"><button class="primary">Continue to GitHub</button><a href="/">Change owner</a></div>
+    </form>`, true);
 }

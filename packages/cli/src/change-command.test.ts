@@ -74,6 +74,22 @@ test("authors exactly one record without applying the repository's Git-only cove
   expect(readFileSync(join(cwd, path), "utf8")).toBe(written);
 });
 
+test("previews and records distinct repository PR numbers without accepting malformed links", async () => {
+  const { cwd, output } = scratch();
+  const args = [...addFlags(), "--entity", entity];
+  for (const argsToReject of [["0"], ["-3"], ["2.1"], ["2e3"], ["04"], ["9007199254740992"], ["#42"], ["5", "5"],
+    Array.from({ length: 65 }, (_, index) => String(index + 1))]) {
+    expect(await runChangeCommand([...args, ...argsToReject.flatMap(number => ["--pr", number])], cwd)).toBe(1);
+    expect(output()).toMatchObject({ ok: false });
+  }
+  const linked = [...args, "--pr", "13", "--pr", "27"];
+  expect(await runChangeCommand([...linked, "--preview"], cwd)).toBe(0);
+  expect(output().change.pull_request_numbers).toEqual([13, 27]);
+  expect(existsSync(join(cwd, record(change)))).toBe(false);
+  expect(await runChangeCommand(linked, cwd)).toBe(0);
+  expect(JSON.parse(readFileSync(join(cwd, record(change)), "utf8")).pull_request_numbers).toEqual([13, 27]);
+});
+
 test("rejects placeholders, user-visible changes without entities, and unknown or archived references", async () => {
   const { cwd, output } = scratch({ archivedMemory: true });
   const cases = [

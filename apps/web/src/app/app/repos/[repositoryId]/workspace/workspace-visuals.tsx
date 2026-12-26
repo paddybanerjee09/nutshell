@@ -114,7 +114,13 @@ export function MapVisual({ repositoryId, entityId, fetchEntity, onOpenHistory }
     {(!resource || resource.state === "loading") && <p role="status">Loading visual state…</p>}
     {resource?.state === "unavailable" && <p role="status">Visual history unavailable.</p>}
     {resource?.state === "outdated" && <p role="status">The index changed. Reload the workspace.</p>}
-    {data && <LatestVisual key={latest?.id} repositoryId={repositoryId} entityId={entityId} entry={latest} truncated={data.truncated} />}
+    {data && (data.status !== "current"
+      ? <p role="status">The index is out of date. Sync this repository to check the latest state.</p>
+      : data.missingUpdates === null
+        ? <p role="status">Source comparison unavailable. Earlier captures are in History.</p>
+        : data.missingUpdates.includes(entityId)
+          ? <p role="status"><strong>Source needs review.</strong> Ask your coding agent to check the mapped files and record the change. Earlier captures are in History.</p>
+          : <LatestVisual key={latest?.id} repositoryId={repositoryId} entityId={entityId} entry={latest} truncated={data.truncated} />)}
     <div className="workspace-graph-detail-actions">
       <button type="button" onClick={() => onOpenHistory(entityId, latest?.id)}>View visual timeline</button>
     </div>

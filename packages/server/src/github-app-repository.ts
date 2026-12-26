@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { agentSourceDigest } from "@nutshell/core/agent-source";
+import { trackedPath } from "@nutshell/core/snapshot";
 import { z } from "zod";
 import { GitHubTransportError, type GitHubAppTransport, type GitHubInstallationPermissions } from "./github-app-transport.ts";
 
@@ -24,10 +25,7 @@ const gitBranch = z.string().min(1).max(255).refine((value) => value.isWellForme
 export function isGitHubBranch(value: unknown): value is string {
   return gitBranch.safeParse(value).success;
 }
-const treePath = z.string().min(1).max(512).refine((value) => value.isWellFormed()
-  && !/[\\:<>"|?*[\]{}\p{Cc}]|%(?:00|2e|2f|5c)/iu.test(value)
-  && value.split("/").length <= 32
-  && value.split("/").every((segment) => segment && !/[. ]$/u.test(segment) && !/^(?:\.git|git~1)$/iu.test(segment)));
+const treePath = trackedPath.refine(value => value.split("/").length <= 32);
 
 const account = z.object({ id: numericId, login });
 const appIdentity = z.object({ id: numericId, slug: z.string().regex(/^[a-z\d][a-z\d-]{0,99}$/u) });
@@ -86,7 +84,10 @@ export function isGitHubRepositoryAdmin(access: GitHubRepositoryAccess): boolean
 }
 
 export type GitHubConnectionCandidate = { repositoryId: number; installationId: number; owner: string; name: string };
-type GitHubImmutableTree = { treeSha: string; sourceDigest?: string; paths: readonly string[]; files: readonly { path: string; body: string }[] };
+type GitHubImmutableTree = {
+  treeSha: string; sourceDigest?: string; paths: readonly string[]; files: readonly { path: string; body: string }[];
+  sources?: readonly TrackedTreeEntry[];
+};
 type TrackedTreeEntry = z.infer<typeof treeEntry>;
 type GitHubPullTarget = { pullNumber: number; expectedHead: string; expectedBase?: string };
 type GitHubCheckInput = GitHubPullTarget & { conclusion: "success" | "failure"; summary: string; externalId?: string };
@@ -370,13 +371,15 @@ export function createGitHubAppRepository(transport: GitHubAppTransport) {
     return { treeSha: tree.sha, tracked, files };
   }
 
-  async function readImmutableTree(identity: GitHubRepositoryIdentity, revisionInput: string, callerSignal?: AbortSignal): Promise<GitHubImmutableTree> {
+  async function readImmutableTree(identity: GitHubRepositoryIdentity, revisionInput: string, callerSignal?: AbortSignal,
+    includeSources = false): Promise<GitHubImmutableTree> {
     const revision = parseInput(objectId, revisionInput);
     const timeout = AbortSignal.timeout(120_000);
     const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout;
     const { base } = await verifyInstallationRepository(identity, signal);
     const { treeSha, tracked, files } = await readVerifiedTree(identity, base, revision, signal, new Map());
-    return { treeSha, sourceDigest: agentSourceDigest(tracked), paths: tracked.map(({ path }) => path), files };
+    return { treeSha, sourceDigest: agentSourceDigest(tracked), paths: tracked.map(({ path }) => path), files,
+      ...(includeSources ? { sources: tracked } : {}) };
   }
 
   async function observePull(identity: GitHubRepositoryIdentity, base: string, pullNumber: number, signal?: AbortSignal) {

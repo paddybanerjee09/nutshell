@@ -190,6 +190,20 @@
       "when": 1795651200026,
       "tag": "0026_mail_acceptance",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795651200027,
+      "tag": "0027_mapped_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795651200028,
+      "tag": "0028_history_gaps",
+      "breakpoints": true
     }
   ]
 }

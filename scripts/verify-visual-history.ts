@@ -208,7 +208,8 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
       await run(["change", "add", "--id", ref, "--entity", "calendar", "--type", index ? "changed" : "added",
         "--summary", index ? "Group calendar events into weekday columns." : "Show the studio calendar as a daily agenda.",
         "--impact", "user_visible", "--technical-summary", "Use a CSS grid for the calendar " + ref + " layout.",
-        "--rationale", "Let the studio plan the week from a shared calendar.", "--memory", note, "--evidence", ref]);
+        "--rationale", "Let the studio plan the week from a shared calendar.", "--memory", note, "--evidence", ref,
+        "--pr", index ? "82" : "81"]);
       const metadata = await commit("Describe calendar " + ref, ".nutshell/changes/" + ref + ".json");
       await run(["validate", "--base", base, "--head", metadata]);
       assert.equal(await publish(index === 0 ? "manual" : "restart"), metadata);
@@ -237,6 +238,7 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
   await run(["impact", "--base", base, "--head", current]);
   await run(["validate", "--base", base, "--head", current]);
   await publish("push");
+  assert.deepEqual((await history("?entity=calendar")).missingUpdates, []);
   assert.equal((await history()).entries[0]?.change.nonvisual_reason, "Only the reminder worker changed.");
   assert.equal((await history("?before=columns&entity=calendar")).entries[0]?.id, "agenda");
   console.log("Verified queued replay, publication on the first attempt after restart, private image access and original notes.");
@@ -271,12 +273,76 @@ export async function verifyVisualHistory(owner: Page, reader: Page,
   assert.equal(await owner.evaluate(() => document.documentElement.dataset.mappingCopied), text);
   await checkWidth(owner);
   await owner.setViewportSize({ width: 1440, height: 900 });
+  stage("manual reconciliation of an unrecorded calendar edit");
+  write("calendar.html", calendar(true).replace("December 2026", "January 2027"));
+  await commit("Update the calendar without an agent", "calendar.html");
+  await publish("manual");
+  const missed = await history("?entity=calendar");
+  assert.deepEqual(missed.missingUpdates, ["calendar"]);
+  assert.deepEqual(missed.entries.map(event => event.id), ["columns", "agenda"]);
+  assert.deepEqual((await history("?entity=reminders")).missingUpdates, []);
+  await reader.goto(repo + "/workspace");
+  await reader.locator('.workspace-shell[aria-busy="false"]').waitFor();
+  await openCalendarMap(reader, stage);
+  await reader.getByText("Source needs review.", { exact: true }).waitFor();
+  assert.equal(await reader.locator(".workspace-graph-details .evidence-thumbnail").count(), 0);
+  await reader.setViewportSize({ width: 320, height: 740 });
+  await checkWidth(reader);
+  await reader.screenshot({ path: join(directory, "missed-update.png") });
+  await button(reader, "View visual timeline").press("Enter");
+  await reader.getByText("Source needs review. These captures describe earlier revisions.").waitFor();
+  await reader.getByRole("button", { name: /^Enlarge After/, disabled: false }).waitFor();
+  await checkWidth(reader);
+  await reader.setViewportSize({ width: 1440, height: 900 });
+  await reader.goto(repo);
+  stage("record a fresh agent import after the missed update");
+  const updated = calendar(true).replace("December 2026", "February 2027");
+  write("calendar.html", updated);
+  const repairedSource = await commit("Move the calendar into February", "calendar.html");
+  // Import a screenshot from a separate, offline rendering context. No user
+  // session, real desktop, external page or repository-supplied script.
+  const offline = await reader.context().browser()!.newContext({ viewport: { width: 960, height: 540 },
+    offline: true, javaScriptEnabled: false });
+  const image = join(directory, "february.png");
+  try {
+    const page = await offline.newPage();
+    await page.setContent(updated);
+    await page.screenshot({ path: image, mask: [page.locator("[data-nutshell-mask]")] });
+  } finally { await offline.close(); }
+  const imported = ["evidence", "import", "--ref", "february", "--repo-id", "8123", "--repo", name,
+    "--entity", "calendar", "--route", "/calendar", "--state", "Week", "--viewport", "960x540",
+    "--environment", "controlled", "--file", image];
+  assert.equal((await run([...imported, "--preview"])).preview, true);
+  assert.equal((await run(imported)).capture.source_revision, repairedSource);
+  const february = (await run(["evidence", "upload", "--ref", "february"], token)).evidence;
+  assert.equal(february.method, "import");
+  await run(["change", "add", "--id", "february", "--entity", "calendar", "--type", "changed",
+    "--summary", "Show February in the weekly calendar.", "--impact", "user_visible",
+    "--technical-summary", "Update the calendar month heading.", "--rationale", "Plan the studio schedule for February.",
+    "--memory", note, "--evidence", "february", "--pr", "84"]);
+  const recorded = await commit("Record the February calendar", ".nutshell/changes/february.json");
+  await run(["validate", "--base", current, "--head", recorded]);
+  await publish("manual");
+  const repaired = await history("?entity=calendar");
+  assert.deepEqual(repaired.missingUpdates, []);
+  assert.deepEqual(repaired.entries.map(entry => entry.id), ["february", "columns", "agenda"]);
+  assert.ok(repaired.entries[0]?.precedingGaps.includes("calendar"));
+  assert.equal(repaired.entries[0]?.visuals[0]?.status, "matched");
+  assert.equal(repaired.entries[0]?.visuals[0]?.evidence.asset_id, february.asset_id);
+  await reader.goto(repo + "/workspace");
+  await reader.locator('.workspace-shell[aria-busy="false"]').waitFor();
+  await openCalendarMap(reader, stage);
+  await reader.locator(".workspace-graph-details .evidence-thumbnail:enabled").waitFor();
+  await button(reader, "View visual timeline").click();
+  await reader.getByText(/No reliable baseline/).waitFor();
+  assert.equal(await reader.getByRole("button", { name: /^Enlarge Before/ }).count(), 0);
+  await reader.goto(repo);
   await owner.reload();
   console.log("Passed installed CLI capture, retry, indexing, signed redelivery, Product Map preview and visual comparison.");
   return api + "/evidence/" + refs[0];
 }
 
-async function checkVisualPages(reader: Page, directory: string, stage: (name: string) => void) {
+async function openCalendarMap(reader: Page, stage: (name: string) => void) {
   stage("Product Map palette");
   await reader.keyboard.press("Control+P");
   const palette = reader.getByRole("dialog", { name: "Command palette" });
@@ -284,8 +350,14 @@ async function checkVisualPages(reader: Page, directory: string, stage: (name: s
   await palette.getByRole("option", { name: "Product Map", exact: true }).click();
   stage("Product Map selection");
   const map = reader.getByRole("region", { name: "Product Map", exact: true });
-  await map.getByRole("button", { name: "List view", exact: true }).click();
+  if (!await map.getByRole("list", { name: "Graph nodes" }).isVisible()) {
+    await map.getByRole("button", { name: "List view", exact: true }).click();
+  }
   await map.getByRole("list", { name: "Graph nodes" }).getByRole("button", { name: "Calendar", exact: true }).click();
+}
+
+async function checkVisualPages(reader: Page, directory: string, stage: (name: string) => void) {
+  await openCalendarMap(reader, stage);
   stage("Product Map preview");
   await reader.locator(".workspace-graph-details .evidence-thumbnail:enabled").waitFor();
   await checkWidth(reader);
@@ -293,6 +365,7 @@ async function checkVisualPages(reader: Page, directory: string, stage: (name: s
   stage("historical visual comparison");
   await button(reader, "View visual timeline").click();
   await reader.getByRole("heading", { name: "Visual comparison" }).waitFor();
+  assert.equal(await reader.getByRole("link", { name: "#82", exact: true }).getAttribute("href"), "https://github.com/" + name + "/pull/82");
   stage("historical image loading");
   await reader.getByRole("button", { name: /^Enlarge Before/, disabled: false }).waitFor();
   await reader.screenshot({ path: join(directory, "comparison.png") });

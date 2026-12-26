@@ -2,7 +2,7 @@
 id: decision-private-integration-review
 date: "2026-12-25"
 status: superseded
-superseded_by: nutshell-vault/decisions/2026-12-26-private-providers.md
+superseded_by: nutshell-vault/archive/2026-12-26-private-providers.md
 tags: [decision, integration, github, email, privacy]
 decision_key: integration.private-review
 ---

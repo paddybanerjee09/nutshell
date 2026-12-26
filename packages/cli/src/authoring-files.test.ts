@@ -43,9 +43,11 @@ describe("guarded repository authoring", () => {
     write(root, "AGENTS.md", owner);
     write(root, "README.md", "# Existing README\r\n");
     write(root, "src/binary.dat", Buffer.alloc(512 * 1024, 255));
+    write(root, "src/app/(studio)/[projectId]/page.tsx", Buffer.from([255]));
     write(root, "unmanaged.md", Buffer.from([255]));
     expect(readAuthoringTree(root)).toEqual(new Map([
       ["AGENTS.md", owner], ["README.md", "# Existing README\r\n"], ["src/binary.dat", ""],
+      ["src/app/(studio)/[projectId]/page.tsx", ""],
     ]));
     expect(missingAuthoringDirectories(root, ["nutshell-vault/decisions", "nutshell-vault/archive"]))
       .toEqual(["nutshell-vault/archive", "nutshell-vault/decisions"]);
@@ -70,6 +72,7 @@ describe("guarded repository authoring", () => {
     const badEdits = [
       { path: "../AGENTS.md", body: "x" },
       { path: "nutshell-vault/.git/new.md", body: "x" },
+      { path: "nutshell-vault/[id]/new.md", body: "x" },
       { path: "nutshell-vault/%2e%2e/new.md", body: "x" },
       { path: ".nutshell/changes/CON.json", body: "x" },
       { path: ".nutshell/changes/existing.json", body: "x" },

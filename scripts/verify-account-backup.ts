@@ -48,16 +48,21 @@ export async function verifyPushReceipt(directory: string, id: string, revision:
 export async function verifyAccountBackup(directory: string, visual = false): Promise<void> {
   const { check, password } = verificationCluster(directory);
   const expected = visual ? `
-      (SELECT count(*) = 2 AND bool_and(encode(sha256(bytes), 'hex') = evidence->>'sha256')
+      (SELECT count(*) = 3 AND bool_and(encode(sha256(bytes), 'hex') = evidence->>'sha256')
         FROM public.agent_image WHERE repository_id = 8123)
-      AND (SELECT count(*) = 4 FROM public.github_accepted_change WHERE repository_id = 8123)
-      AND (SELECT count(*) = 3 AND count(DISTINCT revision) = 3 AND count(*) FILTER (WHERE source = 'webhook') = 2
+      AND (SELECT count(*) = 5 FROM public.github_accepted_change WHERE repository_id = 8123)
+      AND (SELECT count(*) = 5 AND count(DISTINCT revision) = 5 AND count(*) FILTER (WHERE source = 'webhook') = 2
+        AND count(*) FILTER (WHERE source = 'reconcile') = 3
         AND bool_and(status = 'published' AND processed_at IS NOT NULL)
         FROM public.github_push_delivery WHERE repository_id = 8123)
-      AND (SELECT count(DISTINCT c.id) = 2 FROM public.github_accepted_change c
+      AND EXISTS (SELECT 1 FROM public.github_index_state WHERE repository_id = 8123
+        AND mapped_sources @> '[{"id":"calendar","gap":false}]'::jsonb)
+      AND EXISTS (SELECT 1 FROM public.github_accepted_change WHERE repository_id = 8123
+        AND id = 'february' AND preceding_gaps @> '["calendar"]'::jsonb)
+      AND (SELECT count(DISTINCT c.id) = 3 FROM public.github_accepted_change c
         JOIN public.agent_image i ON c.repository_id = i.repository_id AND c.connection_epoch = i.connection_epoch
           AND c.payload->'evidence' @> jsonb_build_array(i.evidence)
-        WHERE c.repository_id = 8123 AND c.id IN ('agenda','columns') AND c.source_digest = i.evidence->>'source_digest')
+        WHERE c.repository_id = 8123 AND c.id IN ('agenda','columns','february') AND c.source_digest = i.evidence->>'source_digest')
       AND (SELECT count(*) = 1 AND bool_and(role = 'owner') FROM public.repository_membership
         WHERE repository_id = 8123 AND active)
       AND (SELECT count(*) = 1 AND bool_and(role = 'owner' AND github_id = '7103') FROM public.repository_membership

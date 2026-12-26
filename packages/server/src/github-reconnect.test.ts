@@ -92,12 +92,15 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("explicit GitHub reconnect 
       await db.update(repository).set({ active: false }).where(selected);
       return { ...input, connectionEpoch: (await state()).connectionEpoch };
     }
-    return { service, input, candidate, verify, admin, result, disconnect, revokeInstallation, state };
+    function reinstallWithoutWebhook() {
+      candidate.installationId = ++nextId;
+      admin.identity = { ...admin.identity, installationId: candidate.installationId };
+      return { ...input, installationId: candidate.installationId, connectionEpoch: 1 };
+    }
+    return { service, input, candidate, verify, admin, result, disconnect, revokeInstallation, reinstallWithoutWebhook, state };
   }
 
-  it("keeps discovery and ordinary connect read-only on a disabled repository and starts a clean Owner workspace", async () => {
-    const { service, input, result, candidate, disconnect, state } = await connected();
-    const { repositoryId } = input;
+  async function populate({ repositoryId, owner: login, name }: { repositoryId: number; owner: string; name: string }) {
     const prior = { repositoryId, connectionEpoch: 1 };
     const member = { repositoryId, userId: second.userId, githubId: second.githubId, role: "manager" as const };
     await db.insert(membership).values(member);
@@ -106,9 +109,16 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("explicit GitHub reconnect 
     await db.insert(teamTask).values({ ...prior, id: taskId, creatorId: owner.userId, assigneeId: owner.userId, title: "Private task" });
     await db.insert(taskNotification).values({ ...prior, taskId, userId: owner.userId, taskVersion: 1, kind: "assigned" });
     const agent = await db.transaction(tx => issueAgent({ ...prior, tx, userId: owner.userId, githubId: owner.githubId,
-      role: "owner", repositoryName: candidate.owner + "/" + candidate.name }, "Capture", 1));
+      role: "owner", repositoryName: login + "/" + name }, "Capture", 1));
     if (!agent) throw new Error("Missing test agent.");
     expect(await findAgentOwner(db, repositoryId, agent.token)).toMatchObject({ userId: owner.userId });
+    return { agent, taskId };
+  }
+
+  it("keeps discovery and ordinary connect read-only on a disabled repository and starts a clean Owner workspace", async () => {
+    const { service, input, result, candidate, disconnect, state } = await connected();
+    const { repositoryId } = input;
+    const { agent, taskId } = await populate(candidate);
     const request = await disconnect();
     expect(await service.list(owner)).toMatchObject({ candidates: [{ ...candidate, reconnectEpoch: request.connectionEpoch }] });
     const visible = await service.list(second);
@@ -143,6 +153,59 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("explicit GitHub reconnect 
     expect(await db.select().from(workspaceAudit).where(and(eq(workspaceAudit.repositoryId, repositoryId),
       eq(workspaceAudit.action, "reconnect")))).toMatchObject([{ connectionEpoch: current.connectionEpoch,
       actorGithubId: owner.githubId, targetGithubId: owner.githubId, role: "owner" }]);
+  });
+
+  it("recovers only the selected repository after a reinstall without a revocation webhook", async () => {
+    const { service, input, candidate, reinstallWithoutWebhook, state, result, admin, verify } = await connected();
+    const sibling = await connected(input.installationId);
+    const { repositoryId } = input;
+    const { agent, taskId } = await populate(candidate);
+    const before = await state();
+    const other = await sibling.state();
+    const unchanged = await service.list(owner);
+    if (unchanged.status !== "ready") throw new Error("Missing GitHub candidates.");
+    expect(unchanged.candidates).toEqual([candidate]);
+    const request = reinstallWithoutWebhook();
+    expect(await service.list(owner)).toMatchObject({ candidates: [{ ...candidate, reconnectEpoch: before.connectionEpoch }] });
+    const visible = await service.list(second);
+    if (visible.status !== "ready") throw new Error("Missing GitHub candidates.");
+    expect(visible.candidates).toEqual([candidate]);
+    expect(await service.connect(owner, request)).toEqual(conflict);
+    expect(await service.reconnect(second, request)).toEqual(conflict);
+    verify.mockResolvedValueOnce({ ...admin, canConfigure: false });
+    expect(await service.reconnect(owner, request)).toEqual(denied);
+    for (const change of [{ ownerId: 51 }, { nodeId: randomUUID() }]) {
+      verify.mockResolvedValueOnce({ ...admin, identity: { ...admin.identity, ...change } });
+      expect(await service.reconnect(owner, request)).toEqual(conflict);
+    }
+    expect(await state()).toEqual(before);
+    expect(await db.select().from(installation).where(eq(installation.id, request.installationId))).toEqual([]);
+    expect(await findAgentOwner(db, repositoryId, agent.token)).toMatchObject({ userId: owner.userId });
+
+    expect(await service.reconnect(owner, request)).toEqual(result);
+    expect(await state()).toMatchObject({ active: true, installationId: request.installationId, connectionEpoch: before.connectionEpoch + 2 });
+    expect(await sibling.state()).toEqual(other);
+    expect(await db.select().from(membership).where(and(eq(membership.repositoryId, repositoryId), eq(membership.active, true))))
+      .toMatchObject([{ userId: owner.userId, role: "owner" }]);
+    expect(await db.select().from(workspaceOffer).where(eq(workspaceOffer.repositoryId, repositoryId))).toEqual([]);
+    expect(await db.select().from(agentCredential).where(eq(agentCredential.id, agent.id)))
+      .toMatchObject([{ revokedAt: expect.any(Date) }]);
+    expect(await db.select().from(taskNotification).where(eq(taskNotification.taskId, taskId)))
+      .toMatchObject([{ hidden: true, mail: "cancelled" }]);
+    expect(await service.reconnect(owner, request)).toEqual(conflict);
+    expect(await service.connect(second, request)).toEqual(denied);
+  });
+
+  it("refuses a replacement when the old installation is revoked during GitHub verification", async () => {
+    const { service, input, admin, verify, reinstallWithoutWebhook, revokeInstallation, state } = await connected();
+    const request = reinstallWithoutWebhook();
+    verify.mockImplementationOnce(async () => {
+      await revokeInstallation();
+      return admin;
+    });
+    expect(await service.reconnect(owner, request)).toEqual(conflict);
+    expect(await state()).toMatchObject({ installationId: input.installationId, connectionEpoch: request.connectionEpoch + 1 });
+    expect(await db.select().from(installation).where(eq(installation.id, request.installationId))).toEqual([]);
   });
 
   it("restores an installation only for the selected repository, invalidating stale sibling confirmations", async () => {

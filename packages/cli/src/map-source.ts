@@ -1,4 +1,4 @@
-import { literalPath } from "@nutshell/core/snapshot";
+import { trackedPath } from "@nutshell/core/snapshot";
 import { readGit, resolveCommit, unpackUtf8 } from "./vault-files.ts";
 
 // Never reflect arbitrary tree names, credentials, dotfiles or shell syntax to an
@@ -11,8 +11,14 @@ export function safeMapLabel(value: string) {
 }
 
 export function isMappingPath(path: string): boolean {
-  return literalPath.safeParse(path).success && path.split("/").length <= 32 &&
-    path.split("/").every(part => safeMapLabel(part) && !omitted.test(part)) &&
+  return trackedPath.safeParse(path).success && path.split("/").length <= 32 &&
+    path.split("/").every(part => {
+      // Inspect the name inside a validated parameter or a route group, so
+      // [token], [[...auth]] and (private) still fail the ordinary filters.
+      const label = part.startsWith("[") ? part.replace(/^\[\[?(?:\.\.\.)?|\]\]?/gu, "")
+        : part.replace(/^\((\w[\w-]*)\)$/u, "$1");
+      return safeMapLabel(label) && !omitted.test(label);
+    }) &&
     !/^(?:nutshell-vault\/|(?:AGENTS|SPEC|README)\.md$)/iu.test(path) &&
     !/(?:^|\.)(?:test|spec|stories|generated|min|bundle|pem|key|p12|pfx|jks|crt|der|csr|kdbx|keystore|sqlite|db|bak|dump)(?:\.|$)/iu.test(path);
 }

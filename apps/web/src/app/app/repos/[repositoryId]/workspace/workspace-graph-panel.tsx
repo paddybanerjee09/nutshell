@@ -55,7 +55,7 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen, onOpenHistory 
   const historyData = resource?.state === "ready" && "repositoryName" in resource.data ? resource.data : null;
   const counts = useMemo(() => {
     if (!historyData) return undefined;
-    const values = latestVisualCounts(historyData.entries);
+    const values = latestVisualCounts(historyData.entries, historyData.status === "current" ? historyData.missingUpdates : null);
     const byNode = new Map<string, number>();
     for (const [id, count] of values) byNode.set("entity:" + id, count);
     return byNode;
@@ -140,6 +140,7 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen, onOpenHistory 
             <li key={node.id}>
               <button type="button" aria-label={mode === "memory" ? node.path ?? node.title : node.title}
                 aria-pressed={selected?.id === node.id} tabIndex={listEntrance === node.id ? 0 : -1}
+                aria-description={counts?.has(node.id) ? visualCountText(counts.get(node.id)!) : undefined}
                 onClick={() => setSelectedId(node.id)} onKeyDown={(event) => moveListFocus(event, index)}>
                 <span>{node.title}</span>
                 <small>{mode === "memory" ? node.path : node.kindLabel ?? displayName(node.kind)}

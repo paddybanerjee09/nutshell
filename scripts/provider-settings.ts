@@ -22,12 +22,19 @@ export function providerDirectory() {
 }
 
 function validate(provider: Provider, data: unknown) {
-  const keys: readonly string[] = providerFields[provider];
-  if (!data || typeof data !== "object" || Array.isArray(data) || Object.keys(data).length !== keys.length ||
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid provider settings.");
+  const keys = provider === "github" && Object.hasOwn(data, "GITHUB_APP_OWNER")
+    ? [...providerFields.github, "GITHUB_APP_OWNER"] : providerFields[provider];
+  if (Object.keys(data).length !== keys.length ||
     !keys.every(key => Object.hasOwn(data, key) && typeof Reflect.get(data, key) === "string")) throw new Error("Invalid provider settings.");
   const settings = data as Record<string, string>;
   if (provider === "smtp") readSmtpSettings(settings);
-  else readGitHubAppSettings(settings);
+  else {
+    if (settings.GITHUB_APP_OWNER !== undefined && !/^(?:Organization|User):[1-9]\d{0,15}$/u.test(settings.GITHUB_APP_OWNER)) {
+      throw new Error("Invalid GitHub App owner.");
+    }
+    readGitHubAppSettings(settings);
+  }
   return settings;
 }
 
@@ -57,5 +64,6 @@ export async function checkedProviders() {
   if (!github || !smtp) throw new Error("Complete private provider setup first.");
   await verifyGitHubApp(github);
   await verifySmtp(readSmtpSettings(smtp));
+  delete github.GITHUB_APP_OWNER;
   return { ...github, ...smtp, NUTSHELL_LINKED_REVIEW: "1", NUTSHELL_PROVIDER_REVIEW: "1" };
 }
