@@ -1,5 +1,6 @@
 import type { AgentEvidence, RepositoryChange, RepositoryProjection } from "@nutshell/core/snapshot";
 import type { TeamNoteContent } from "@nutshell/core/team-note-content";
+import { teamTaskStatuses } from "@nutshell/core/team-search";
 import { mailStates, taskEventKinds } from "@nutshell/core/task-notifications";
 import { roomKinds } from "@nutshell/core/messaging";
 import type { WorkspaceRole } from "@nutshell/core/workspace-access";
@@ -439,7 +440,7 @@ export const fixtureDraftProposal = pgTable("fixture_draft_proposal", {
   foreignKey({ columns: [table.repositoryId, table.mergedRevision], foreignColumns: [fixtureTree.repositoryId, fixtureTree.revision] }),
 ]);
 
-export const teamTaskStatuses = ["todo", "in_progress", "blocked", "done"] as const;
+export { teamTaskStatuses };
 
 export const teamTask = pgTable("team_task", {
   id: uuid("id").primaryKey(),
@@ -459,7 +460,7 @@ export const teamTask = pgTable("team_task", {
   version: integer("version").notNull().default(1),
   createdAt: time("created_at").notNull().defaultNow(),
   updatedAt: time("updated_at").notNull().defaultNow(),
-}, (table) => [index("team_task_scope_idx").on(table.repositoryId, table.connectionEpoch, table.updatedAt, table.id)]);
+}, (table) => [index("team_task_scope_idx").on(table.repositoryId, table.connectionEpoch, table.updatedAt.desc(), table.id)]);
 
 function recipientScope() {
   return {
@@ -553,7 +554,7 @@ export const teamNote = pgTable("team_note", {
   version: integer("version").notNull().default(1),
   createdAt: time("created_at").notNull().defaultNow(),
   updatedAt: time("updated_at").notNull().defaultNow(),
-}, (table) => [index("team_note_scope_idx").on(table.repositoryId, table.connectionEpoch, table.updatedAt, table.id)]);
+}, (table) => [index("team_note_scope_idx").on(table.repositoryId, table.connectionEpoch, table.updatedAt.desc(), table.id)]);
 
 export const screenshotAsset = pgTable("screenshot_asset", {
   id: text("id").primaryKey(),
