@@ -13,8 +13,8 @@ import { createGitHubLiveOnboarding } from "./github-live-onboarding.ts";
 import { acceptLiveRevocation } from "./github-live-revocation.ts";
 import { acceptLivePush, checkLiveSyncDatabase, processNextLivePush, requestGitHubReconciliation } from "./github-live-sync.ts";
 import {
-  closeRuntime, connectGitHubRepository, getAuth, getSession, listGitHubConnections, listRepositories, openGitHubSetup, readGitHubSetup,
-  readGitHubWorkspace,
+  changeWorkspaceAccess, closeRuntime, connectGitHubRepository, getAuth, getSession, getWorkspaceAccess, listGitHubConnections,
+  listRepositories, listWorkspaceInvites, openGitHubSetup, readGitHubSetup, readGitHubWorkspace,
 } from "./runtime.ts";
 import { account, session, user } from "./schema.ts";
 import { migrateLiveDatabase } from "./setup.ts";
@@ -46,6 +46,108 @@ function controlledRuntimeAdapter() {
     readPullRequestComparison, publishPullRequestCheck };
 }
 
+type WorkspaceSession = { headers: Headers; token: string; githubId: number };
+
+async function proveWorkspaceMembership(adapter: ReturnType<typeof controlledRuntimeAdapter>, owner: WorkspaceSession, reader: WorkspaceSession) {
+  const repositoryId = String(connection.repositoryId);
+  const ownerId = String(owner.githubId);
+  const githubId = String(reader.githubId);
+  const ownerAccess = () => getWorkspaceAccess(owner.headers, repositoryId);
+  const readerAccess = () => getWorkspaceAccess(reader.headers, repositoryId);
+  const invite = (role: "manager" | "member" | "viewer") =>
+    changeWorkspaceAccess(owner.headers, repositoryId, { action: "invite", githubId, role });
+  const pending = () => listWorkspaceInvites(reader.headers);
+  const accept = (id: string) => changeWorkspaceAccess(reader.headers, repositoryId, { action: "accept", id });
+  const ok = { status: "ok" };
+  const denied = { status: "denied" };
+  let readerGrant: "read" | "admin" | null = null;
+  adapter.verifyCurrentUserAccess.mockImplementation(async (token, installationId, id): Promise<GitHubRepositoryAccess | null> => {
+    if (installationId !== connection.installationId || id !== connection.repositoryId) return null;
+    if (token !== owner.token && (token !== reader.token || !readerGrant)) return null;
+    const admin = token === owner.token || readerGrant === "admin";
+    return { identity, userId: token === owner.token ? owner.githubId : reader.githubId, role: admin ? "admin" : "read",
+      canRead: true, canWrite: admin, canConfigure: admin };
+  });
+
+  expect(await ownerAccess()).toEqual({ githubId: ownerId, githubAdmin: true, role: "owner", members: [{ githubId: ownerId, role: "owner" }],
+    invites: [], transfer: null });
+  expect(await invite("manager")).toEqual(denied);
+  expect((await ownerAccess())?.invites).toEqual([]);
+  readerGrant = "admin";
+  const checksBeforeTransfer = adapter.verifyCurrentUserAccess.mock.calls.length;
+  expect(await changeWorkspaceAccess(owner.headers, repositoryId, { action: "transfer", githubId })).toEqual(denied);
+  // Only the Owner is verified. A non-member's stored grant must never be used for a transfer.
+  expect(adapter.verifyCurrentUserAccess.mock.calls.slice(checksBeforeTransfer)).toHaveLength(1);
+  readerGrant = "read";
+  expect(await readerAccess()).toBeNull();
+  expect(await invite("manager")).toEqual(ok);
+  const [offer] = await pending();
+  expect(offer).toEqual({ repositoryId, repositoryName: `${identity.owner}/${identity.name}`, githubId, role: "manager",
+    id: expect.any(String), expiresAt: expect.any(String) });
+  expect(await listWorkspaceInvites(owner.headers)).toEqual([]);
+  expect(await changeWorkspaceAccess(owner.headers, repositoryId, { action: "accept", id: offer!.id })).toEqual(denied);
+  expect(await listRepositories(reader.headers)).toEqual([]);
+  expect(await readerAccess()).toBeNull();
+  adapter.verifyCurrentUserAccess.mockRejectedValueOnce(new Error("Provider outage"));
+  await expect(pending()).rejects.toThrow("Invitation verification unavailable");
+  adapter.verifyCurrentUserAccess.mockRejectedValueOnce(new Error("Provider outage"));
+  expect(await accept(offer!.id)).toEqual({ status: "unavailable" });
+  readerGrant = null;
+  expect(await pending()).toEqual([]);
+  expect(await accept(offer!.id)).toEqual(denied);
+  readerGrant = "read";
+  expect(await accept(offer!.id)).toEqual(ok);
+  expect(await accept(offer!.id)).toEqual(denied);
+  expect(await pending()).toEqual([]);
+  expect(await readerAccess()).toEqual({ githubId, githubAdmin: false, role: "manager", members: [], invites: [], transfer: null });
+  expect(await listRepositories(reader.headers)).toMatchObject([{ id: repositoryId, role: "read" }]);
+  expect(await changeWorkspaceAccess(reader.headers, repositoryId, { action: "remove", githubId: ownerId })).toEqual(denied);
+
+  expect(await changeWorkspaceAccess(owner.headers, repositoryId, { action: "role", githubId, role: "viewer" })).toEqual(ok);
+  expect((await readerAccess())?.role).toBe("viewer");
+  expect(await changeWorkspaceAccess(reader.headers, repositoryId, { action: "role", githubId, role: "manager" })).toEqual(denied);
+  expect(await changeWorkspaceAccess(owner.headers, repositoryId, { action: "remove", githubId })).toEqual(ok);
+  readerGrant = "admin";
+  expect(await readerAccess()).toBeNull();
+  expect(await listRepositories(reader.headers)).toEqual([]);
+  expect(await connectGitHubRepository(reader.headers, connection)).toEqual(denied);
+  expect(await accept(offer!.id)).toEqual(denied);
+  expect(await invite("viewer")).toEqual(ok);
+  const [revoked] = await pending();
+  expect(await changeWorkspaceAccess(owner.headers, repositoryId, { action: "revoke", id: revoked!.id })).toEqual(ok);
+  expect(await accept(revoked!.id)).toEqual(denied);
+  expect(await readerAccess()).toBeNull();
+  readerGrant = "read";
+  expect(await invite("member")).toEqual(ok);
+  const [fresh] = await pending();
+  expect(await accept(fresh!.id)).toEqual(ok);
+  expect((await readerAccess())?.role).toBe("member");
+
+  const transfer = () => changeWorkspaceAccess(owner.headers, repositoryId, { action: "transfer", githubId });
+  expect(await transfer()).toEqual(denied);
+  readerGrant = "admin";
+  expect(await transfer()).toEqual(ok);
+  const proposal = (await readerAccess())?.transfer;
+  expect(proposal?.githubId).toBe(githubId);
+  expect((await ownerAccess())?.role).toBe("owner");
+  const takeOwnership = () => changeWorkspaceAccess(reader.headers, repositoryId, { action: "accept-transfer", id: proposal!.id });
+  readerGrant = "read";
+  expect(await takeOwnership()).toEqual(denied);
+  expect((await ownerAccess())?.role).toBe("owner");
+  readerGrant = "admin";
+  expect(await takeOwnership()).toEqual(ok);
+  expect((await readerAccess())?.role).toBe("owner");
+  expect((await ownerAccess())?.role).toBe("manager");
+  expect(await invite("viewer")).toEqual(denied);
+
+  // Return ownership through the same explicit transfer path for the setup and indexing checks.
+  expect(await changeWorkspaceAccess(reader.headers, repositoryId, { action: "transfer", githubId: ownerId })).toEqual(ok);
+  const handback = (await ownerAccess())?.transfer;
+  expect(await changeWorkspaceAccess(owner.headers, repositoryId, { action: "accept-transfer", id: handback!.id })).toEqual(ok);
+  expect(await changeWorkspaceAccess(owner.headers, repositoryId, { action: "role", githubId, role: "viewer" })).toEqual(ok);
+  expect((await ownerAccess())?.members).toEqual([{ githubId: ownerId, role: "owner" }, { githubId, role: "viewer" }]);
+}
+
 async function proveControlledAssociation(connectionString: string, databaseName: string, adapter: ReturnType<typeof controlledRuntimeAdapter>) {
   const client = new pg.Client({ connectionString, connectionTimeoutMillis: 10_000 });
   try {
@@ -60,16 +162,20 @@ async function proveControlledAssociation(connectionString: string, databaseName
     await db.insert(session).values([owner, reader].map(({ sessionId, userId }) => ({
       id: sessionId, userId, token: `${sessionId}-token`, expiresAt: new Date(Date.now() + 60_000),
     })));
-    await db.insert(account).values([owner, reader].map(({ userId, githubId }) => ({
+    const auth = await getAuth().$context;
+    await db.insert(account).values(await Promise.all([owner, reader].map(async ({ userId, githubId, token }) => ({
       id: userId + "-account", userId, accountId: String(githubId), providerId: "github",
-    })));
+      accessToken: await symmetricEncrypt({ key: auth.secretConfig, data: token }),
+      refreshToken: await symmetricEncrypt({ key: auth.secretConfig, data: "ghr_controlled_refresh" }),
+      accessTokenExpiresAt: new Date(Date.now() + 600_000), refreshTokenExpiresAt: new Date(Date.now() + 1_200_000),
+    }))));
 
     const lookup = vi.fn(async (token: string): Promise<GitHubRepositoryAccess> => {
       const configure = token === owner.token;
       return { identity, userId: (configure ? owner : reader).githubId, role: configure ? "admin" : "read",
         canRead: true, canWrite: configure, canConfigure: configure };
     });
-    const serviceFor = (requireMembership: boolean) => createGitHubLiveOnboarding(db, {
+    const serviceFor = (requireProof: boolean) => createGitHubLiveOnboarding(db, {
       getAccessToken: async (userId) => {
         const actor = [owner, reader].find((candidate) => candidate.userId === userId);
         return actor ? { status: "ready", accessToken: actor.token, accountId: String(actor.githubId) } : { status: "reauthorize" };
@@ -79,41 +185,15 @@ async function proveControlledAssociation(connectionString: string, databaseName
           candidates: [{ ...connection, owner: identity.owner, name: identity.name }] }),
         verifyCurrentUserAccess: lookup,
       },
-    }, { requireMembership });
+    }, { requireProof });
     const service = serviceFor(false);
     const linkedReview = serviceFor(true);
-    expect(await linkedReview.connect(owner, connection)).toEqual({ status: "denied" });
+    expect(await linkedReview.connect(owner, connection)).toEqual({ status: "reauthorize" });
+    expect(lookup).not.toHaveBeenCalled();
     expect(await service.list(owner)).toMatchObject({ status: "ready", candidates: [{ ...connection, owner: identity.owner, name: identity.name }] });
     expect(await service.connect(reader, connection)).toEqual({ status: "denied" });
     expect((await client.query("SELECT id FROM provider_installation")).rows).toEqual([]);
 
-    const connected = { status: "connected", repositoryId: String(connection.repositoryId) };
-    expect(await service.connect(owner, connection)).toEqual(connected);
-    expect(await service.connect(owner, connection)).toEqual(connected);
-    expect(await linkedReview.connect(owner, connection)).toEqual(connected);
-    expect(await linkedReview.connect(reader, connection)).toEqual({ status: "denied" });
-    expect((await client.query("SELECT user_id FROM repository_membership")).rows).toEqual([{ user_id: owner.userId }]);
-    expect(await service.connect(reader, connection)).toEqual(connected);
-    expect((await client.query(`SELECT installation_id::int, name, connection_epoch, owner_id::int, repository_node_id
-      FROM repository JOIN github_repository_association ON repository_id = id WHERE id = $1`, [connection.repositoryId])).rows).toEqual([{
-      installation_id: connection.installationId, name: `${identity.owner}/${identity.name}`, connection_epoch: 1,
-      owner_id: identity.ownerId, repository_node_id: identity.nodeId,
-    }]);
-
-    await client.query("UPDATE repository_membership SET active = false WHERE repository_id = $1 AND user_id = $2", [connection.repositoryId, reader.userId]);
-    expect(await service.connect(reader, connection)).toEqual({ status: "denied" });
-    expect((await client.query("SELECT user_id, active FROM repository_membership WHERE repository_id = $1 ORDER BY user_id", [connection.repositoryId])).rows)
-      .toEqual([{ user_id: owner.userId, active: true }, { user_id: reader.userId, active: false }]);
-
-    const auth = await getAuth().$context;
-    for (const actor of [owner, reader]) {
-      const accessToken = await symmetricEncrypt({ key: auth.secretConfig, data: actor.token });
-      const refreshToken = await symmetricEncrypt({ key: auth.secretConfig, data: "ghr_controlled_refresh" });
-      await client.query(`UPDATE auth_account SET access_token = $1, refresh_token = $2,
-        access_token_expires_at = now() + interval '10 minutes', refresh_token_expires_at = now() + interval '20 minutes'
-        WHERE id = $3`, [accessToken, refreshToken, actor.userId + "-account"]);
-    }
-    // This ephemeral test issues the installed Better Auth cookie format for its own seeded sessions.
     const separateSession = { userId: owner.userId, sessionId: "other-login" };
     await db.insert(session).values({ id: separateSession.sessionId, userId: owner.userId,
       token: "separate-login", expiresAt: new Date(Date.now() + 60_000) });
@@ -124,9 +204,31 @@ async function proveControlledAssociation(connectionString: string, databaseName
     expect(await hasGitHubProof(db, separateSession)).toBe(true);
     expect(await hasGitHubProof(db, owner)).toBe(false);
     expect(await hasGitHubProof(db, { ...separateSession, userId: reader.userId })).toBe(false);
+    expect(await linkedReview.connect(owner, connection)).toEqual({ status: "reauthorize" });
+    const connected = { status: "connected", repositoryId: String(connection.repositoryId) };
+    expect(await linkedReview.connect(separateSession, connection)).toEqual(connected);
+    expect(await linkedReview.connect(separateSession, connection)).toEqual(connected);
+    expect(await service.connect(owner, connection)).toEqual(connected);
     await client.query("DELETE FROM auth_session WHERE id = $1", [separateSession.sessionId]);
     expect(await hasGitHubProof(db, separateSession)).toBe(false);
     expect((await client.query("SELECT count(*)::int AS total FROM github_session_proof")).rows).toEqual([{ total: 0 }]);
+    expect(await bindGitHubProof(db, reader, String(reader.githubId))).toBe(true);
+    expect(await linkedReview.connect(reader, connection)).toEqual({ status: "denied" });
+    expect(await service.connect(reader, connection)).toEqual({ status: "denied" });
+    const otherAdmin = { ...await lookup(owner.token), userId: reader.githubId };
+    lookup.mockResolvedValueOnce(otherAdmin);
+    expect(await linkedReview.connect(reader, connection)).toEqual({ status: "denied" });
+    expect((await client.query("SELECT user_id, role, github_id FROM repository_membership")).rows)
+      .toEqual([{ user_id: owner.userId, role: "owner", github_id: String(owner.githubId) }]);
+    expect((await client.query("SELECT action, connection_epoch, actor_github_id, target_github_id, role FROM workspace_audit")).rows)
+      .toEqual([{ action: "bootstrap", connection_epoch: 1, actor_github_id: String(owner.githubId), target_github_id: String(owner.githubId), role: "owner" }]);
+    expect((await client.query(`SELECT installation_id::int, name, connection_epoch, owner_id::int, repository_node_id
+      FROM repository JOIN github_repository_association ON repository_id = id WHERE id = $1`, [connection.repositoryId])).rows).toEqual([{
+      installation_id: connection.installationId, name: `${identity.owner}/${identity.name}`, connection_epoch: 1,
+      owner_id: identity.ownerId, repository_node_id: identity.nodeId,
+    }]);
+
+    // This ephemeral test issues the installed Better Auth cookie format for its own seeded sessions.
     const headersFor = ({ sessionId }: typeof owner) => {
       const value = `${sessionId}-token`;
       const signature = createHmac("sha256", auth.secret).update(value).digest("base64");
@@ -136,12 +238,30 @@ async function proveControlledAssociation(connectionString: string, databaseName
     const readerHeaders = headersFor(reader);
     expect((await getSession(coordinatorHeaders))?.session.id).toBe(owner.sessionId);
     expect((await getSession(readerHeaders))?.session.id).toBe(reader.sessionId);
+    await proveWorkspaceMembership(adapter, { ...owner, headers: coordinatorHeaders }, { ...reader, headers: readerHeaders });
+
+    expect(await service.connect(reader, connection)).toEqual(connected);
+    lookup.mockResolvedValueOnce(otherAdmin);
+    expect(await linkedReview.connect(reader, connection)).toEqual(connected);
+    expect((await client.query("SELECT role FROM repository_membership WHERE user_id = $1", [reader.userId])).rows).toEqual([{ role: "viewer" }]);
+    await client.query("UPDATE repository_membership SET active = false WHERE repository_id = $1 AND user_id = $2", [connection.repositoryId, reader.userId]);
+    expect(await service.connect(reader, connection)).toEqual({ status: "denied" });
+    lookup.mockResolvedValueOnce(otherAdmin);
+    expect(await linkedReview.connect(reader, connection)).toEqual({ status: "denied" });
+    expect((await client.query("SELECT user_id, active FROM repository_membership WHERE repository_id = $1 ORDER BY user_id", [connection.repositoryId])).rows)
+      .toEqual([{ user_id: owner.userId, active: true }, { user_id: reader.userId, active: false }]);
+
     await client.query("UPDATE repository_membership SET active = true WHERE repository_id = $1 AND user_id = $2", [connection.repositoryId, reader.userId]);
     const repositoryId = String(connection.repositoryId);
     adapter.verifyCurrentUserAccess.mockImplementation(lookup);
     adapter.readSetup.mockResolvedValue({ status: "ready", canConfigure: true, sourceRevision });
     expect(await readGitHubSetup(readerHeaders, repositoryId)).toEqual({ status: "ready", canConfigure: false, sourceRevision });
     expect(await openGitHubSetup(readerHeaders, repositoryId, sourceRevision)).toEqual({ status: "forbidden" });
+    adapter.verifyCurrentUserAccess.mockResolvedValueOnce(otherAdmin).mockResolvedValueOnce(otherAdmin).mockResolvedValueOnce(otherAdmin);
+    expect(await readGitHubSetup(readerHeaders, repositoryId)).toEqual({ status: "ready", canConfigure: false, sourceRevision });
+    expect(await openGitHubSetup(readerHeaders, repositoryId, sourceRevision)).toEqual({ status: "forbidden" });
+    expect(await requestGitHubReconciliation(readerHeaders, repositoryId)).toEqual({ status: "forbidden" });
+    expect(adapter.readDefaultRevision).not.toHaveBeenCalled();
     expect(adapter.openSetup).not.toHaveBeenCalled();
 
     const proposal = { status: "awaiting_merge", number: 7, url: `https://github.com/${identity.owner}/${identity.name}/pull/7`,

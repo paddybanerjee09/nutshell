@@ -1,5 +1,8 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import type { RepositoryProjection } from "@nutshell/core/snapshot";
+import {
+  canInWorkspace, workspaceRequestSchema, type WorkspaceAccess, type WorkspaceCommand, type WorkspaceInvite, type WorkspaceResult,
+} from "@nutshell/core/workspace-access";
 import { betterAuth } from "better-auth";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
@@ -12,6 +15,10 @@ import { loadConfig } from "./config.ts";
 import { createEmailAuthOptions } from "./email-auth.ts";
 import { createGitHubIdentityFlow } from "./github-identity-flow.ts";
 import { hasGitHubProof } from "./github-session-proof.ts";
+import { isGitHubRepositoryAdmin } from "./github-app-repository.ts";
+import {
+  applyWorkspaceCommand, listPendingInvites, readPendingInvite, readWorkspaceAccess, type WorkspaceActor,
+} from "./workspace-membership.ts";
 import { identityActor, identityConfirmation, linkedIdentityHandler } from "./identity-auth.ts";
 import { sendReviewCode } from "./review-mail.ts";
 import {
@@ -25,7 +32,7 @@ import {
 import { personas } from "./local-fixtures.ts";
 import {
   account, githubIndexState, githubRepositoryAssociation, githubSnapshot, installation, membership, providerGrant, repository, session, user,
-  verification,
+  githubSessionProof, verification, workspaceOffer,
 } from "./schema.ts";
 
 function localPersonaPlugin(origin: string) {
@@ -105,7 +112,7 @@ function createRuntime() {
       }).getAccessToken(userId);
     },
   } : undefined;
-  const githubOnboarding = github && createGitHubLiveOnboarding(db, github, { requireMembership: !!flow });
+  const githubOnboarding = github && createGitHubLiveOnboarding(db, github, { requireProof: !!flow });
   return { db, auth, config, pool, github, githubOnboarding, flow };
 }
 
@@ -126,14 +133,15 @@ export async function getSession(headers: Headers) {
 }
 
 export async function getIdentityStatus(headers: Headers) {
-  const { db, flow } = getRuntime();
-  if (!flow) return null;
+  const { db, flow, github } = getRuntime();
+  if (!github) return null;
   const auth = await getSession(headers);
   const actor = identityActor(auth);
   if (!auth || !actor) return null;
   const [link] = await linkedGitHubAccounts(db, actor.userId);
+  const verified = Boolean(link) && (!flow || await hasGitHubProof(db, actor));
   return { name: auth.user.name, email: auth.user.emailVerified ? auth.user.email : null,
-    linked: Boolean(link), verified: await hasGitHubProof(db, actor) };
+    linked: Boolean(link), verified, githubId: verified ? link!.accountId : null };
 }
 
 export async function getIdentityPreview(headers: Headers) {
@@ -278,7 +286,7 @@ async function authorizedGitHubRepositories(actor: RepositoryActor, id?: number)
       if (result.status !== "ready") return null;
       // Provider requests can finish after a local revocation or re-association. Recheck the exact local identity.
       const [current] = await currentGitHubRepository(db, actor, association, githubAccount);
-      return current ? { id: String(association.repositoryId), ...current, role: result.access.role } : null;
+      return current ? { id: String(association.repositoryId), name: current.name, description: current.description, role: result.access.role } : null;
     }));
     for (const row of batch) if (row) authorized.push(row);
   }
@@ -304,12 +312,16 @@ function currentGitHubRepository(
   db: Pick<RuntimeDatabase, "select">, actor: RepositoryActor, association: GitHubLiveAssociation, linked: LinkedGitHubAccount,
 ) {
   const link = and(eq(account.userId, actor.userId), eq(account.providerId, "github"));
-  return db.select({ name: repository.name, description: repository.description }).from(repository)
+  return db.select({ name: repository.name, description: repository.description, workspaceRole: membership.role }).from(repository)
     .innerJoin(githubRepositoryAssociation, eq(repository.id, githubRepositoryAssociation.repositoryId))
     .innerJoin(installation, activeInstallation()).innerJoin(membership, activeMembership(actor.userId))
     .innerJoin(session, and(eq(session.userId, actor.userId), eq(session.id, actor.sessionId), gt(session.expiresAt, sql`clock_timestamp()`)))
     .innerJoin(account, and(link, eq(account.id, linked.id), eq(account.accountId, linked.accountId)))
     .where(and(eq(repository.id, association.repositoryId), eq(repository.active, true), eq(repository.installationId, association.installationId),
+      eq(membership.githubId, linked.accountId),
+      getRuntime().flow ? exists(db.select({ id: githubSessionProof.sessionId }).from(githubSessionProof).where(and(
+        eq(githubSessionProof.sessionId, actor.sessionId), eq(githubSessionProof.accountRowId, linked.id),
+        eq(githubSessionProof.githubId, linked.accountId)))) : undefined,
       eq(repository.connectionEpoch, association.connectionEpoch), eq(githubRepositoryAssociation.ownerId, association.ownerId),
       eq(githubRepositoryAssociation.repositoryNodeId, association.repositoryNodeId),
       notExists(db.select({ id: account.id }).from(account).where(and(link, ne(account.id, linked.id))))));
@@ -341,12 +353,126 @@ async function authorizeGitHubRepository(headers: Headers, repositoryId: string)
   });
   const verified = await resolver.resolve({ userId: actor.userId, accountId: linked.accountId, association });
   if (verified.status !== "ready") return null;
-  const { role, canConfigure, canWrite, userId, identity } = verified.access;
-  return { db, github, actor, linked, association, token: token.accessToken, role, identity, canConfigure: role === "admin" && canConfigure && canWrite,
+  const { role, userId, identity } = verified.access;
+  return { db, github, actor, linked, association, token: token.accessToken, role, identity, canConfigure: isGitHubRepositoryAdmin(verified.access),
     expectation: { userId, ownerId: association.ownerId, nodeId: association.repositoryNodeId } };
 }
 
-async function observeGitHubDefaultRevision({ github, identity }: NonNullable<Awaited<ReturnType<typeof authorizeGitHubRepository>>>) {
+type VerifiedRepository = NonNullable<Awaited<ReturnType<typeof authorizeGitHubRepository>>>;
+type PendingInvite = WorkspaceInvite & { repositoryId: string; repositoryName: string };
+
+function workspaceActor({ actor, linked, association, canConfigure }: VerifiedRepository): WorkspaceActor {
+  return { ...actor, githubId: linked.accountId, accountRowId: linked.id, association,
+    admin: canConfigure, requireProof: Boolean(getRuntime().flow) };
+}
+
+export async function getWorkspaceAccess(headers: Headers, repositoryId: string): Promise<(WorkspaceAccess & { githubAdmin: boolean }) | null> {
+  try {
+    const access = await authorizeGitHubRepository(headers, repositoryId);
+    if (!access) return null;
+    const view = await readWorkspaceAccess(access.db, workspaceActor(access));
+    return view && { ...view, githubAdmin: access.canConfigure };
+  } catch {
+    return null;
+  }
+}
+
+// An invitation permits checking only its own identity and repository. It is never
+// a substitute for membership in the ordinary repository read path.
+async function invitationContext(headers: Headers) {
+  const { db, flow, github } = getRuntime();
+  if (!github) return null;
+  const actor = await resolveRepositoryActor(headers);
+  if (!actor) return null;
+  const [linked, duplicate] = await linkedGitHubAccounts(db, actor.userId);
+  if (!linked || duplicate) return null;
+  const githubId = linked.accountId;
+  const resolver = createGitHubLiveAccessResolver({ getAccessToken: github.getAccessToken,
+    verifyCurrentUserAccess: github.repository.verifyCurrentUserAccess });
+  return {
+    db, githubId,
+    async verify(repositoryId: number, id: string) {
+      const [association] = await db.select({
+        repositoryId: repository.id, installationId: repository.installationId, connectionEpoch: repository.connectionEpoch,
+        ownerId: githubRepositoryAssociation.ownerId, repositoryNodeId: githubRepositoryAssociation.repositoryNodeId,
+      }).from(workspaceOffer)
+        .innerJoin(repository, and(eq(repository.id, workspaceOffer.repositoryId), eq(repository.active, true),
+          eq(repository.connectionEpoch, workspaceOffer.connectionEpoch)))
+        .innerJoin(githubRepositoryAssociation, eq(githubRepositoryAssociation.repositoryId, repository.id))
+        .innerJoin(installation, activeInstallation())
+        .where(and(eq(workspaceOffer.id, id), eq(workspaceOffer.repositoryId, repositoryId),
+          eq(workspaceOffer.githubId, githubId), ne(workspaceOffer.role, "owner")));
+      if (!association) return null;
+      const grant = await resolver.resolve({ userId: actor.userId, accountId: githubId, association });
+      if (grant.status === "unavailable" || grant.status === "reauthorize") throw new Error("Invitation verification unavailable");
+      if (grant.status !== "ready") return null;
+      const identity = grant.access.identity;
+      return {
+        scope: { ...actor, githubId, accountRowId: linked.id, admin: isGitHubRepositoryAdmin(grant.access),
+          association, requireProof: !!flow },
+        repositoryName: `${identity.owner}/${identity.name}`,
+      };
+    },
+  };
+}
+
+export async function listWorkspaceInvites(headers: Headers): Promise<PendingInvite[]> {
+  const context = await invitationContext(headers);
+  if (!context) return [];
+  const invites = await listPendingInvites(context.db, context.githubId);
+  const results = [];
+  for (let offset = 0; offset < invites.length; offset += 4) {
+    const batch = invites.slice(offset, offset + 4);
+    results.push(...await Promise.all(batch.map(async ({ repositoryId, id }) => ({
+      repositoryId, id, verified: await context.verify(repositoryId, id),
+    }))));
+  }
+  // Recheck local offers and session proof after all slower provider calls.
+  const visible: PendingInvite[] = [];
+  for (const { repositoryId, id, verified } of results) {
+    if (!verified) continue;
+    const current = await readPendingInvite(context.db, verified.scope, id);
+    if (current) visible.push({ ...current, repositoryId: String(repositoryId), repositoryName: verified.repositoryName });
+  }
+  return visible;
+}
+
+async function eligibleTarget(access: VerifiedRepository, githubId: string, adminRequired: boolean) {
+  const { db, github, association } = access;
+  const owner = await readWorkspaceAccess(db, workspaceActor(access));
+  if (owner?.role !== "owner" || githubId === owner.githubId) return false;
+  if (adminRequired && !owner.members.some(member => member.githubId === githubId)) return false;
+  const [target] = await db.select({ userId: account.userId }).from(account)
+    .where(and(eq(account.providerId, "github"), eq(account.accountId, githubId)));
+  if (!target) return false;
+  const resolver = createGitHubLiveAccessResolver({ getAccessToken: github.getAccessToken,
+    verifyCurrentUserAccess: github.repository.verifyCurrentUserAccess });
+  const grant = await resolver.resolve({ userId: target.userId, accountId: githubId, association });
+  return grant.status === "ready" && (!adminRequired || isGitHubRepositoryAdmin(grant.access));
+}
+
+export async function changeWorkspaceAccess(headers: Headers, repositoryId: string, command: WorkspaceCommand): Promise<WorkspaceResult> {
+  const parsed = workspaceRequestSchema.safeParse({ repositoryId, command });
+  if (!parsed.success) return { status: "denied" };
+  const request = parsed.data.command;
+  try {
+    if (request.action === "accept" || request.action === "decline") {
+      const context = await invitationContext(headers);
+      const verified = await context?.verify(Number(repositoryId), request.id);
+      if (!context || !verified) return { status: "denied" };
+      return await applyWorkspaceCommand(context.db, verified.scope, request);
+    }
+    const access = await authorizeGitHubRepository(headers, repositoryId);
+    if (!access) return { status: "denied" };
+    if ((request.action === "invite" || request.action === "transfer") &&
+        !await eligibleTarget(access, request.githubId, request.action === "transfer")) return { status: "denied" };
+    return await applyWorkspaceCommand(access.db, workspaceActor(access), request);
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
+async function observeGitHubDefaultRevision({ github, identity }: VerifiedRepository) {
   const revision = await github.repository.readDefaultRevision(identity, AbortSignal.timeout(20_000));
   return /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(revision) && !/^0+$/u.test(revision) ? revision : null;
 }
@@ -360,13 +486,15 @@ export async function withGitHubIndexAdmin<Result>(
     const { db, actor, linked, association, identity } = access;
     const [before] = await currentGitHubRepository(db, actor, association, linked);
     if (!before) return { status: "unavailable" };
-    if (!access.canConfigure) return { status: "forbidden" };
+    if (!access.canConfigure || !canInWorkspace(before.workspaceRole, "manage-settings")) return { status: "forbidden" };
     const revision = await observeGitHubDefaultRevision(access);
     if (!revision) return { status: "unavailable" };
 
     return await db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('lock_timeout', '5s', true), set_config('statement_timeout', '5s', true)`);
-      if (!await lockCurrentGitHubRepository(tx, actor, association, linked)) return { status: "unavailable" };
+      const current = await lockCurrentGitHubRepository(tx, actor, association, linked);
+      if (!current) return { status: "unavailable" };
+      if (!canInWorkspace(current.workspaceRole, "manage-settings")) return { status: "forbidden" };
       return enqueue({ ...association, tx, ref: `refs/heads/${identity.defaultBranch}`, revision });
     });
   } catch {
@@ -384,7 +512,8 @@ export async function readGitHubSetup(headers: Headers, repositoryId: string): P
     const result = await github.setup.readSetup(token, association.installationId, association.repositoryId, expectation);
     const [after] = await currentGitHubRepository(db, actor, association, linked);
     if (!after) return { status: "unavailable" };
-    return result.status === "ready" ? { ...result, canConfigure: result.canConfigure && access.canConfigure } : result;
+    return result.status === "ready" ? { ...result, canConfigure: result.canConfigure && access.canConfigure &&
+      canInWorkspace(after.workspaceRole, "manage-settings") } : result;
   } catch {
     return { status: "unavailable" };
   }
@@ -400,7 +529,7 @@ export async function openGitHubSetup(headers: Headers, repositoryId: string, ex
       await tx.execute(sql`select set_config('lock_timeout', '5s', true), set_config('idle_in_transaction_session_timeout', '60s', true)`);
       const current = await lockCurrentGitHubRepository(tx, actor, association, linked);
       if (!current) return { status: "unavailable" };
-      if (!canConfigure) return { status: "forbidden" };
+      if (!canConfigure || !canInWorkspace(current.workspaceRole, "manage-settings")) return { status: "forbidden" };
       return github.setup.openSetup(token, association.installationId, association.repositoryId,
         { ...expectation, sourceRevision: expectedSourceRevision });
     });

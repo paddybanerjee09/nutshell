@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: workspace-access
 task_state: pr_open
-task_revision: 188
+task_revision: 189
 repository_id: 1467144605
 branch: feature/workspace-access
 base_branch: main
@@ -28,7 +28,7 @@ Use the approved fixed roles and stable GitHub identities. The lead integrates s
 
 ## Consequences
 
-Draft PR #37 contains the approved permission policy. Six unit tests, focused lint and the working-tree validator passed. Integrate the migration, recheck stable identities for connected requests and exercise onboarding, access changes, and the web controls with controlled GitHub responses.
+Draft PR #37 includes the workspace policy, migration 0016 and membership service. The integrated server, web and policy tests passed 79 cases in nine suites using isolated PostgreSQL and controlled GitHub responses. Finish the web controls and verify the production build, two-account browser journey, local recovery and source checks.
 
 ## Affected files
 

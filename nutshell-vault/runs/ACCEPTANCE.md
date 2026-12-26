@@ -52,6 +52,7 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 
 | Area | Evidence class | Result |
 | --- | --- | --- |
+| Connected workspace authorization | Local PostgreSQL and controlled GitHub | 79 tests across nine suites passed. These covered repository permissions including archived repositories, the first administrator connection, denial of self-enrollment, invitations, role enforcement, session and membership checks, API denials and UI behavior. Opening a setup proposal and requesting an index require both Owner and GitHub administrator write access. No real product GitHub calls. |
 | Workspace membership | Isolated PostgreSQL | The eight `workspace-membership.test.ts` tests passed after separating generated test IDs from the legacy migration seed. Coverage includes expiry, revocation, concurrent acceptance, stale proof and connection, removal and rejoining, ownership transfer, and rollback on audit failure. The database role checks do not establish live provider behavior. |
 | Workspace policy | Local unit tests | Six Vitest tests in `packages/core/src/workspace-access.test.ts` passed for all four roles, participant scope, ownership, assignment, provider write restrictions and strict request validation. ESLint passed on policy and tests. These are permission decisions only. |
 | Account landing integration | Source GitHub | [PR #36](https://github.com/paddybanerjee09/nutshell/pull/36) passed the source check at `0795aa4` and merged at `e189364`. Verified the one-file cleanup at `963a269` and idle revision 186. |
