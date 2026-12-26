@@ -2,9 +2,10 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { validGitHubAppToken } from "./github-app-auth.ts";
 import type { GitHubAppUserTokenResult } from "./github-app-auth-tokens.ts";
-import type { GitHubAppRepository, GitHubRepositoryAccess } from "./github-app-repository.ts";
+import { isGitHubRepositoryAdmin, type GitHubAppRepository, type GitHubRepositoryAccess } from "./github-app-repository.ts";
 import { GitHubTransportError } from "./github-app-transport.ts";
-import { account, githubRepositoryAssociation, installation, membership, repository, session, user } from "./schema.ts";
+import { hasGitHubProof } from "./github-session-proof.ts";
+import { account, githubRepositoryAssociation, installation, membership, repository, session, user, workspaceAudit } from "./schema.ts";
 
 type Actor = { userId: string; sessionId: string };
 type LinkedAccount = { id: string; accountId: string };
@@ -53,9 +54,11 @@ function providerFailure(error: unknown): ConnectFailure["status"] {
   return "unavailable";
 }
 
-async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess, actor: Actor, previousEpoch: number | undefined,
-  requireMembership: boolean): Promise<ConnectGitHubRepositoryResult> {
+async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess, actor: Actor,
+  previousEpoch: number | undefined): Promise<ConnectGitHubRepositoryResult> {
   const { id: repositoryId, installationId, ownerId, nodeId, owner, name } = access.identity;
+  const githubId = String(access.userId);
+  const connected = { status: "connected", repositoryId: String(repositoryId) } as const;
   const lease = await tx.execute<{ locked: boolean }>(sql`select pg_catalog.pg_try_advisory_xact_lock(
     pg_catalog.hashtextextended(${`nutshell/live-connection/${repositoryId}`}, 0)) as locked`);
   if (lease.rows[0]?.locked !== true) return { status: "conflict" };
@@ -64,16 +67,32 @@ async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess
     .where(eq(installation.id, installationId)).for("update");
   const [stored] = await tx.select({ active: repository.active, installationId: repository.installationId, epoch: repository.connectionEpoch })
     .from(repository).where(eq(repository.id, repositoryId)).for("update");
-  if ((previousEpoch !== undefined && stored?.epoch !== previousEpoch) || appInstallation?.active === false) return { status: "conflict" };
+  if (stored?.epoch !== previousEpoch || appInstallation?.active === false) return { status: "conflict" };
 
+  let connectionEpoch: number;
   if (stored) {
     const [association] = await tx.select({ ownerId: githubRepositoryAssociation.ownerId, nodeId: githubRepositoryAssociation.repositoryNodeId })
       .from(githubRepositoryAssociation).where(eq(githubRepositoryAssociation.repositoryId, repositoryId)).for("share");
     if (!stored.active || !appInstallation?.active || stored.installationId !== installationId ||
         association?.ownerId !== ownerId || association.nodeId !== nodeId) return { status: "conflict" };
+
+    const member = and(eq(membership.userId, actor.userId), eq(membership.repositoryId, repositoryId));
+    const [existing] = await tx.select({ active: membership.active, githubId: membership.githubId, role: membership.role })
+      .from(membership).where(member).for("update");
+    if (!existing?.active || existing.githubId !== githubId) return { status: "denied" };
+    if (existing.role !== "viewer" || !isGitHubRepositoryAdmin(access)) return connected;
+
+    // Only a verified, pre-existing member can initialize a legacy workspace.
+    // Losing an established owner must never reopen this path.
+    const [priorOwner] = await tx.select({ id: membership.userId }).from(membership)
+      .where(and(eq(membership.repositoryId, repositoryId), eq(membership.role, "owner"))).limit(1);
+    const [bootstrap] = await tx.select({ id: workspaceAudit.repositoryId }).from(workspaceAudit)
+      .where(and(eq(workspaceAudit.repositoryId, repositoryId), eq(workspaceAudit.action, "bootstrap"))).limit(1);
+    if (priorOwner || bootstrap) return connected;
+    await tx.update(membership).set({ role: "owner" }).where(member);
+    connectionEpoch = stored.epoch;
   } else {
-    if (requireMembership) return { status: "denied" };
-    if (access.role !== "admin" || !access.canConfigure) return { status: "denied" };
+    if (!isGitHubRepositoryAdmin(access)) return { status: "denied" };
     if (!appInstallation) {
       const [created] = await tx.insert(installation).values({ id: installationId }).onConflictDoNothing().returning({ id: installation.id });
       if (!created) {
@@ -83,28 +102,26 @@ async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess
       }
     }
     const [created] = await tx.insert(repository).values({ id: repositoryId, installationId, name: `${owner}/${name}`, description: "" })
-      .onConflictDoNothing().returning({ id: repository.id });
+      .onConflictDoNothing().returning({ epoch: repository.connectionEpoch });
     if (!created) throw new ConnectionConflict();
     const [associated] = await tx.insert(githubRepositoryAssociation).values({ repositoryId, ownerId, repositoryNodeId: nodeId })
       .onConflictDoNothing().returning({ id: githubRepositoryAssociation.repositoryId });
     // Roll back a newly inserted installation/repository if another repository already has this node ID.
     if (!associated) throw new ConnectionConflict();
-  }
 
-  const member = and(eq(membership.userId, actor.userId), eq(membership.repositoryId, repositoryId));
-  const [existingMember] = await tx.select({ active: membership.active }).from(membership).where(member).for("update");
-  if (existingMember?.active === false) return { status: "denied" };
-  if (!existingMember) {
-    if (requireMembership) return { status: "denied" };
-    const [added] = await tx.insert(membership).values({ userId: actor.userId, repositoryId }).onConflictDoNothing()
+    const [added] = await tx.insert(membership).values({ userId: actor.userId, repositoryId, role: "owner", githubId }).onConflictDoNothing()
       .returning({ id: membership.repositoryId });
     if (!added) throw new ConnectionConflict();
+    connectionEpoch = created.epoch;
   }
-  return { status: "connected", repositoryId: String(repositoryId) };
+  await tx.insert(workspaceAudit).values({ repositoryId, connectionEpoch, action: "bootstrap",
+    actorGithubId: githubId, targetGithubId: githubId, role: "owner" });
+  return connected;
 }
 
-export function createGitHubLiveOnboarding(db: NodePgDatabase, github: GitHub, { requireMembership = false } = {}) {
+export function createGitHubLiveOnboarding(db: NodePgDatabase, github: GitHub, { requireProof = false } = {}) {
   async function credentials(actor: Actor) {
+    if (requireProof && !await hasGitHubProof(db, actor)) return { status: "reauthorize" } as const;
     const [linked, duplicate] = await linkedGitHubAccounts(db, actor.userId);
     if (!linked || duplicate || !/^[1-9]\d{0,15}$/u.test(linked.accountId) || !positiveId(Number(linked.accountId))) {
       return { status: "reauthorize" } as const;
@@ -119,7 +136,9 @@ export function createGitHubLiveOnboarding(db: NodePgDatabase, github: GitHub, {
     return db.transaction(async (tx) => {
       await tx.execute(sql`set local lock_timeout = '5s'`);
       const status = await confirmActor(tx, actor, linked);
-      return status === "ready" ? proceed(tx) : { status };
+      if (status !== "ready") return { status };
+      if (requireProof && !await hasGitHubProof(tx, actor, true)) return { status: "reauthorize" } as const;
+      return proceed(tx);
     });
   }
 
@@ -145,7 +164,7 @@ export function createGitHubLiveOnboarding(db: NodePgDatabase, github: GitHub, {
         const access = await github.repository.verifyCurrentUserAccess(identity.token, installationId, repositoryId);
         if (!access || access.canRead !== true || String(access.userId) !== identity.linked.accountId ||
             access.identity.id !== repositoryId || access.identity.installationId !== installationId) return { status: "denied" };
-        return await withCurrentActor(actor, identity.linked, (tx) => persistConnection(tx, access, actor, previous?.epoch, requireMembership));
+        return await withCurrentActor(actor, identity.linked, (tx) => persistConnection(tx, access, actor, previous?.epoch));
       } catch (error) {
         return { status: providerFailure(error) };
       }

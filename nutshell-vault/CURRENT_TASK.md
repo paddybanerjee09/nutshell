@@ -3,34 +3,34 @@ id: control-current-task
 date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
-task_id: null
-task_state: idle
-task_revision: 186
-repository_id: null
-branch: null
-base_branch: null
-pr_number: null
-pr_url: null
+task_id: workspace-access
+task_state: ready_for_review
+task_revision: 190
+repository_id: 1467144605
+branch: feature/workspace-access
+base_branch: main
+pr_number: 37
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/37
 last_verified_head: null
-lead_agent: null
-integration_checkout: null
+lead_agent: Codex
+integration_checkout: 'C:\Users\paddy\dev\nutshell'
 cleanup_pr_url: null
 ---
 # Current task
 
 ## Context
 
-No feature is currently active. Every agent reads [_INDEX.md](_INDEX.md) first, then this file, before selecting relevant context.
+Implement independent workspace roles, administrator bootstrap, seven-day invitations, removal, role changes and accepted ownership transfers for connected repositories. Require GitHub read access and matching membership at each boundary.
 
 ## Decision
 
-The lead starts the next feature only after verifying the canonical idle task and confirming the source preflight remains valid.
+Use the approved fixed roles and stable GitHub identities. The lead integrates shared types, policy, runtime, tests and vault updates. Delegates own membership persistence, onboarding and web controls. Use controlled providers only. No external invitations.
 
 ## Consequences
 
-See [ACCEPTANCE.md](runs/ACCEPTANCE.md) for observed verification and [GIT_WORKFLOW.md](workflows/GIT_WORKFLOW.md) for the feature and cleanup procedure.
+PR #37 implements the fixed role policy, migration 0016, active identity checks, Owner bootstrap, invitations, removal and transfer. All 525 tests, lint, types, the production build, two-account Firefox checks and backup restore passed. The ordinary app resumed with trusted HTTPS. GitHub product calls were controlled. Check the final PR head and trusted source status before authorized integration. Keep this task active until the matching merge is confirmed.
 
 ## Affected files
 
-- [Task template](templates/TASK.md)
-- [Vault index](_INDEX.md)
+- [Access context](features/auth-permissions/CONTEXT.md), [approved account rules](decisions/2026-12-25-account-and-workspace-access.md) and [GitHub contract](architecture/GITHUB_CONTRACT.md)
+- [Server runtime](../packages/server/src/runtime.ts) and [acceptance ledger](runs/ACCEPTANCE.md)

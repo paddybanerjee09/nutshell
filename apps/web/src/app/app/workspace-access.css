@@ -1,0 +1,58 @@
+.workspace-access { overflow-wrap: anywhere; }
+.workspace-access fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
+.workspace-access h2 { font-size: 18px; color: var(--ns-text); }
+.workspace-access small {
+  display: block;
+  color: var(--ns-muted);
+  font-size: var(--ns-font-size-ui-dense);
+}
+
+.workspace-access label { display: grid; gap: 4px; min-width: 0; }
+.workspace-access :is(input, select) {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--ns-selection);
+  color: var(--ns-text);
+  border: 1px solid var(--ns-border-alt);
+  border-radius: var(--ns-radius-input);
+  font: inherit;
+}
+.workspace-access input { max-width: 18ch; caret-color: var(--ns-accent); }
+.workspace-access :is(button, summary) { min-height: 44px; }
+.workspace-access button:disabled { color: var(--ns-muted); cursor: default; }
+.workspace-access summary { padding-block: 12px; cursor: pointer; }
+
+.access-actions, .access-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+.access-row {
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--ns-border-alt);
+  padding-block: 14px;
+  margin-top: 8px;
+}
+.access-invite {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 24px;
+  margin-block: 18px 24px;
+  padding-block: 20px;
+  border-block: 1px solid var(--ns-border-alt);
+}
+.access-invite aside { padding-left: 24px; border-left: 1px solid var(--ns-border-alt); }
+.workspace-access dialog {
+  width: min(440px, calc(100% - 32px));
+  padding: 24px;
+  border: 1px solid var(--ns-border-alt);
+  border-radius: var(--ns-radius-modal);
+  background: var(--ns-canvas);
+  color: var(--ns-text);
+}
+.workspace-access dialog::backdrop { background: rgb(22 22 22 / 80%); }
+
+@media (max-width: 640px) {
+  .access-invite { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .access-invite aside { padding: 16px 0 0; border: none; border-top: 1px solid var(--ns-border-alt); }
+  .access-invite .access-actions label { flex: 1 0 120px; }
+  .workspace-access input { max-width: none; }
+}

@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createGitHubAppRepository, githubValidationCheckName, type GitHubRepositoryIdentity } from "./github-app-repository.ts";
+import { createGitHubAppRepository, githubValidationCheckName, isGitHubRepositoryAdmin, type GitHubRepositoryIdentity } from "./github-app-repository.ts";
 import { createGitHubAppTransport, type GitHubInstallationPermissions } from "./github-app-transport.ts";
 
 const appId = 907;
@@ -179,9 +179,11 @@ describe("GitHub App repository access", () => {
       }
       return userResponse(request);
     });
-    expect(await fixture.repo.verifyCurrentUserAccess(userToken, installationId, repositoryId)).toEqual({
+    const access = await fixture.repo.verifyCurrentUserAccess(userToken, installationId, repositoryId);
+    expect(access).toEqual({
       identity, userId: actor.id, role: "admin", canRead: true, canWrite: true, canConfigure: true,
     });
+    expect(isGitHubRepositoryAdmin(access!)).toBe(true);
     expect(fixture.requests.filter(({ url }) => url.pathname === "/user/installations")).toHaveLength(2);
     expect(fixture.requests.every(({ authorization }) => authorization === `Bearer ${userToken}`)).toBe(true);
   });
@@ -195,6 +197,8 @@ describe("GitHub App repository access", () => {
 
   it("denies custom roles, ambiguous identities, and lost installation access with no App fallback", async () => {
     for (const options of [{ role: "custom maintainer", permission: "admin" }, { role: "admin", permission: "write" },
+      { repo: { permissions: { pull: true, push: true, admin: false } } },
+      { repo: { permissions: { pull: true, push: false, admin: true } } },
       { grantActor: { ...actor, id: actor.id + 1 } }, { forbidden: true }, { repo: { owner: { ...account, id: account.id + 1 } } },
       { repo: { disabled: true } },
       { installation: { ...activeInstallation, suspended_at: "2026-11-27T00:00:00Z" } },
@@ -399,9 +403,11 @@ describe("GitHub App exact-head Checks", () => {
       }
       return gitResponses(request, [file("AGENTS.md", owner)], new Map([[owner.sha, owner]]));
     });
-    expect(await repo.verifyCurrentUserAccess(userToken, installationId, repositoryId)).toMatchObject({
+    const access = await repo.verifyCurrentUserAccess(userToken, installationId, repositoryId);
+    expect(access).toMatchObject({
       identity, role: "admin", canRead: true, canWrite: false, canConfigure: false,
     });
+    expect(isGitHubRepositoryAdmin(access!)).toBe(false);
     expect(await repo.readDefaultRevision(identity)).toBe(revision);
     expect((await repo.readImmutableTree(identity, revision)).files).toEqual([{ path: "AGENTS.md", body: "# Archived owner instructions\n" }]);
     expect(await repo.readValidationStatus(identity, revision)).toMatchObject({ id: ownCheck.id, conclusion: "success" });

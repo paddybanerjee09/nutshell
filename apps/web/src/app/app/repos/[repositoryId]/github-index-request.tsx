@@ -40,7 +40,7 @@ export function GitHubIndexRequest({ repositoryId }: { repositoryId: string }) {
       <button type="button" className="quiet-button" onClick={() => router.refresh()}>Check indexing status</button>
     </>}
     {result?.status === "current" && <p role="status">This revision is already indexed.</p>}
-    {result?.status === "forbidden" && <p role="alert">Indexing requires current repository administration access.</p>}
+    {result?.status === "forbidden" && <p role="alert">Indexing requires the Nutshell Owner role and GitHub administrator access.</p>}
     {result?.status === "unavailable" && <p role="alert">The indexing request could not be confirmed.</p>}
   </div>;
 }

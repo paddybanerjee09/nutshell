@@ -21,19 +21,20 @@ const discovery = {
   candidates: [{ ...input, owner: identity.owner, name: identity.name }],
 };
 
-function controlledDatabase() {
+function controlledDatabase(requireProof = false) {
   const state = {
-    linked: [["linked-row", accountId]], signedIn: true, availableLease: true,
+    linked: [["linked-row", accountId]], signedIn: true, proof: false, availableLease: true,
     install: undefined as boolean | undefined,
     repository: undefined as { active: boolean; installationId: number; epoch: number } | undefined,
     association: undefined as { ownerId: number; nodeId: string } | undefined,
-    member: undefined as boolean | undefined,
-    insertAssociation: true,
+    member: undefined as { active: boolean; githubId: string | null; role: string } | undefined,
+    priorOwner: false, bootstrapped: false, insertAssociation: true, insertOwner: true, insertAudit: true,
   };
   const statements: { sql: string; parameters: unknown[] }[] = [];
   const query = async (query: string | { text: string }, parameters: unknown[] = []): Promise<{ rows: unknown[] }> => {
     const sql = typeof query === "string" ? query : query.text;
     statements.push({ sql, parameters });
+    if (sql.includes('"github_session_proof"')) return { rows: state.proof ? [[actor.sessionId]] : [] };
     if (sql.includes('from "auth_account"')) return { rows: state.linked };
     if (sql.includes('from "auth_user"')) return { rows: [[actor.userId]] };
     if (sql.includes('from "auth_session"')) return { rows: state.signedIn ? [[actor.sessionId]] : [] };
@@ -47,8 +48,16 @@ function controlledDatabase() {
     if (sql.includes('from "github_repository_association"')) {
       return { rows: state.association ? [[state.association.ownerId, state.association.nodeId]] : [] };
     }
-    if (sql.includes('from "repository_membership"')) return { rows: state.member === undefined ? [] : [[state.member]] };
+    if (sql.includes('from "repository_membership"')) {
+      if (parameters.includes("owner")) return { rows: state.priorOwner ? [["prior-owner"]] : [] };
+      const member = state.member;
+      return { rows: member ? [[member.active, member.githubId, member.role]] : [] };
+    }
+    if (sql.includes('from "workspace_audit"')) return { rows: state.bootstrapped ? [[input.repositoryId]] : [] };
+    if (sql.startsWith('insert into "repository"')) return { rows: [[1]] };
     if (sql.startsWith('insert into "github_repository_association"') && !state.insertAssociation) return { rows: [] };
+    if (sql.startsWith('insert into "repository_membership"') && !state.insertOwner) return { rows: [] };
+    if (sql.startsWith('insert into "workspace_audit"') && !state.insertAudit) throw new Error("Audit unavailable");
     if (sql.startsWith("insert into")) return { rows: [[input.repositoryId]] };
     return { rows: [] };
   };
@@ -57,7 +66,7 @@ function controlledDatabase() {
   const verifyCurrentUserAccess = vi.fn(async (): Promise<GitHubRepositoryAccess | null> => admin);
   const service = createGitHubLiveOnboarding(drizzle({ query } as unknown as pg.Client), {
     getAccessToken, repository: { discoverConnections, verifyCurrentUserAccess },
-  });
+  }, { requireProof });
 
   function existingAssociation() {
     state.install = true;
@@ -104,28 +113,53 @@ test("refuses ambiguous and changed links, and surfaces token reauthorization wi
 
 test("requires an exact current administrative grant for a new association and writes only provider identity facts", async () => {
   const { service, statements, verifyCurrentUserAccess } = controlledDatabase();
-  verifyCurrentUserAccess.mockResolvedValueOnce(readOnly)
-    .mockResolvedValueOnce({ ...admin, canWrite: false, canConfigure: false })
-    .mockResolvedValueOnce({ ...admin, identity: { ...identity, installationId: 8888 } });
-  for (let denial = 0; denial < 3; denial++) expect(await service.connect(actor, input)).toEqual({ status: "denied" });
+  for (const access of [readOnly, { ...admin, role: "write" }, { ...admin, canConfigure: false }, { ...admin, canWrite: false },
+    { ...admin, userId: 1111 }, { ...admin, identity: { ...identity, installationId: 8888 } }] as const) {
+    verifyCurrentUserAccess.mockResolvedValueOnce(access);
+    expect(await service.connect(actor, input)).toEqual({ status: "denied" });
+  }
   expect(statements.some(({ sql }) => sql.startsWith("insert into"))).toBe(false);
   expect(await service.connect(actor, input)).toEqual({ status: "connected", repositoryId: String(input.repositoryId) });
   expect(verifyCurrentUserAccess).toHaveBeenLastCalledWith(accessToken, input.installationId, input.repositoryId);
   const inserts = statements.filter(({ sql }) => sql.startsWith("insert into"));
   expect(inserts.map(({ parameters }) => parameters)).toEqual([
     [input.installationId], [input.repositoryId, input.installationId, `${identity.owner}/${identity.name}`, ""],
-    [input.repositoryId, identity.ownerId, identity.nodeId], [actor.userId, input.repositoryId],
+    [input.repositoryId, identity.ownerId, identity.nodeId], [actor.userId, input.repositoryId, "owner", accountId],
+    [input.repositoryId, 1, "bootstrap", accountId, accountId, "owner"],
   ]);
   expect(statements.at(-1)?.sql).toBe("commit");
 });
 
-test("allows readable membership only for the exact active association and leaves revoked membership untouched", async () => {
+test("requires a matching GitHub session proof before any linked access and again at commit", async () => {
+  const { service, state, getAccessToken, statements, verifyCurrentUserAccess } = controlledDatabase(true);
+  expect(await service.list(actor)).toEqual({ status: "reauthorize" });
+  expect(await service.connect(actor, input)).toEqual({ status: "reauthorize" });
+  expect(getAccessToken).not.toHaveBeenCalled();
+  state.proof = true;
+  verifyCurrentUserAccess.mockImplementationOnce(async () => {
+    state.proof = false;
+    return admin;
+  });
+  expect(await service.connect(actor, input)).toEqual({ status: "reauthorize" });
+  expect(statements.some(({ sql }) => sql.includes('"github_session_proof"') && sql.includes("for share"))).toBe(true);
+  expect(statements.some(({ sql }) => sql.startsWith("insert into"))).toBe(false);
+  state.proof = true;
+  expect(await service.connect(actor, input)).toEqual({ status: "connected", repositoryId: String(input.repositoryId) });
+});
+
+test("denies enrollment and rejoining for all GitHub roles and checks the exact active association", async () => {
   const { service, state, statements, verifyCurrentUserAccess, existingAssociation } = controlledDatabase();
   existingAssociation();
+  const viewer = { active: true, githubId: accountId, role: "viewer" };
+  for (const access of [readOnly, { ...admin, role: "write", canConfigure: false }, admin] as const) {
+    verifyCurrentUserAccess.mockResolvedValue(access);
+    for (const member of [undefined, { ...viewer, active: false }, { ...viewer, githubId: null }, { ...viewer, githubId: "321" }]) {
+      state.member = member;
+      expect(await service.connect(actor, input)).toEqual({ status: "denied" });
+    }
+  }
+  state.member = viewer;
   verifyCurrentUserAccess.mockResolvedValue(readOnly);
-  state.member = false;
-  expect(await service.connect(actor, input)).toEqual({ status: "denied" });
-  state.member = undefined;
   state.install = false;
   expect(await service.connect(actor, input)).toEqual({ status: "conflict" });
   state.install = true;
@@ -133,14 +167,37 @@ test("allows readable membership only for the exact active association and leave
   expect(await service.connect(actor, input)).toEqual({ status: "conflict" });
   existingAssociation();
   expect(await service.connect(actor, input)).toEqual({ status: "connected", repositoryId: String(input.repositoryId) });
-  const inserts = statements.filter(({ sql }) => sql.startsWith("insert into"));
-  expect(inserts).toEqual([{ sql: expect.stringContaining('insert into "repository_membership"'), parameters: [actor.userId, input.repositoryId] }]);
-  expect(statements.some(({ sql }) => sql.startsWith("update"))).toBe(false);
+  expect(statements.some(({ sql }) => sql.startsWith("insert into") || sql.startsWith("update"))).toBe(false);
 });
 
-test("stale epochs and concurrent connections stop before writes, and node collisions roll back bootstrap", async () => {
-  const { service, state, statements, verifyCurrentUserAccess, existingAssociation } = controlledDatabase();
+test("only an existing verified administrator can bootstrap a legacy workspace without an owner or ownership history", async () => {
+  const { service, state, statements, existingAssociation } = controlledDatabase();
   existingAssociation();
+  state.repository = { active: true, installationId: input.installationId, epoch: 4 };
+  state.member = { active: true, githubId: accountId, role: "viewer" };
+  const connected = { status: "connected", repositoryId: String(input.repositoryId) };
+  state.priorOwner = true;
+  expect(await service.connect(actor, input)).toEqual(connected);
+  state.priorOwner = false;
+  state.bootstrapped = true;
+  expect(await service.connect(actor, input)).toEqual(connected);
+  const writes = () => statements.filter(({ sql }) => sql.startsWith("insert into") || sql.startsWith("update"));
+  expect(writes()).toEqual([]);
+  state.bootstrapped = false;
+  expect(await service.connect(actor, input)).toEqual(connected);
+  expect(writes()).toEqual([
+    { sql: expect.stringContaining('update "repository_membership"'), parameters: ["owner", actor.userId, input.repositoryId] },
+    { sql: expect.stringContaining('insert into "workspace_audit"'), parameters: [input.repositoryId, 4, "bootstrap", accountId, accountId, "owner"] },
+  ]);
+});
+
+test("stale epochs and concurrent connections stop before writes", async () => {
+  const { service, state, statements, verifyCurrentUserAccess, existingAssociation } = controlledDatabase();
+  verifyCurrentUserAccess.mockImplementationOnce(async () => {
+    existingAssociation();
+    return admin;
+  });
+  expect(await service.connect(actor, input)).toEqual({ status: "conflict" });
   verifyCurrentUserAccess.mockImplementationOnce(async () => {
     state.repository = { active: true, epoch: 2, installationId: input.installationId };
     return admin;
@@ -149,11 +206,19 @@ test("stale epochs and concurrent connections stop before writes, and node colli
   state.availableLease = false;
   expect(await service.connect(actor, input)).toEqual({ status: "conflict" });
   expect(statements.some(({ sql }) => sql.startsWith("insert into"))).toBe(false);
+});
 
-  state.availableLease = true;
-  state.repository = undefined;
-  state.install = undefined;
+test("rolls back the whole bootstrap on node or owner conflicts and audit failures", async () => {
+  const { service, state, statements } = controlledDatabase();
   state.insertAssociation = false;
   expect(await service.connect(actor, input)).toEqual({ status: "conflict" });
+  expect(statements.at(-1)?.sql).toBe("rollback");
+  state.insertAssociation = true;
+  state.insertOwner = false;
+  expect(await service.connect(actor, input)).toEqual({ status: "conflict" });
+  expect(statements.at(-1)?.sql).toBe("rollback");
+  state.insertOwner = true;
+  state.insertAudit = false;
+  expect(await service.connect(actor, input)).toEqual({ status: "unavailable" });
   expect(statements.at(-1)?.sql).toBe("rollback");
 });

@@ -79,6 +79,11 @@ export type GitHubRepositoryAccess = {
   canWrite: boolean;
   canConfigure: boolean;
 };
+
+export function isGitHubRepositoryAdmin(access: GitHubRepositoryAccess): boolean {
+  return access.role === "admin" && access.canRead === true && access.canWrite === true && access.canConfigure === true;
+}
+
 export type GitHubConnectionCandidate = { repositoryId: number; installationId: number; owner: string; name: string };
 type GitHubImmutableTree = { treeSha: string; paths: readonly string[]; files: readonly { path: string; body: string }[] };
 type TrackedTreeEntry = z.infer<typeof treeEntry>;

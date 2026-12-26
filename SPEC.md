@@ -328,6 +328,10 @@ Every protected page, handler, Server Action, search, export, draft, task, note,
 
 Use stable GitHub IDs. Show actual verified roles/capabilities rather than inventing a two-role Owner/Contributor hierarchy. An organization can own a repository; installing Nutshell does not make a person its permanent owner. Local membership may narrow GitHub access, never expand it.
 
+Connected workspaces use the [approved release candidate policy](nutshell-vault/decisions/2026-12-25-account-and-workspace-access.md). Owners and Managers can assign eligible members without GitHub write access. Members can manage their own work and update assigned tasks. Viewers can read shared work. The Owner manages access. Indexing and setup proposals additionally require current GitHub administrator and write access. GitHub grants alone never confer a Nutshell role or access to a private conversation.
+
+The following table and assignment rules document the isolated alpha fixtures.
+
 | Action | Required authority |
 | --- | --- |
 | View project knowledge, tasks, and notes | Current repository read access plus active local association |

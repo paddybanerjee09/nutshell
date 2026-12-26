@@ -1,21 +1,23 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getIdentityStatus, getSession, listRepositories } from "@nutshell/server/runtime";
+import { getIdentityStatus, getSession, listRepositories, listWorkspaceInvites } from "@nutshell/server/runtime";
 import { SiteHeader } from "../brand";
 import { accountEntry, entryMode } from "../entry-mode";
 import { GitHubSignIn } from "../login/github-sign-in";
 import { githubFailure } from "../login/github-sign-in-request";
 import { GitHubConnections } from "./github-connections";
 import { SignOut } from "./sign-out";
+import { WorkspaceInvitations } from "./workspace-access";
+import { RefreshWorkspaceAccess } from "./refresh-workspace-access";
 
 export const metadata: Metadata = { title: "Repositories" };
 export const dynamic = "force-dynamic";
 
-async function emailIdentity(request: Headers, github: boolean) {
+async function accountIdentity(request: Headers, github: boolean) {
   if (github) return getIdentityStatus(request);
   const session = await getSession(request);
-  return session && { email: session.user.email, name: session.user.name, linked: false, verified: false };
+  return session && { email: session.user.email, name: session.user.name, linked: false, verified: false, githubId: null };
 }
 
 export default async function RepositorySelection({ searchParams }: { searchParams?: Promise<{ github?: string | string[] }> }) {
@@ -24,8 +26,9 @@ export default async function RepositorySelection({ searchParams }: { searchPara
   const account = accountEntry();
   const request = await headers();
   const failure = account.github ? githubFailure((await searchParams)?.github) : null;
-  if (account.email) {
-    const identity = await emailIdentity(request, account.github);
+  let githubId: string | null = null;
+  if (mode === "live") {
+    const identity = await accountIdentity(request, account.github);
     if (!identity) redirect("/login");
     const { linked, verified } = identity;
     if (!linked || !verified) {
@@ -48,15 +51,19 @@ export default async function RepositorySelection({ searchParams }: { searchPara
         </>
       );
     }
+    githubId = identity.githubId;
   }
   const repositories = await listRepositories(request).catch(() => undefined);
   if (repositories === null) redirect("/login");
+  const invitations = mode === "live" && repositories !== undefined
+    ? await listWorkspaceInvites(request).catch(() => null) : [];
 
   return (
     <>
       <SiteHeader><SignOut /></SiteHeader>
       <main className="content-shell" id="content" tabIndex={-1}>
         <h1>Repositories</h1>
+        {githubId && <p>Your GitHub user ID · <strong>{githubId}</strong></p>}
         {failure && <p role="alert">{failure}</p>}
         {repositories === undefined ? (
           <p className="lede" role="alert">Repository access is unavailable. Try again later.</p>
@@ -66,7 +73,7 @@ export default async function RepositorySelection({ searchParams }: { searchPara
             <p>Check where the Nutshell GitHub App is installed. You’ll choose a repository before connecting it.</p>
           </> : mode === "live" ? <>
             <p className="lede">No repositories are available to this GitHub account.</p>
-            <p>Reconnect GitHub to renew authorization, or check the repository association with your workspace coordinator.</p>
+            <p>Reconnect GitHub to renew authorization, or check the repository association with your workspace Owner.</p>
             <a className="back-link" href="/login">Reconnect GitHub</a>
           </> : <p className="lede">No repositories are available to this identity.</p>
         ) : (
@@ -82,7 +89,11 @@ export default async function RepositorySelection({ searchParams }: { searchPara
             ))}
           </ul>
         )}
-        {mode === "live" && <GitHubConnections />}
+        {mode === "live" && <>
+          <RefreshWorkspaceAccess watch={false} />
+          <WorkspaceInvitations key={githubId} invitations={invitations} />
+          <GitHubConnections />
+        </>}
       </main>
     </>
   );

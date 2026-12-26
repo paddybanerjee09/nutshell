@@ -15,7 +15,7 @@ The [session proof](../../../packages/server/src/github-session-proof.ts) ties a
 
 The [pending GitHub identity](../../../packages/server/src/github-identity-flow.ts) uses one-use database records, PKCE and a separate browser cookie. Requests expire after ten minutes and previews after five. Confirmation re-reads the numeric ID and handle with the same grant. [Account binding](../../../packages/server/src/linked-account.ts) serializes competing claims and checks the initiating session again. Provider tokens remain encrypted in pending and confirmed records.
 
-The [private release account decision](../../decisions/2026-12-25-account-and-workspace-access.md) separates signup from access to repositories. The existing GitHub reader enrollment behavior described below must change before private collaboration opens. Invitation-based permissions remain pending.
+The [private release account decision](../../decisions/2026-12-25-account-and-workspace-access.md) separates signup from access to repositories. The [workspace policy](../../../packages/core/src/workspace-access.ts) accepts only fixed roles and strict commands. Check membership and current repository access first. Derive resource ownership, group participation and assignee eligibility from trusted records.
 
 The [local mail viewer](../../../packages/server/src/review-mail.ts) accepts codes with a separate internal key over certificate-pinned HTTPS. A local viewer key opens the HTML and text messages in memory for five minutes. Anyone holding this key can impersonate a review user. Never use captured mail as evidence of external mailbox control or a GitHub identity.
 
@@ -25,7 +25,9 @@ The [fixture read guard](../../../apps/web/src/app/api/fixture-read.ts) rejects 
 
 Email review uses the Better Auth email OTP plugin with an explicit route allowlist, origin and size limits, hashed codes, three attempts and a five-minute expiry. Only the HttpOnly cookie carries the session token to the browser. A delivery error invalidates the code. Per-process throttling resets on restart. Review requires a dedicated local database and loopback TLS. The default email-only configuration rejects GitHub credentials.
 
-Explicit linked review also requires full App settings. The [confirmation endpoint](../../../packages/server/src/identity-auth.ts) rotates the session and binds provider proof only after consent. A stale confirmation must not clear a newer cookie. Every linked review repository request checks this proof before provider operations. Discovery and linking do not create membership. Until the initial ownership policy lands, connection in linked review requires prior membership. Live provider consent and external mailbox ownership are unverified.
+Explicit linked review also requires full App settings. The [confirmation endpoint](../../../packages/server/src/identity-auth.ts) rotates the session and binds provider proof only after consent. A stale confirmation must not clear a newer cookie. Every linked review repository request checks this proof before provider operations. Discovery and linking do not create membership. Live provider consent and external mailbox ownership are unverified.
+
+[Migration 0016](../../../packages/server/migrations/0016_workspace_access.sql) binds existing live memberships to matching linked GitHub IDs as Viewers. Unbound rows cannot authorize live requests. A unique index limits a repository to one active Owner. The [membership service](../../../packages/server/src/workspace-membership.ts) locks the current installation, repository, epoch, session and identity, consumes offers once and commits an audit record in the same transaction. Ownership changes cancel older invitations. Membership removal requires a fresh invitation to return.
 
 Follow [R-08 accounts and access](../../../SPEC.md#11-r-08-accounts-access-and-github-integration) and [R-11 security](../../../SPEC.md#14-r-11-security-and-correctness-constraints). Local personas must exercise real centralized authorization; live GitHub acceptance remains separate.
 
@@ -43,13 +45,15 @@ Live setup status rechecks the exact linked account, active membership, installa
 
 Live workspace pages and the private snapshot API verify current linked user read access before observing the provider's default ref. A single scoped database query rechecks current session, account, membership, installation, ownership, and association before joining the snapshot pointer and projection on the same epoch. Provider denial or failed rechecks withhold the retained content.
 
-Manual live indexing requires a same-origin request and a verified GitHub administrator. The runtime observes the default ref, then rechecks and pins the exact local scope through the short queue transaction.
+Manual live indexing and opening a setup proposal require a same-origin request from the Owner with current GitHub administrator and write access. The runtime rechecks the role under lock before enqueueing a revision or requesting a proposal. An archived repository cannot pass the write requirement.
 
 Signed GitHub deauthorization invalidates the exact linked account's stored credentials and application sessions while preserving its user and collaboration records. Signed installation and repository revocations deactivate the affected scopes and increment their repository epochs. Old cached snapshots and queued work then lose authority. Access-granting webhooks do not restore the archived association.
 
 GitHub repository discovery matches the App's JWT-authenticated identity and uses the linked user's token to list installations and readable private repositories. It bounds pagination and excludes suspended installations and mismatched owners. The install link uses the verified App slug and the fixed GitHub.com destination. [GitHub App installation API](https://docs.github.com/en/rest/apps/installations?apiVersion=2026-03-10) and [installation URL format](https://docs.github.com/en/apps/using-github-apps/installing-a-github-app-from-a-third-party).
 
-An explicit connection revalidates current user access before any local write. The transaction checks the session and linked GitHub account again and locks stable local connection state. A current administrator can create a missing association. A reader can add a missing membership to the same active association. Revoked memberships, inactive connections, changed epochs, and different owners or node identities fail closed. Existing associations and their private collaboration records stay scoped to their original owner.
+An explicit connection revalidates current user access before any local write. The transaction checks the session and linked GitHub account again and locks stable local connection state. The first connecting GitHub administrator with write access becomes Owner. A legacy association with no prior Owner or bootstrap record requires an existing, active Viewer with the matching GitHub ID and the same provider qualifications to explicitly connect. A second administrator cannot enroll by connecting. Revoked memberships, inactive connections, changed epochs and different owners or node identities fail closed.
+
+An Owner can invite a linked GitHub ID after a current read check. A recipient sees only their own pending offers after a fresh provider check. Acceptance checks the same identity and current access again. Transfer requires an existing teammate with current administrator and write permission, checked on offer and acceptance. The former Owner becomes Manager. No invitation grants permission to open workspace data before acceptance.
 
 ## Consequences
 
@@ -61,9 +65,12 @@ Controlled Better Auth HTTP and refresh tests cover valid and rejected state bin
 
 Controlled authorization tests cover mismatched accounts, provider denial, ownership transfer, reconnects, and revocation between requests.
 
+The repository list shows the current GitHub user ID and verified invitations. A provider outage shows an availability message and withholds offers until a successful refresh. Only the Owner sees the roster and pending invitations. Open live repository pages revalidate on focus, browser history restoration and once a minute while visible. A displayed page can lag a role change until revalidation. Mutations always check current access on the server.
+
 ## Affected files
 
 - [Email configuration](../../../packages/server/src/config.ts) and [email handler](../../../packages/server/src/email-auth.ts).
+- [Workspace controls](../../../apps/web/src/app/app/workspace-access.tsx), [access refresh](../../../apps/web/src/app/app/refresh-workspace-access.tsx) and [command endpoint](../../../apps/web/src/app/api/workspace-access/route.ts).
 
 - [SPEC.md](../../../SPEC.md) — cited requirements.
 - [SYSTEM.md](../../architecture/SYSTEM.md) and [GITHUB_CONTRACT.md](../../architecture/GITHUB_CONTRACT.md) — authority boundaries.
