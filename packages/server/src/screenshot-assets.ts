@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { repositoryChangeSchema } from "@nutshell/core/snapshot";
+import { screenshotSchema } from "@nutshell/core/snapshot";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { loadConfig } from "./config.ts";
@@ -8,7 +8,7 @@ import { readLocalScreenshot, screenshotDigest, writeLocalScreenshot } from "./l
 import { InvalidRasterError, sanitizeRaster } from "./raster.ts";
 import { fixtureState, screenshotAsset } from "./schema.ts";
 
-const evidence = repositoryChangeSchema.shape.evidence.element.shape;
+const evidence = screenshotSchema.shape;
 const declarationSchema = z.strictObject({
   sourceRevision: z.string().refine(isFixtureRevision),
   route: evidence.route.refine((value) => value.isWellFormed()),

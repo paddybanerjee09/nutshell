@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent-source": "./src/agent-source.ts",
+    "./visual-history": "./src/visual-history.ts",
     "./change-validation": "./src/repository-change-validation.ts",
     "./context-retrieval": "./src/context-retrieval.ts",
     "./fixture-setup-tree": "./src/fixture-setup-tree.ts",

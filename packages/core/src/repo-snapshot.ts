@@ -50,7 +50,7 @@ export const repositoryEntitySchema = z.strictObject({
   screen: z.strictObject({ route_patterns: z.array(route).max(32) }).optional(),
 });
 
-const screenshot = z.strictObject({
+export const screenshotSchema = z.strictObject({
   kind: z.literal("screenshot"),
   asset_id: recordId,
   source_revision: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/iu),
@@ -62,6 +62,30 @@ const screenshot = z.strictObject({
   capture_ref: recordId.optional(),
 });
 
+const digest = z.string().regex(/^[a-f0-9]{64}$/u);
+const label = text(80).refine(value => value.isWellFormed() && !/\p{Cc}/u.test(value));
+export const agentCaptureSchema = z.strictObject({
+  entity_id: recordId,
+  source_revision: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u).refine(value => !/^0+$/u.test(value)),
+  source_digest: digest,
+  route: route.refine(value => value.isWellFormed()),
+  state: label,
+  viewport: z.strictObject({ width: z.int().min(1).max(4096), height: z.int().min(1).max(4096) })
+    .refine(({ width, height }) => width * height <= 12_000_000),
+  environment: label,
+  captured_at: z.string().max(40).pipe(screenshotSchema.shape.captured_at),
+  method: z.enum(["browser", "import"]),
+});
+export const agentEvidenceSchema = agentCaptureSchema.extend({
+  kind: z.literal("screenshot"),
+  asset_id: recordId,
+  capture_ref: recordId,
+  sha256: digest,
+  agent_id: z.uuid(),
+});
+export type AgentCapture = z.infer<typeof agentCaptureSchema>;
+export type AgentEvidence = z.infer<typeof agentEvidenceSchema>;
+
 export const repositoryChangeSchema = z.strictObject({
   schema_version: z.literal(1),
   id: recordId,
@@ -72,11 +96,25 @@ export const repositoryChangeSchema = z.strictObject({
   rationale: text(2_000),
   technical_summary: text(2_000),
   memory_paths: z.array(memoryPath).max(64),
-  evidence: z.array(screenshot).max(16),
+  evidence: z.array(z.union([screenshotSchema, agentEvidenceSchema])).max(16),
+  nonvisual_reason: text(600).optional(),
   issue_numbers: z.array(z.number().int().positive()).max(64).optional(),
   pull_request_numbers: z.array(z.number().int().positive()).max(64).optional(),
   reverses_change_id: recordId.optional(),
   corrects_change_id: recordId.optional(),
+}).superRefine((change, ctx) => {
+  if (change.nonvisual_reason && change.evidence.length) {
+    ctx.addIssue({ code: "custom", path: ["nonvisual_reason"], message: "A nonvisual change cannot attach images." });
+  }
+  const seen = new Set<string>();
+  for (const shot of change.evidence) {
+    if (!("entity_id" in shot)) continue;
+    const state = JSON.stringify([shot.entity_id, shot.route, shot.state, shot.viewport, shot.environment]);
+    if (!change.entity_ids.includes(shot.entity_id) || seen.has(state)) {
+      ctx.addIssue({ code: "custom", path: ["evidence"], message: "Provide one image per state of an affected entity." });
+    }
+    seen.add(state);
+  }
 });
 
 export type RepositoryEntity = z.infer<typeof repositoryEntitySchema>;

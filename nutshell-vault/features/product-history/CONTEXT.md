@@ -25,6 +25,10 @@ Every asset has a database-owned repository, opaque key, MIME type, dimensions, 
 
 The Details dock gives current writers an asset ID to reference in a Git change record. Values declared in Git remain declarations. The fixture capture label requires a controlled local browser run, matching stored capture metadata, a current indexed fixture source at capture time, and successful authorized image loading.
 
+Connected agent captures extend the existing screenshot declaration. A capture binds one entity and one view to an implementation revision. Each change permits up to sixteen distinct views. A nonvisual explanation excludes image references. A separate metadata commit can reference a prior implementation commit without trying to name itself.
+
+The [source digest](../../../packages/core/src/agent-source.ts) compares the sorted Git path, mode and object ID inventory outside the vault and `.nutshell/`. It survives metadata-only commits and unchanged trees after a squash or rebase. Changes anywhere else conservatively invalidate a match. A match confirms agreement with the agent's declared inventory. It cannot prove the browser ran that code or that it was deployed.
+
 ## Consequences
 
 Human review and deployment each require separate evidence. Product events come from repository change records. The [acceptance ledger](../../runs/ACCEPTANCE.md) records graph, history, and media evidence.

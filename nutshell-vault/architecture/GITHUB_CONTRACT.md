@@ -132,9 +132,9 @@ An optional entry in a change's `evidence` array has this shape:
 }
 ```
 
-The all-ones revision is an illustrative placeholder, not a real capture. An optional `capture_ref` links a capture run. Validate supported Git object-ID formats without assuming every provider forever uses one hash length. Resolve `asset_id` through a server-owned record with the same repository, byte digest, allowed MIME type, size, private storage locator and provenance status. The JSON declaration alone does not verify the source revision, environment, timestamp or capture run. Display supplied evidence as declared; only trusted observations or explicitly labeled fixture evidence can establish more.
+The all-ones revision is an illustrative placeholder. Support Git object IDs of either accepted length. Resolve `asset_id` against private, repository-owned metadata with a digest, MIME type, size and provenance. Missing bytes mean unavailable evidence. Treat the supplied revision, environment, timestamp and optional `capture_ref` as declarations until verified. Never store URLs, absolute paths or raw object keys in a change. Never fetch Markdown images or execute routes from metadata.
 
-No arbitrary URL, absolute path, expiring signed URL or raw object key belongs in this record. Missing bytes produce an unavailable-evidence state. Do not fetch Markdown image URLs. Source/route strings are display data and must not become a request to execute or visit an arbitrary application.
+For connected agent captures the [strict schema](../../packages/core/src/repo-snapshot.ts) also requires `entity_id`, `capture_ref`, `agent_id`, `sha256` of the sanitized raster, `method` (`browser` or `import`) and `source_digest` of the implementation tree. The entity must occur in the same change. Each entity, route, state, viewport and environment tuple is unique within the record. Optional `nonvisual_reason` explains a change without images. Older declarations remain readable. Trust the private asset and issuer records only after a repository and connection epoch match. Preserve the accepted revision independently from the declared source revision.
 
 ### Vault editor drafts
 
