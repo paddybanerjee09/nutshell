@@ -41,7 +41,7 @@ With the ordinary service stopped, run from the source root in PowerShell. Insta
 pnpm.cmd review:verify
 node scripts/pack-cli.ts
 $install = Join-Path $PWD ('.local/cli-' + [guid]::NewGuid().ToString('N'))
-$archive = (Resolve-Path -LiteralPath 'dist/nutshell-cli-0.2.0.tgz').Path
+$archive = (Resolve-Path -LiteralPath 'dist/nutshell-cli-0.3.0.tgz').Path
 npm.cmd install --offline --ignore-scripts --no-audit --no-fund --prefix $install "file:$archive"
 $env:NUTSHELL_VERIFY_CLI = Join-Path $install 'node_modules/@nutshell/cli/src/main.js'
 $cli = Join-Path $install 'node_modules/.bin/nutshell.cmd'
