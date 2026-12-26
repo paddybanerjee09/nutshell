@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: agent-visual-history
 task_state: pr_open
-task_revision: 193
+task_revision: 194
 repository_id: 1467144605
 branch: feature/agent-visual-history
 base_branch: main
@@ -28,7 +28,7 @@ Use an installable, in-session CLI with local capture and import. Keep only port
 
 ## Consequences
 
-Draft PR #38 contains the portable capture schema. The core suite passed 39 tests. An offline CLI package installed in a separate checkout and ran repository initialization and validation. Integrate private uploads, change attachment and browser comparisons with the worker and controlled GitHub responses.
+PR #38 includes the installed CLI, private image storage, digest reconciliation and connected service routes. Local checks covered offline installation, two-state capture and import, upload recovery, protected reads and original notes. Integrate and verify the visual timeline and setup preview in the optimized browser journey with the controlled provider, then run final checks.
 
 ## Affected files
 

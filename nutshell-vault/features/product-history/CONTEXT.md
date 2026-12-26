@@ -33,6 +33,10 @@ The [source digest](../../../packages/core/src/agent-source.ts) compares the sor
 
 Only an exact declaration in an accepted record exposes a connected asset to ordinary members. The worker stores the observed implementation digest separately from the normalized record when first accepting it. The original indexed revision remains the source for historical labels and notes.
 
+The [history service](../../../packages/server/src/visual-history.ts) reads up to 100 accepted records per page, newest first, with optional entity filtering and an exclusive prior change ID cursor. It compares full server-owned evidence declarations on the current connection. Missing assets stay unavailable. A null index digest means unverified provenance. The service returns agent names only for matching private records. Each image read rechecks current access and verifies the sanitized bytes.
+
+Fresh user-visible records without evidence or a meaningful nonvisual explanation receive a warning. A placeholder explanation is invalid. Missing evidence does not prevent an otherwise valid proposal. The underlying coverage errors still block acceptance. CLI status reports local cache state and upload receipts. Only the default-branch worker can accept a change.
+
 ## Consequences
 
 Use an existing coding session to review impact and capture controlled visual states. Only an explicitly named local target is allowed. Agent credentials live outside Git in the upload process environment. A local name under the worktree Git directory identifies a queued capture and its receipt. Retry the same name after a transient upload failure. Use a new name for a new capture. A changed checkout, remote mismatch or damaged image cannot supply a fresh reference.
