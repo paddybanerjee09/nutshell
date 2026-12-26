@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: agent-visual-history
 task_state: pr_open
-task_revision: 194
+task_revision: 195
 repository_id: 1467144605
 branch: feature/agent-visual-history
 base_branch: main
@@ -28,7 +28,7 @@ Use an installable, in-session CLI with local capture and import. Keep only port
 
 ## Consequences
 
-PR #38 includes the installed CLI, private image storage, digest reconciliation and connected service routes. Local checks covered offline installation, two-state capture and import, upload recovery, protected reads and original notes. Integrate and verify the visual timeline and setup preview in the optimized browser journey with the controlled provider, then run final checks.
+The controlled browser journey verified two indexed calendar layouts, pending image isolation, the nonvisual reminder change and Product Map comparison in an optimized build. A CLI regression now checks both the coverage error and the missing-image warning. Repeat the journey with the latest offline package, setup preview, removal checks and restore, then confirm the full quality gates. Live GitHub product testing remains deferred.
 
 ## Affected files
 
