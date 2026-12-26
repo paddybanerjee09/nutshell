@@ -4,6 +4,8 @@ import { ArrowRight } from "lucide-react";
 import { useRef, useState } from "react";
 import { useHydrated } from "../use-hydrated";
 import { githubFailure, requestGitHubSignIn } from "./github-sign-in-request";
+import { ClearTaskReturn } from "./task-return-link";
+import { clearTaskReturn } from "./task-return";
 
 export function GitHubSignIn({ initialFailure = null, label = "Continue with GitHub", variant = "quiet" }: {
   initialFailure?: string | null;
@@ -26,6 +28,7 @@ export function GitHubSignIn({ initialFailure = null, label = "Continue with Git
       // A user can switch to email while GitHub authorization is starting.
       if (control.current?.isConnected) window.location.assign(destination);
     } catch {
+      clearTaskReturn();
       running.current = false;
       setPending(false);
       setFailure(githubFailure("unavailable"));
@@ -41,7 +44,7 @@ export function GitHubSignIn({ initialFailure = null, label = "Continue with Git
         {variant === "choice" && <ArrowRight size={18} strokeWidth={1.5} aria-hidden />}
       </button>
       {pending && <span className="sr-only" role="status">Connecting to GitHub…</span>}
-      {failure && <p role="alert">{failure}</p>}
+      {failure && <><ClearTaskReturn /><p role="alert">{failure}</p></>}
     </>
   );
 }

@@ -89,7 +89,7 @@ Sanitize rendered Markdown; never evaluate MDX, repository scripts, HTML event h
 
 Serve allowed image formats through an authenticated proxy with private/no-store responses. Preserve referenced evidence or show that it is unavailable. An image's declared SHA/time/environment is not verified capture provenance. Previously downloaded bytes cannot be recalled.
 
-Tasks use date-only deadlines, one assignee, entity links, and optimistic revisions. Team notes retain editor JSON and an optimistic revision. A stale write returns a conflict, preserving the submitted draft for reconciliation. Assigning a task does not invite someone, grant GitHub access, or send a message. Keep the authorization and immutable-source rules in [GITHUB_CONTRACT.md](GITHUB_CONTRACT.md) as acceptance boundaries.
+Tasks use date-only deadlines, one assignee, entity links, and optimistic revisions. Team notes retain editor JSON and an optimistic revision. A stale write returns a conflict, preserving the submitted draft for reconciliation. A connected task assignment creates a recipient-scoped notification with a durable delivery state in the same transaction. It never grants access or creates an invitation. Fixture assignments do not notify. Keep the authorization and immutable-source rules in [GITHUB_CONTRACT.md](GITHUB_CONTRACT.md) as acceptance boundaries.
 
 ## Consequences
 

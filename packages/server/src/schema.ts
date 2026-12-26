@@ -1,5 +1,6 @@
 import type { AgentEvidence, RepositoryChange, RepositoryProjection } from "@nutshell/core/snapshot";
 import type { TeamNoteContent } from "@nutshell/core/team-note-content";
+import { mailStates, taskEventKinds } from "@nutshell/core/task-notifications";
 import type { WorkspaceRole } from "@nutshell/core/workspace-access";
 import { sql } from "drizzle-orm";
 import { bigint, boolean, customType, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
@@ -400,6 +401,7 @@ export const teamTaskStatuses = ["todo", "in_progress", "blocked", "done"] as co
 
 export const teamTask = pgTable("team_task", {
   id: uuid("id").primaryKey(),
+  scheduleVersion: integer("schedule_version").notNull().default(1),
   connectionEpoch: integer("connection_epoch").notNull().default(0),
   repositoryId: numericId("repository_id").notNull().references(() => repository.id, { onDelete: "cascade" }),
   creatorId: text("creator_id").notNull().references(() => user.id),
@@ -416,6 +418,39 @@ export const teamTask = pgTable("team_task", {
   createdAt: time("created_at").notNull().defaultNow(),
   updatedAt: time("updated_at").notNull().defaultNow(),
 }, (table) => [index("team_task_scope_idx").on(table.repositoryId, table.connectionEpoch, table.updatedAt, table.id)]);
+
+function recipientScope() {
+  return {
+    repositoryId: numericId("repository_id").notNull().references(() => repository.id, { onDelete: "cascade" }),
+    connectionEpoch: integer("connection_epoch").notNull(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  };
+}
+
+export const taskNotificationPreferences = pgTable("task_notification_preferences", {
+  ...recipientScope(),
+  email: boolean("email").notNull().default(true),
+  reminders: boolean("reminders").notNull().default(true),
+}, t => [primaryKey({ columns: [t.repositoryId, t.connectionEpoch, t.userId] })]);
+
+export const taskNotification = pgTable("task_notification", {
+  ...recipientScope(),
+  id: uuid("id").primaryKey().defaultRandom(),
+  taskId: uuid("task_id").notNull(),
+  taskVersion: integer("task_version").notNull(),
+  kind: text("kind", { enum: taskEventKinds }).notNull(),
+  deadline: date("deadline", { mode: "string" }),
+  createdAt: time("created_at").notNull().defaultNow(),
+  readAt: time("read_at"),
+  hidden: boolean("hidden").notNull().default(false),
+  mail: text("mail", { enum: mailStates }).notNull().default("queued"),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: time("next_attempt_at").notNull().defaultNow(),
+}, t => [
+  uniqueIndex("task_notification_event").on(t.repositoryId, t.connectionEpoch, t.userId, t.taskId, t.taskVersion, t.kind),
+  index("task_notification_inbox").on(t.repositoryId, t.connectionEpoch, t.userId, t.createdAt, t.id),
+  index("task_notification_send").on(t.nextAttemptAt, t.id).where(sql`mail = 'queued'`),
+]);
 
 export const teamNote = pgTable("team_note", {
   id: uuid("id").primaryKey(),

@@ -1,6 +1,6 @@
 ---
 id: feature-tasks-notes
-date: "2026-11-27"
+date: "2026-12-26"
 status: active
 tags: [feature, tasks, notes, collaboration]
 ---
@@ -10,6 +10,8 @@ tags: [feature, tasks, notes, collaboration]
 Connected repositories and the isolated alpha store tasks and structured team notes in PostgreSQL. Tasks support a single assignee, calendar deadlines, blocker reasons and entity links. Both records carry optimistic versions. The reader and coordinator behavior below describes those fixtures only. Connected collaboration uses [fixed workspace roles](../../decisions/2026-12-25-account-and-workspace-access.md).
 
 ## Decision
+
+[Migration 0020](../../../packages/server/migrations/0020_task_notifications.sql) separates notification history by connection and recipient. The same record tracks read state and email delivery independently. Resolve titles at read time. Store no email address or task text in the queue. A schedule revision changes on reassignment, deadline changes and reopening, keeping reminders stable through ordinary edits. Membership loss hides prior notices and cancels pending mail, including after a later rejoin.
 
 [Migration 0018](../../../packages/server/migrations/0018_connected_work.sql) reserves epoch zero for existing fixture tasks and notes. Connected work belongs to the current positive connection epoch. Removing a contributor or reducing their role to Viewer releases unfinished assignments in that connection. The version increases and the deadline, blocker, creator and references survive. An invitation or promotion never restores a released assignment automatically. Completed records retain their assignee.
 
@@ -29,9 +31,29 @@ An omitted assignee defaults to the creator. Explicit null leaves a connected ta
 
 The [request guard](../../../apps/web/src/app/api/team-request.ts) accepts private same-origin JSON mutations up to 64 KiB. An optional single `?task=<UUID>` on the collection includes the specified task in the 200-row list even when it is older. Foreign, inaccessible and deleted tasks never resolve as another record. Stale versions return HTTP 409.
 
+A signed-out [task return](../../../apps/web/src/app/login/task-return.ts) starts only after clicking the sign-in link in linked review. The tab may remember a numeric repository ID and task UUID for ten minutes. It consumes the pair after GitHub confirmation and constructs the internal path again. Never take a redirect URL from a query string. A failed or cancelled sign-in, sign-out, invalid target or expired return falls back to normal entry. Repository and task access checks still apply.
+
+The [notification centre](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/notifications/page.tsx) opens from the repository overview. Counts and visible inboxes refresh every 30 seconds, on focus and on return from browser history. A lost grant or changed session clears private results. A failed mail attempt can be retried after verification. The notification list shows the current title, omits deleted destinations and keeps the exact task link.
+
+The [private inbox](../../../packages/server/src/task-notifications.ts) verifies GitHub and the active session on every read, count and command. Pages contain 30 events. Cursors must be in the same account and connection. Only this recipient can mark a notice read, update repository preferences or retry a failed or previously unverified delivery. Email opt-out preserves the inbox. Reminder opt-out prevents new scheduled alerts in both channels.
+
+The [delivery worker](../../../packages/server/src/task-delivery.ts) checks the current GitHub grant outside the delivery transaction, then locks the exact local account, repository association, membership and task before a bounded send. Changed permissions, deleted tasks and stale schedules cancel pending jobs. Temporary failures retry after 5, 30, 120 and 600 seconds. A fifth failure remains visible. Only a verified address receives mail. Bind a first address in Account settings before retrying unverified mail.
+
+The [transactional adapter](../../../packages/server/src/task-mail.ts) delivers text and HTML over certificate-verified loopback HTTPS. Subjects omit task and repository details. The viewer accepts the expected template and acknowledges matching repeats using the latest 512 event IDs in memory. Reload after viewer restart or eviction can lose this deduplication window. A committed capture is never requeued on restart. Capture means local acknowledgement only. No external provider is configured.
+
 ## Consequences
 
-Do not imply that links synchronize records, assignments send notifications, or agents automatically receive database notes. The [acceptance ledger](../../runs/ACCEPTANCE.md) records which collaboration paths have been verified.
+A connected task mutation and its [notification events](../../../packages/server/src/task-events.ts) commit together. No event grants access. Fixture assignments do not notify. Links do not synchronize records or send agents database notes.
+
+| Event | Recipients | Timing |
+| --- | --- | --- |
+| Assigned or reassigned | New assignee including self | On assignment |
+| Assignment ended | Previous assignee except the actor | On removal or reassignment |
+| Deadline, blocker, status, completion or deletion | Creator and current assignee except the actor, once per event and person | On change |
+| Due soon | Current assignee | Once at or after 09:00 on the preceding local day |
+| Overdue | Current assignee | Once from 09:00 on the next local day, with catch-up |
+
+Both channels default on. Use the account time zone or UTC. Poll in batches of 100 and skip locked rows. Do not generate missed due-soon alerts after that day. Active contributors can receive notices. A deleted task leaves no title or link. The [acceptance ledger](../../runs/ACCEPTANCE.md) records which collaboration paths have been verified.
 
 ## Affected files
 

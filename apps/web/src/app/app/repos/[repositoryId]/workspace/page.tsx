@@ -3,8 +3,11 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { canEditFixtureMarkdown } from "@nutshell/server/fixture-drafts";
 import { readFixtureSnapshot } from "@nutshell/server/fixture-sync";
-import { getSession, readGitHubWorkspace, readRepository } from "@nutshell/server/runtime";
-import { entryMode } from "../../../../entry-mode";
+import { getIdentityStatus, getSession, readGitHubWorkspace, readRepository } from "@nutshell/server/runtime";
+import { BrandArtwork, SiteHeader } from "../../../../brand";
+import { accountEntry, entryMode } from "../../../../entry-mode";
+import { taskReturnPath } from "../../../../login/task-return";
+import { TaskReturnLink } from "../../../../login/task-return-link";
 import { RefreshWorkspaceAccess } from "../../../refresh-workspace-access";
 import { hasIndexedSnapshot, workspaceData } from "./workspace-data";
 import { WorkspaceShell } from "./workspace-shell";
@@ -22,13 +25,30 @@ export default async function WorkspacePage({ params, searchParams }: {
   if (mode === "unavailable") notFound();
   const { repositoryId } = await params;
   const request = await headers();
-  const { history, note, task } = await searchParams;
+  const query = await searchParams;
+  const { history, note, task } = query;
   const initialTask = taskTarget(task);
   const initialHistory = typeof history === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/u.test(history) ? {
     changeId: history,
     ...(typeof note === "string" && note.length <= 512 ? { path: note } : {}),
   } : undefined;
   if (mode === "live") {
+    if (initialTask && Object.keys(query).length === 1 && taskReturnPath(repositoryId, initialTask)) {
+      const entry = accountEntry();
+      if (entry.email && entry.github) {
+        const identity = await getIdentityStatus(request).catch(() => undefined);
+        if (identity === undefined) notFound();
+        if (!identity?.verified) return <>
+          <SiteHeader />
+          <main className="content-shell login-content" id="content" tabIndex={-1}>
+            <BrandArtwork className="login-artwork" />
+            <h1>{identity ? "Confirm your GitHub identity" : "Sign in to open a task"}</h1>
+            <p className="lede">Sign in with GitHub in this tab. Nutshell will check your workspace access before opening the task.</p>
+            <TaskReturnLink signedIn={Boolean(identity)} repositoryId={repositoryId} taskId={initialTask} />
+          </main>
+        </>;
+      }
+    }
     const live = await readGitHubWorkspace(request, repositoryId).catch(() => null);
     if (!live) notFound();
     if (!hasIndexedSnapshot(live.snapshot)) return <>

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { SignOut } from "../../app/sign-out";
 import { useHydrated } from "../../use-hydrated";
+import { clearTaskReturn, consumeTaskReturn } from "../task-return";
 import { resolveConfirmation, type ConfirmationAction } from "./request";
 
 export function ConfirmIdentity({ confirmation, linking }: { confirmation: string; linking: boolean }) {
@@ -15,8 +16,14 @@ export function ConfirmIdentity({ confirmation, linking }: { confirmation: strin
     if (running.current) return;
     running.current = true;
     setPending(action);
+    if (action === "cancel") clearTaskReturn();
     const status = await resolveConfirmation(confirmation, action);
-    if (status === "ready" || status === "cancelled") {
+    if (status === "ready") {
+      window.location.replace(consumeTaskReturn() ?? "/app");
+      return;
+    }
+    clearTaskReturn();
+    if (status === "cancelled") {
       window.location.replace("/app");
       return;
     }

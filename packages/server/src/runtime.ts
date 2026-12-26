@@ -422,7 +422,7 @@ async function assignmentTarget(access: VerifiedRepository, userId: string) {
   return grant.status === "ready" ? { ...target, userId } : undefined;
 }
 
-type WorkspaceScope = EvidenceScope & { installationId: number; verifiedTarget?: string };
+type WorkspaceScope = EvidenceScope & { installationId: number; verifiedTarget?: string; sessionId: string };
 
 // Authorize with GitHub first, then pin the matching local facts for the entire operation.
 export async function withLiveWorkspace<T>(headers: Headers, repositoryId: string,
@@ -446,10 +446,24 @@ export async function withLiveWorkspace<T>(headers: Headers, repositoryId: strin
           eq(membership.active, true), ne(membership.role, "viewer"))).for("share");
       verifiedTarget = match?.id;
     }
-    return run({ tx, userId: actor.userId, githubId: linked.accountId, role: current.workspaceRole,
+    return run({ tx, userId: actor.userId, sessionId: actor.sessionId, githubId: linked.accountId, role: current.workspaceRole,
       installationId: association.installationId, verifiedTarget,
       repositoryId: association.repositoryId, connectionEpoch: association.connectionEpoch, repositoryName: identity.owner + "/" + identity.name }, head);
   });
+}
+
+// This worker dependency only verifies the recipient. A browser read always
+// requires its own session proof through withLiveWorkspace.
+export function getTaskDeliveryRuntime() {
+  const { github, db, config } = getRuntime();
+  if (!github || config.mode !== "live") throw new Error("Connected delivery is unavailable.");
+  return {
+    db, mail: config.reviewMail,
+    verify: (userId: string, accountId: string, association: GitHubLiveAssociation) =>
+      createGitHubLiveAccessResolver({ getAccessToken: github.getAccessToken,
+        verifyCurrentUserAccess: github.repository.verifyCurrentUserAccess }).resolve({ userId, accountId, association })
+        .then(result => result.status),
+  };
 }
 
 // A delegated upload has no browser session. Never use this path for an interactive read.

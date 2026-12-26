@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getIdentityPreview } from "@nutshell/server/runtime";
 import { SiteHeader } from "../../brand";
 import { accountEntry } from "../../entry-mode";
+import { ClearTaskReturn } from "../task-return-link";
 import { ConfirmIdentity } from "./confirm-identity";
 import "./confirm.css";
 
@@ -31,6 +32,7 @@ export default async function ConfirmPage() {
         </dl>
         <ConfirmIdentity confirmation={preview.confirmation} linking={linking} />
       </> : <>
+        <ClearTaskReturn />
         <h1>Confirmation unavailable</h1>
         <p className="lede">This request may have expired. Return to Nutshell to start again.</p>
         <a className="back-link" href="/app">Return to Nutshell</a>

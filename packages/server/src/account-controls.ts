@@ -11,7 +11,7 @@ type Transaction = Parameters<Parameters<NodePgDatabase["transaction"]>[0]>[0];
 type SettingsAction = Exclude<AccountCommand, { action: "send-code" | "verify-email" }>;
 const limit = 50;
 
-function sessionReference(secret: string, actor: Actor, id: string) {
+export function sessionReference(secret: string, actor: Actor, id: string) {
   return createHmac("sha256", secret).update(JSON.stringify(["account-session", actor.userId, actor.sessionId, id])).digest("base64url");
 }
 

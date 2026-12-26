@@ -1,9 +1,10 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, request, type ClientRequest, type IncomingMessage } from "node:http";
 import { request as send } from "node:https";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createReviewMailHandler, sendReviewCode } from "./review-mail.ts";
+import { sendTaskMail, taskCapture } from "./task-mail.ts";
 
 vi.mock("node:https", () => ({ request: vi.fn() }));
 
@@ -16,6 +17,18 @@ const payload = { email: "reader@example.test", otp: "012345" };
 const capture = { authorization: "Bearer " + captureKey, "content-type": "application/json" };
 const view = { origin, "content-type": "application/x-www-form-urlencoded" };
 const form = new URLSearchParams({ key: viewerKey }).toString();
+
+async function taskEnvelope() {
+  const end = vi.fn<(body: string) => void>();
+  vi.mocked(send).mockImplementationOnce((_url, _options, receive) => {
+    receive?.({ statusCode: 204, destroy() {} } as IncomingMessage);
+    return { on: vi.fn(), end } as unknown as ClientRequest;
+  });
+  await sendTaskMail({ origin, captureKey, ca: "-----BEGIN CERTIFICATE-----\nmock" }, {
+    id: randomUUID(), taskId: randomUUID(), repositoryId: "8123", email: "o'connor@example.test", kind: "assigned",
+  });
+  return taskCapture.parse(JSON.parse(end.mock.calls[0]![0]));
+}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -126,6 +139,64 @@ describe("private local inbox", () => {
     expect(inbox.html).toContain("654321");
     vi.advanceTimersByTime(60_000);
     expect((await call("/", form, view)).html).toContain("No recent messages");
+  });
+
+  test("protects the exact task mail parts, rejects altered templates and gates captures and reads separately", async () => {
+    const mail = await taskEnvelope();
+    const body = JSON.stringify(mail);
+    for (const headers of [{}, { ...capture, origin }, { ...capture, authorization: "Bearer " + viewerKey }]) {
+      expect((await call("/capture", body, headers)).status).toBe(403);
+    }
+    for (const extra of [
+      { html: mail.html.replace("127.0.0.1", "example.test") }, { html: "<img src=x>" }, { subject: "<script>" },
+      { taskId: "../other" }, { repositoryId: "000" }, { kind: "unknown" }, { kind: "deleted" },
+      { text: "private detail" }, { title: "private title" }, { otp: "123456" },
+    ]) expect((await call("/capture", JSON.stringify({ ...mail, ...extra }), capture)).status).toBe(400);
+    expect((await call("/", form, view)).html).toContain("No recent messages");
+    expect(await call("/capture", body, capture)).toMatchObject({ status: 204, html: "" });
+    for (const locked of [await call("/"), await call("/", "key=" + captureKey, view), await call("/", form, { ...view, origin: "null" })]) {
+      expect(locked.html).not.toContain(mail.taskId);
+      expect(locked.html).not.toContain(mail.subject);
+    }
+    const { html } = await call("/", form, view);
+    expect(html).toContain('<article data-task-mail="assigned">');
+    expect(html).not.toContain("data-message");
+    expect(html).not.toContain(mail.id);
+    expect(html).toContain("To o&#39;connor@example.test");
+    expect(html).toContain("<h2>" + mail.subject + "</h2>");
+    expect(html).toContain('<section aria-label="HTML email">' + mail.html + "</section>");
+    expect(html).toContain("<pre>" + mail.text + "</pre>");
+  });
+
+  test("acknowledges retries once without changing recipients, extending expiry or reviving expired mail", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const mail = await taskEnvelope();
+    const deliver = () => call("/capture", JSON.stringify(mail), capture);
+    expect((await deliver()).status).toBe(204);
+    vi.advanceTimersByTime(60_000);
+    expect((await deliver()).status).toBe(204);
+    expect((await call("/capture", JSON.stringify({ ...mail, email: "other@example.test" }), capture)).status).toBe(409);
+    const { html } = await call("/", form, view);
+    expect(html.match(/data-task-mail/gu)).toHaveLength(1);
+    expect(html).not.toContain("other@example.test");
+    vi.advanceTimersByTime(240_000);
+    expect((await deliver()).status).toBe(204);
+    expect((await call("/", form, view)).html).toContain("No recent messages");
+  });
+
+  test("keeps fifty recent task emails without evicting a code or interfering with its selector", async () => {
+    const mail = await taskEnvelope();
+    expect((await call("/capture", JSON.stringify(payload), capture)).status).toBe(204);
+    for (let i = 0; i < 51; ++i) {
+      const entry = { ...mail, id: randomUUID(), email: "task" + i + "@example.test" };
+      expect((await call("/capture", JSON.stringify(entry), capture)).status).toBe(204);
+    }
+    const { html } = await call("/", form, view);
+    expect(html.match(/data-task-mail/gu)).toHaveLength(50);
+    expect(html.match(/data-message/gu)).toHaveLength(1);
+    expect(html).toContain("<code data-otp>012345</code>");
+    expect(html).not.toContain("task0@example.test");
+    expect(html.indexOf("task1@example.test")).toBeGreaterThan(html.indexOf("task50@example.test"));
   });
 });
 
