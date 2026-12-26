@@ -325,6 +325,7 @@ describe("mode-specific entry surfaces", () => {
     readGitHubWorkspace.mockResolvedValueOnce(pending);
     const overview = renderToStaticMarkup(await RepositoryPage({ params }));
     expect(overview).toContain(repo.name);
+    expect(overview).toContain('href="/app/repos/31/notifications"');
     expect(overview).toContain("Repository setup");
     expect(overview).toContain("Checking GitHub setup…");
     expect(overview).toContain("Waiting for the first indexed snapshot.");

@@ -13,6 +13,7 @@ import { RefreshWorkspaceAccess } from "../../refresh-workspace-access";
 import { GitHubIndexRequest } from "./github-index-request";
 import { GitHubSetup } from "./github-setup";
 import { AgentCredentials } from "./agent-credentials";
+import { NotificationLink } from "./notifications/notification-link";
 
 export const metadata: Metadata = { title: "Repository" };
 export const dynamic = "force-dynamic";
@@ -42,6 +43,7 @@ export default async function RepositoryPage({ params }: { params: Promise<{ rep
     const canConfigure = admin && access.role === "owner";
     panel = <>
       <RefreshWorkspaceAccess />
+      <NotificationLink key={access.githubId + ":" + repository.id} repositoryId={repository.id} />
       <section aria-labelledby="github-access">
         <h2 id="github-access">GitHub access</h2>
         {"role" in repository && typeof repository.role === "string" && <p>GitHub role · {repository.role}</p>}
