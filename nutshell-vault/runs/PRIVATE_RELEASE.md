@@ -99,12 +99,12 @@ These checks ran with isolated identities and PostgreSQL. The connected tests us
 | Journey | What passed |
 | --- | --- |
 | New account and repository | An empty account signed out and back in with a new code. Controlled GitHub linking, administrator connection, setup preview, indexing and workspace navigation ran separately. |
-| Agent upkeep | The installed CLI mapped a calendar, recorded the agenda and changed layout, and kept the first image available. Firefox opened the Product Map, original notes and enlarged comparison. |
+| Agent upkeep | CLI 0.3.0 mapped a calendar and recorded an agenda and columns. Firefox verified the preview, declared PR link and enlarged comparison. An unrecorded edit removed the preview. A later offline image import restored it without bridging the missed revision. |
 | Evidence failure | A failed upload recovered without duplicate history. The tests distinguished stale evidence and a backend-only change. Pending and revoked links denied access. |
 | Permissions | A Manager with GitHub read access assigned work. GitHub administrator privileges did not let a Viewer do so. Role changes affected open tabs and direct API calls. |
 | Task alerts | Assignment, deadline, reassignment and completion checks covered recipient inboxes and local HTML and text mail. A signed-out reader returned to the authorized task. Database tests checked retry and cancellation of stale reminders. |
 | Conversations | Three users in two repositories exercised a shared board, isolated DMs, invitation-only groups, removal, missed messages and interrupted sends. |
-| Recovery | A signed delivery and duplicate waited while the worker was stopped. Restart published one revision in one attempt. A restored database retained accepted changes and image digests. Local suspension and revocation replays denied prior access. |
+| Recovery | A signed delivery and duplicate waited while the worker was stopped. Restart published one revision in one attempt. A restored database retained five accepted changes, three private images with matching digests and the intervening gap. Local suspension and revocation replays denied prior access. |
 
 ### Review defaults
 

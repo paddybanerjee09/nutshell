@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: github-reconciliation
-task_state: pr_open
-task_revision: 238
+task_state: ready_for_review
+task_revision: 239
 repository_id: 1467144605
 branch: feature/github-reconciliation
 base_branch: main
@@ -28,7 +28,7 @@ Use existing App, repository and asset authorization. Keep source paths separate
 
 ## Consequences
 
-Draft PR #48 has owner recovery, organization registration, source path support and CLI 0.3.0. The isolated browser confirmed that an unrecorded calendar edit removes its preview and preserves both historical images. Verification is running for a later imported image and a restored backup. Recheck the final suite and GitHub gates. Owner registration and SMTP credentials are still absent.
+PR #48 passed the full serial rerun, types, lint, optimized build, offline CLI, private restore, real browser and controlled provider journeys. Recheck the trusted GitHub status on the final head. Real GitHub consent, installation, repository activity, SMTP acceptance and receipt still need the account owner. Preserve the active task through merge and guard its one-file cleanup.
 
 ## Affected files
 

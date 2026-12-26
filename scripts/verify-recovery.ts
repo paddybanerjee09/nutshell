@@ -37,13 +37,14 @@ export async function verifyRevocation(owner: Page, webhookKey: string, stage: (
   const history = await owner.request.get(api + "/history?entity=calendar", { maxRedirects: 0 });
   assert.equal(history.status(), 200);
   const { entries }: VisualHistory = await history.json();
-  assert.deepEqual(entries.map(entry => entry.id), ["columns", "agenda"]);
+  assert.deepEqual(entries.map(entry => entry.id), ["february", "columns", "agenda"]);
+  assert.ok(entries[0]?.precedingGaps.includes("calendar"));
   const assets = entries.map(entry => {
     const visual = entry.visuals[0];
     assert.ok(visual?.status === "matched" && /^asset_[0-9a-f-]{36}$/u.test(visual.evidence.asset_id));
     return "/evidence/" + visual.evidence.asset_id;
   });
-  assert.equal(new Set(assets).size, 2);
+  assert.equal(new Set(assets).size, 3);
   for (const path of assets) {
     const image = await owner.request.get(api + path, { maxRedirects: 0 });
     assert.equal(image.status(), 200);
