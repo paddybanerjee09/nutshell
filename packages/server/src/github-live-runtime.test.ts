@@ -18,6 +18,7 @@ import {
 } from "./runtime.ts";
 import { account, session, user } from "./schema.ts";
 import { migrateLiveDatabase } from "./setup.ts";
+import { bindGitHubProof, hasGitHubProof } from "./github-session-proof.ts";
 
 const connection = { repositoryId: 523611, installationId: 428191 };
 const identity = { id: connection.repositoryId, installationId: connection.installationId, ownerId: 95433,
@@ -68,7 +69,7 @@ async function proveControlledAssociation(connectionString: string, databaseName
       return { identity, userId: (configure ? owner : reader).githubId, role: configure ? "admin" : "read",
         canRead: true, canWrite: configure, canConfigure: configure };
     });
-    const service = createGitHubLiveOnboarding(db, {
+    const serviceFor = (requireMembership: boolean) => createGitHubLiveOnboarding(db, {
       getAccessToken: async (userId) => {
         const actor = [owner, reader].find((candidate) => candidate.userId === userId);
         return actor ? { status: "ready", accessToken: actor.token, accountId: String(actor.githubId) } : { status: "reauthorize" };
@@ -78,7 +79,10 @@ async function proveControlledAssociation(connectionString: string, databaseName
           candidates: [{ ...connection, owner: identity.owner, name: identity.name }] }),
         verifyCurrentUserAccess: lookup,
       },
-    });
+    }, { requireMembership });
+    const service = serviceFor(false);
+    const linkedReview = serviceFor(true);
+    expect(await linkedReview.connect(owner, connection)).toEqual({ status: "denied" });
     expect(await service.list(owner)).toMatchObject({ status: "ready", candidates: [{ ...connection, owner: identity.owner, name: identity.name }] });
     expect(await service.connect(reader, connection)).toEqual({ status: "denied" });
     expect((await client.query("SELECT id FROM provider_installation")).rows).toEqual([]);
@@ -86,6 +90,9 @@ async function proveControlledAssociation(connectionString: string, databaseName
     const connected = { status: "connected", repositoryId: String(connection.repositoryId) };
     expect(await service.connect(owner, connection)).toEqual(connected);
     expect(await service.connect(owner, connection)).toEqual(connected);
+    expect(await linkedReview.connect(owner, connection)).toEqual(connected);
+    expect(await linkedReview.connect(reader, connection)).toEqual({ status: "denied" });
+    expect((await client.query("SELECT user_id FROM repository_membership")).rows).toEqual([{ user_id: owner.userId }]);
     expect(await service.connect(reader, connection)).toEqual(connected);
     expect((await client.query(`SELECT installation_id::int, name, connection_epoch, owner_id::int, repository_node_id
       FROM repository JOIN github_repository_association ON repository_id = id WHERE id = $1`, [connection.repositoryId])).rows).toEqual([{
@@ -107,6 +114,19 @@ async function proveControlledAssociation(connectionString: string, databaseName
         WHERE id = $3`, [accessToken, refreshToken, actor.userId + "-account"]);
     }
     // This ephemeral test issues the installed Better Auth cookie format for its own seeded sessions.
+    const separateSession = { userId: owner.userId, sessionId: "other-login" };
+    await db.insert(session).values({ id: separateSession.sessionId, userId: owner.userId,
+      token: "separate-login", expiresAt: new Date(Date.now() + 60_000) });
+    expect(await hasGitHubProof(db, owner)).toBe(false);
+    expect(await bindGitHubProof(db, separateSession, String(reader.githubId))).toBe(false);
+    expect(await bindGitHubProof(db, separateSession, String(owner.githubId))).toBe(true);
+    expect(await bindGitHubProof(db, separateSession, String(owner.githubId))).toBe(false);
+    expect(await hasGitHubProof(db, separateSession)).toBe(true);
+    expect(await hasGitHubProof(db, owner)).toBe(false);
+    expect(await hasGitHubProof(db, { ...separateSession, userId: reader.userId })).toBe(false);
+    await client.query("DELETE FROM auth_session WHERE id = $1", [separateSession.sessionId]);
+    expect(await hasGitHubProof(db, separateSession)).toBe(false);
+    expect((await client.query("SELECT count(*)::int AS total FROM github_session_proof")).rows).toEqual([{ total: 0 }]);
     const headersFor = ({ sessionId }: typeof owner) => {
       const value = `${sessionId}-token`;
       const signature = createHmac("sha256", auth.secret).update(value).digest("base64");

@@ -53,7 +53,8 @@ function providerFailure(error: unknown): ConnectFailure["status"] {
   return "unavailable";
 }
 
-async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess, actor: Actor, previousEpoch: number | undefined): Promise<ConnectGitHubRepositoryResult> {
+async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess, actor: Actor, previousEpoch: number | undefined,
+  requireMembership: boolean): Promise<ConnectGitHubRepositoryResult> {
   const { id: repositoryId, installationId, ownerId, nodeId, owner, name } = access.identity;
   const lease = await tx.execute<{ locked: boolean }>(sql`select pg_catalog.pg_try_advisory_xact_lock(
     pg_catalog.hashtextextended(${`nutshell/live-connection/${repositoryId}`}, 0)) as locked`);
@@ -71,6 +72,7 @@ async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess
     if (!stored.active || !appInstallation?.active || stored.installationId !== installationId ||
         association?.ownerId !== ownerId || association.nodeId !== nodeId) return { status: "conflict" };
   } else {
+    if (requireMembership) return { status: "denied" };
     if (access.role !== "admin" || !access.canConfigure) return { status: "denied" };
     if (!appInstallation) {
       const [created] = await tx.insert(installation).values({ id: installationId }).onConflictDoNothing().returning({ id: installation.id });
@@ -93,6 +95,7 @@ async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess
   const [existingMember] = await tx.select({ active: membership.active }).from(membership).where(member).for("update");
   if (existingMember?.active === false) return { status: "denied" };
   if (!existingMember) {
+    if (requireMembership) return { status: "denied" };
     const [added] = await tx.insert(membership).values({ userId: actor.userId, repositoryId }).onConflictDoNothing()
       .returning({ id: membership.repositoryId });
     if (!added) throw new ConnectionConflict();
@@ -100,7 +103,7 @@ async function persistConnection(tx: Transaction, access: GitHubRepositoryAccess
   return { status: "connected", repositoryId: String(repositoryId) };
 }
 
-export function createGitHubLiveOnboarding(db: NodePgDatabase, github: GitHub) {
+export function createGitHubLiveOnboarding(db: NodePgDatabase, github: GitHub, { requireMembership = false } = {}) {
   async function credentials(actor: Actor) {
     const [linked, duplicate] = await linkedGitHubAccounts(db, actor.userId);
     if (!linked || duplicate || !/^[1-9]\d{0,15}$/u.test(linked.accountId) || !positiveId(Number(linked.accountId))) {
@@ -142,7 +145,7 @@ export function createGitHubLiveOnboarding(db: NodePgDatabase, github: GitHub) {
         const access = await github.repository.verifyCurrentUserAccess(identity.token, installationId, repositoryId);
         if (!access || access.canRead !== true || String(access.userId) !== identity.linked.accountId ||
             access.identity.id !== repositoryId || access.identity.installationId !== installationId) return { status: "denied" };
-        return await withCurrentActor(actor, identity.linked, (tx) => persistConnection(tx, access, actor, previous?.epoch));
+        return await withCurrentActor(actor, identity.linked, (tx) => persistConnection(tx, access, actor, previous?.epoch, requireMembership));
       } catch (error) {
         return { status: providerFailure(error) };
       }

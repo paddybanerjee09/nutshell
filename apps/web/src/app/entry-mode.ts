@@ -12,7 +12,7 @@ export function accountEntry() {
   try {
     const config = loadConfig();
     const email = config.mode === "live" && Boolean(config.reviewMail);
-    return { email, github: config.mode === "live" && !email };
+    return { email, github: config.mode === "live" && (!email || Boolean(config.githubApp)) };
   } catch {
     return { email: false, github: false };
   }

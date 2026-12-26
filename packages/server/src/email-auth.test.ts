@@ -84,6 +84,14 @@ describe("private email sign-in", () => {
     expect(database.session).toHaveLength(1);
   });
 
+  it("never authenticates a GitHub-only internal identifier as email", async () => {
+    const { request, sendCode } = harness();
+    const reserved = "github-123@GITHUB.NUTSHELL.INVALID";
+    expect((await request(send, { ...start, email: reserved })).status).toBe(400);
+    expect((await request(verify, { email: reserved, otp: "012345" })).status).toBe(400);
+    expect(sendCode).not.toHaveBeenCalled();
+  });
+
   it("consumes each code once even when two requests arrive together", async () => {
     const { request, issue, database } = harness();
     const input = { email, otp: await issue() };

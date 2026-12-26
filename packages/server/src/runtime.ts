@@ -10,6 +10,9 @@ import pg from "pg";
 import { z } from "zod";
 import { loadConfig } from "./config.ts";
 import { createEmailAuthOptions } from "./email-auth.ts";
+import { createGitHubIdentityFlow } from "./github-identity-flow.ts";
+import { hasGitHubProof } from "./github-session-proof.ts";
+import { identityActor, identityConfirmation, linkedIdentityHandler } from "./identity-auth.ts";
 import { sendReviewCode } from "./review-mail.ts";
 import {
   createGitHubAppAdapter, createGitHubAppAuthOptions, createGitHubAppDrizzleTokenStore, createGitHubAppUserTokens,
@@ -67,10 +70,13 @@ function createRuntime() {
   const db = drizzle(pool);
   const database = drizzleAdapter(db, { provider: "pg", schema: { user, session, account, verification } });
   const app = config.mode === "live" ? config.githubApp : undefined;
-  const auth = config.mode === "live"
-    ? betterAuth(config.reviewMail
-      ? createEmailAuthOptions(config, { database, sendCode: (email, otp) => sendReviewCode(config.reviewMail, email, otp) })
-      : createGitHubAppAuthOptions({ origin: config.origin, authSecret: config.authSecret, app: config.githubApp }, { database }))
+  const mail = config.mode === "live" ? config.reviewMail : undefined;
+  const flow = app && mail ? createGitHubIdentityFlow({ db, app, origin: config.origin, authSecret: config.authSecret }) : undefined;
+  const baseAuth = config.mode === "live"
+    ? betterAuth(mail
+      ? createEmailAuthOptions(config, { database, sendCode: (email, otp) => sendReviewCode(mail, email, otp),
+        identity: flow ? identityConfirmation(db, flow) : undefined })
+      : createGitHubAppAuthOptions({ origin: config.origin, authSecret: config.authSecret, app: config.githubApp! }, { database }))
     : betterAuth({
       database,
       baseURL: config.origin,
@@ -84,6 +90,8 @@ function createRuntime() {
       session: { cookieCache: { enabled: false } },
       plugins: [localPersonaPlugin(config.origin)],
     });
+  const auth = flow ? { ...baseAuth, handler: linkedIdentityHandler(config.origin, flow,
+    headers => baseAuth.api.getSession({ headers }), request => baseAuth.handler(request)) } : baseAuth;
   const githubAdapter = app ? createGitHubAppAdapter(app) : undefined;
   const github = app && githubAdapter ? {
     repository: githubAdapter.repository,
@@ -97,8 +105,8 @@ function createRuntime() {
       }).getAccessToken(userId);
     },
   } : undefined;
-  const githubOnboarding = github && createGitHubLiveOnboarding(db, github);
-  return { db, auth, config, pool, github, githubOnboarding };
+  const githubOnboarding = github && createGitHubLiveOnboarding(db, github, { requireMembership: !!flow });
+  return { db, auth, config, pool, github, githubOnboarding, flow };
 }
 
 let runtime: ReturnType<typeof createRuntime> | undefined;
@@ -115,6 +123,28 @@ export function getAuth() {
 
 export async function getSession(headers: Headers) {
   return getAuth().api.getSession({ headers });
+}
+
+export async function getIdentityStatus(headers: Headers) {
+  const { db, flow } = getRuntime();
+  if (!flow) return null;
+  const auth = await getSession(headers);
+  const actor = identityActor(auth);
+  if (!auth || !actor) return null;
+  const [link] = await linkedGitHubAccounts(db, actor.userId);
+  return { name: auth.user.name, email: auth.user.emailVerified ? auth.user.email : null,
+    linked: Boolean(link), verified: await hasGitHubProof(db, actor) };
+}
+
+export async function getIdentityPreview(headers: Headers) {
+  const { db, flow } = getRuntime();
+  if (!flow) return null;
+  const auth = await getSession(headers);
+  const actor = identityActor(auth);
+  const pending = await flow.preview(headers, actor);
+  if (!pending) return null;
+  const [link] = actor ? await linkedGitHubAccounts(db, actor.userId) : [];
+  return { ...pending, email: auth?.user.emailVerified ? auth.user.email : null, linked: Boolean(link) };
 }
 
 export async function healthCheck(): Promise<void> {
@@ -188,8 +218,11 @@ function repositoryAccessFilter(userId: string, id?: number) {
 }
 
 export async function resolveRepositoryActor(headers: Headers) {
-  const auth = await getSession(headers);
-  return auth ? { userId: auth.user.id, sessionId: auth.session.id } : null;
+  const { db, config } = getRuntime();
+  const actor = identityActor(await getSession(headers));
+  if (!actor) return null;
+  if (config.mode === "live" && config.reviewMail && (!config.githubApp || !await hasGitHubProof(db, actor))) return null;
+  return actor;
 }
 
 export type RepositoryActor = NonNullable<Awaited<ReturnType<typeof resolveRepositoryActor>>>;

@@ -93,6 +93,9 @@ describe("configured GitHub App runtime", () => {
       expect(() => loadConfig({ ...review, ...change })).toThrow(/dedicated loopback/u);
     }
     expect(() => loadConfig({ ...liveEnv, DATABASE_URL: review.DATABASE_URL })).toThrow(/review database/u);
+    expect(() => loadConfig({ ...liveEnv, NUTSHELL_LINKED_REVIEW: "1" })).toThrow(/explicit account review/u);
+    expect(() => loadConfig({ ...review, NUTSHELL_LINKED_REVIEW: "0" })).toThrow(/explicit account review/u);
+    expect(() => loadConfig({ ...liveEnv, ...review, NUTSHELL_LINKED_REVIEW: "1" })).toThrow(/TLS certificate/u);
     expect(() => loadConfig({ ...env, NUTSHELL_ACCOUNT_REVIEW: "1" })).toThrow(/real-account/u);
     expect(() => loadConfig({ ...review, DATABASE_URL: env.DATABASE_URL })).toThrow(/separate/u);
   });

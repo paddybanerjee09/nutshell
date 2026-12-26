@@ -42,7 +42,18 @@ export const account = pgTable("auth_account", {
   password: text("password"),
   createdAt: time("created_at").notNull().defaultNow(),
   updatedAt: time("updated_at").notNull().defaultNow(),
-}, (table) => [index("auth_account_user_id_idx").on(table.userId)]);
+}, (table) => [
+  index("auth_account_user_id_idx").on(table.userId),
+  uniqueIndex("auth_github_identity_unique").on(table.accountId).where(sql`${table.providerId} = 'github'`),
+  uniqueIndex("auth_github_user_unique").on(table.userId).where(sql`${table.providerId} = 'github'`),
+]);
+
+export const githubSessionProof = pgTable("github_session_proof", {
+  sessionId: text("session_id").primaryKey().references(() => session.id, { onDelete: "cascade" }),
+  accountRowId: text("account_row_id").notNull().references(() => account.id, { onDelete: "cascade" }),
+  githubId: text("github_id").notNull(),
+  verifiedAt: time("verified_at").notNull().defaultNow(),
+});
 
 export const verification = pgTable("auth_verification", {
   id: text("id").primaryKey(),

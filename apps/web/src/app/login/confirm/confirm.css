@@ -1,0 +1,15 @@
+.identity-review { margin: 0; border-top: var(--ns-border-width) solid var(--ns-border-alt); }
+.identity-review div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 11px 0;
+  border-bottom: var(--ns-border-width) solid var(--ns-border-alt);
+}
+.identity-review dt { color: var(--ns-muted); }
+.identity-review dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.identity-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; margin-top: 20px; }
+.identity-actions .quiet-button { min-height: 44px; }
+.identity-actions .setup-button { font-weight: 600; }
+.identity-actions [role="status"] { color: var(--ns-muted); }

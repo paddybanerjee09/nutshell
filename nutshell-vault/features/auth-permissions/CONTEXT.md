@@ -11,6 +11,10 @@ The local login creates standard Better Auth database sessions for three fixture
 
 ## Decision
 
+The [session proof](../../../packages/server/src/github-session-proof.ts) ties a new session to an exact GitHub account row and numeric ID. A second session of the same user does not inherit proof. The [migration](../../../packages/server/migrations/0015_github_session_proof.sql) enforces one GitHub identity per user and one owner per identity. Resolve pre-existing duplicates with the owner before migration. Never silently delete or transfer a binding. GitHub-first internal identifiers under `github.nutshell.invalid` are ineligible for OTP.
+
+The [pending GitHub identity](../../../packages/server/src/github-identity-flow.ts) uses one-use database records, PKCE and a separate browser cookie. Requests expire after ten minutes and previews after five. Confirmation re-reads the numeric ID and handle with the same grant. [Account binding](../../../packages/server/src/linked-account.ts) serializes competing claims and checks the initiating session again. Provider tokens remain encrypted in pending and confirmed records.
+
 The [private release account decision](../../decisions/2026-12-25-account-and-workspace-access.md) separates signup from access to repositories. The existing GitHub reader enrollment behavior described below must change before private collaboration opens. Invitation-based permissions remain pending.
 
 The [local mail viewer](../../../packages/server/src/review-mail.ts) accepts codes with a separate internal key over certificate-pinned HTTPS. A local viewer key opens the HTML and text messages in memory for five minutes. Anyone holding this key can impersonate a review user. Never use captured mail as evidence of external mailbox control or a GitHub identity.
@@ -19,7 +23,9 @@ The [fixture read guard](../../../apps/web/src/app/api/fixture-read.ts) rejects 
 
 [Web builds](../../../apps/web/next.config.ts) default to real-account entry. Fixture entry components and simulated merge controls require an explicit local-alpha build. Server configuration rejects mismatched web and runtime modes.
 
-Email review uses the Better Auth email OTP plugin with an explicit route allowlist, origin and size limits, hashed codes, three attempts and a five-minute expiry. Only the HttpOnly cookie carries the session token to the browser. A delivery error invalidates the code. Per-process throttling resets on restart. Review requires a dedicated local database, loopback TLS and no GitHub App credentials. Linking identities and verifying ownership of a real mailbox are pending.
+Email review uses the Better Auth email OTP plugin with an explicit route allowlist, origin and size limits, hashed codes, three attempts and a five-minute expiry. Only the HttpOnly cookie carries the session token to the browser. A delivery error invalidates the code. Per-process throttling resets on restart. Review requires a dedicated local database and loopback TLS. The default email-only configuration rejects GitHub credentials.
+
+Explicit linked review also requires full App settings. The [confirmation endpoint](../../../packages/server/src/identity-auth.ts) rotates the session and binds provider proof only after consent. A stale confirmation must not clear a newer cookie. Every linked review repository request checks this proof before provider operations. Discovery and linking do not create membership. Until the initial ownership policy lands, connection in linked review requires prior membership. Live provider consent and external mailbox ownership are unverified.
 
 Follow [R-08 accounts and access](../../../SPEC.md#11-r-08-accounts-access-and-github-integration) and [R-11 security](../../../SPEC.md#14-r-11-security-and-correctness-constraints). Local personas must exercise real centralized authorization; live GitHub acceptance remains separate.
 
