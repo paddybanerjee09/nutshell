@@ -21,6 +21,10 @@ When only prior change references disappeared from the current view, local autho
 
 Use `pnpm nutshell context --query <text> --budget <estimated tokens>` for Git HEAD. Add `--ref <ref>` or `--working-tree` to select a source explicitly, `--paths` for comma-separated repository paths, and `--json` for structured output. [The context budget decision](../../decisions/2026-11-27-vault-context-budget.md) defines whole-control budgeting and the history boundary.
 
+The installed CLI 0.2.0 offers a read-only [initial survey](../../../packages/cli/src/map-command.ts). Run `nutshell map --json` at the Git root. It uses local HEAD, identifies unconfirmed route, scene, feature and module candidates by path, and matches declarations using the same glob rules as change validation. Inspect the relevant source before acting. No repository program, remote lookup or capture is requested. Missing or invalid setup, omitted paths and unverified baselines remain explicit.
+
+Use [entity authoring](../../../packages/cli/src/entity-command.ts) after verifying the implementation. A new active entity requires a configured kind, a stable ID, at least one eligible tracked file and an active note. Add target entities before relationships. Repeat code, memory, route or relationship flags for multiple entries. Preview first. An identical repeat leaves the original intact. Conflicting IDs, uncommitted source and unavailable targets stop creation. Entity creation never adds a historical event.
+
 ## Consequences
 
 The Git validator resolves both refs before reading either tree. Protected record parsing uses service code. Configured comparisons use the base coverage. Initial setup retains the service-owned coverage floor for future changes. A proposed weakening requires separate approval. The trusted source workflow checks the task revision and actual PR identity. Housekeeping validates the matching merge, canonical task blob, and one-file scope before GitHub applies its expected-head guard. Revision-aware context retrieval surfaces catalog problems and budget limits. See [the acceptance ledger](../../runs/ACCEPTANCE.md) for observed evidence.

@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: agent-mapping
-task_state: in_progress
-task_revision: 222
+task_state: pr_open
+task_revision: 223
 repository_id: 1467144605
 branch: feature/agent-mapping
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 45
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/45
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Use the installed CLI and reviewed setup, no automatic runner or external analys
 
 ## Consequences
 
-Source preflight and PR #44 cleanup verified. Implement the initial mapping workflow, verify from a separate checkout, and test incomplete access and abandoned evidence handling.
+PR #45 begins with bounded private credential and upload pages and guarded cleanup. Verify the mapping survey, entity authoring and managed instructions with a separate repository and the installed CLI.
 
 ## Affected files
 

@@ -213,6 +213,11 @@ function mapChanges(paths: readonly string[], base: RepositoryProjection | undef
   });
 }
 
+// A survey observes the current snapshot. It has no proposed diff to classify.
+export function mapRepositoryPaths(paths: readonly string[], snapshot: RepositoryProjection) {
+  return mapChanges(paths, undefined, snapshot, snapshot.config.coverage, [], () => {});
+}
+
 export function validateRepositoryChanges({ baseFiles, headFiles, changedPaths, acceptedChanges }: RepositoryChangeValidationInput): RepositoryChangeValidationResult {
   const issues: RepositoryChangeValidationIssue[] = [];
   let failed = false;

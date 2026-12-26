@@ -211,7 +211,7 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("private agent evidence in 
       const assetId = "asset_" + randomUUID();
       const evidence = { ...template, asset_id: assetId, capture_ref: "capture_" + randomUUID() };
       return { ...connection, id: assetId, evidence, createdAt, agentId: id,
-        requestDigest: randomBytes(32).toString("hex"), mimeType: "image/png", bytes };
+        requestDigest: randomBytes(32).toString("hex"), mimeType: "image/png" as const, bytes };
     });
     await db.insert(agentImage).values(rows);
     const first = await run(owner, listAgentEvidence);
