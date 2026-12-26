@@ -52,6 +52,7 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 
 | Area | Evidence class | Result |
 | --- | --- | --- |
+| Collaboration surfaces | Component tests | 30 checks passed across messages, notification centre and workspace work. The redesign includes audience-specific empty states, UTC grouping, keyboard search navigation and responsive task and note editing. |
 | Workbench | Component and model tests | 45 checks passed for the workspace, including reader restrictions, the PNG mark, a direct Markdown view selector and command search. The graphite ribbon anchors navigation beside the lighter document and map. |
 | Repository navigation | Component tests | 22 repository checks passed, covering the directory, access requests, connections, GitHub setup and visual review. The redesigned flow separates the identity check from workspace admission, provides filtering and exposes setup and membership controls by role. |
 | Product identity | Static PNG inspection | The unchanged opaque source has separate web exports. The 192px logo and 64px Next favicon both contain fully transparent and fully opaque pixels. Shared headers now use the transparent PNG. |

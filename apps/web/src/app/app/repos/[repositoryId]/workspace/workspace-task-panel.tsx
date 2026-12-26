@@ -1,15 +1,22 @@
 "use client";
 
 import type { TeamTask, TeamTaskStatus } from "@nutshell/server/team-tasks";
+import { CalendarDays, Circle, CircleCheck, CircleDashed, CirclePause, Copy, Link2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import type { WorkspaceData } from "./workspace-data";
 import { taskStatusLabels, useWorkspaceTasks } from "./workspace-tasks";
 import { taskControls, taskHref } from "./workspace-work";
-import { WorkSearch } from "./workspace-work-search";
+import { useWorkFocus, workListKeys, WorkPrompt, WorkSearch } from "./workspace-work-search";
 import "./workspace-task-panel.css";
 
 type TasksState = ReturnType<typeof useWorkspaceTasks>;
 type ListData = NonNullable<TasksState["data"]>;
+const statusIcons = { todo: Circle, in_progress: CircleDashed, blocked: CirclePause, done: CircleCheck };
+
+function TaskStatus({ value }: { value: TeamTaskStatus }) {
+  const Icon = statusIcons[value];
+  return <span className="workspace-task-status" data-status={value}><Icon aria-hidden="true" />{taskStatusLabels[value]}</span>;
+}
 
 function memberName(data: ListData, id: string | null) {
   if (!id) return "Unassigned";
@@ -20,7 +27,7 @@ function TaskDetails({ task, data, onOpen }: { task: TeamTask; data: ListData; o
   return <>
     {task.description && <p className="workspace-task-description">{task.description}</p>}
     <dl className="workspace-task-properties">
-      <dt>Status</dt><dd>{taskStatusLabels[task.status]}</dd>
+      <dt>Status</dt><dd><TaskStatus value={task.status} /></dd>
       <dt>Assignee</dt><dd>{memberName(data, task.assigneeId)}</dd>
       <dt>Creator</dt><dd>{memberName(data, task.creatorId)}</dd>
       <dt>Deadline</dt><dd>{task.deadline ? <time dateTime={task.deadline}>{task.deadline}</time> : "No deadline"}</dd>
@@ -131,7 +138,7 @@ function TaskEditorForm({ client, data }: { client: TasksState; data: ListData }
       </>}
     </fieldset>
     <div className="workspace-task-actions">
-      <button type="submit" disabled={pending || loading || Boolean(conflict)}>Save task</button>
+      <button className="work-primary" type="submit" disabled={pending || loading || Boolean(conflict)}>Save task</button>
       <button type="button" disabled={pending} onClick={cancel}>Cancel task edits</button>
     </div>
   </form>;
@@ -139,7 +146,9 @@ function TaskEditorForm({ client, data }: { client: TasksState; data: ListData }
 
 export function WorkspaceTaskPanel({ data: repository, onOpen }: { data: WorkspaceData; onOpen: (id: string) => void }) {
   const briefLabelId = useId();
+  const listId = useId();
   const client = useWorkspaceTasks();
+  const { area, show } = useWorkFocus();
   const { data, editor, selected, loading, navigation, pending, status, error, deleteConfirmation } = client;
   const [brief, setBrief] = useState<{ id: string; version: number; text: string } | null>(null);
   const [clipboard, setClipboard] = useState("");
@@ -180,8 +189,10 @@ export function WorkspaceTaskPanel({ data: repository, onOpen }: { data: Workspa
     <header className="workspace-tasks-header">
       <h1>Team tasks</h1>
       {data && <div className="workspace-task-actions">
-        <button type="button" disabled={pending || loading || Boolean(editor)} onClick={() => void navigation.refresh()}>Refresh tasks</button>
-        {taskControls(data).details && <button type="button" disabled={pending || loading} onClick={() => client.edit()}>New task</button>}
+        <button type="button" className="work-refresh" aria-label="Refresh tasks" title="Refresh tasks"
+          disabled={pending || loading || Boolean(editor)} onClick={() => void navigation.refresh()}><RefreshCw aria-hidden="true" /></button>
+        {taskControls(data).details && <button type="button" className="work-primary" disabled={pending || loading}
+          onClick={() => show("editor", () => client.edit())}><Plus aria-hidden="true" />New task</button>}
       </div>}
     </header>
     {(pending || status) && <p className="workspace-task-message" role="status">{pending ? "Updating task…" : status}</p>}
@@ -195,37 +206,39 @@ export function WorkspaceTaskPanel({ data: repository, onOpen }: { data: Workspa
     ) : <>
       {client.missing && !editor && <p className="workspace-task-message" role="alert">The selected task is unavailable.</p>}
       <WorkSearch data={data} navigation={navigation} locked={pending || Boolean(editor)} loading={loading} />
-      <div className="workspace-tasks-body">
-        <div className="workspace-task-list" key={data.tasks[0]?.id}>
-          <ul role="list" aria-label="Repository tasks">
+      <div className="workspace-tasks-body" ref={area}>
+        {data.tasks.length > 0 && <div className="workspace-task-list" key={data.tasks[0]?.id}>
+          <ul role="list" aria-label="Repository tasks" onKeyDown={workListKeys}>
             {data.tasks.map((task) => (
               <li key={task.id}>
-                <button type="button" aria-label={task.title} aria-pressed={selected?.id === task.id} disabled={pending || loading}
-                  onClick={() => client.select(task.id)}>
-                  <span>{task.title}</span>
-                  <small>{taskStatusLabels[task.status]} · {memberName(data, task.assigneeId)}
-                    {task.deadline && <> · <time dateTime={task.deadline}>{task.deadline}</time></>}
+                <button type="button" aria-label={task.title} aria-describedby={listId + task.id} aria-pressed={selected?.id === task.id} disabled={pending || loading}
+                  onClick={() => show("detail", () => client.select(task.id))}>
+                  <span dir="auto">{task.title}</span>
+                  <small id={listId + task.id}><TaskStatus value={task.status} /><bdi>{memberName(data, task.assigneeId)}</bdi>
+                    {task.deadline && <time dateTime={task.deadline}><CalendarDays aria-hidden="true" />{task.deadline}</time>}
                   </small>
                 </button>
               </li>
             ))}
           </ul>
-        </div>
-        {editor ? <TaskEditorForm client={client} data={data} /> : selected && (
-          <section className="workspace-task-detail" aria-label="Selected task">
-            <h2>{selected.title}</h2>
+        </div>}
+        {editor ? <TaskEditorForm client={client} data={data} /> : selected ? (
+          <section className="workspace-task-detail" aria-label="Selected task" tabIndex={-1}>
+            <h2 dir="auto">{selected.title}</h2>
             <TaskDetails task={selected} data={data} onOpen={onOpen} />
             <div className="workspace-task-actions">
-              {canEdit && <button type="button" disabled={pending || loading} onClick={() => client.edit(selected)}>Edit task</button>}
-              <button type="button" disabled={loading} onClick={() => void copyBrief(selected, data)}>Copy task brief</button>
-              <a href={taskHref(repository.repositoryHref, selected.id)}>Task link</a>
+              {canEdit && <button type="button" className="work-primary" disabled={pending || loading}
+                onClick={() => show("editor", () => client.edit(selected))}><Pencil aria-hidden="true" />Edit task</button>}
+              <button type="button" disabled={loading} onClick={() => void copyBrief(selected, data)}><Copy aria-hidden="true" />Copy task brief</button>
+              <a href={taskHref(repository.repositoryHref, selected.id)}><Link2 aria-hidden="true" />Task link</a>
               {canDelete && !deleteConfirmation &&
-                <button type="button" disabled={pending || loading} onClick={() => client.confirmDelete(selected)}>Delete task</button>}
+                <button type="button" className="work-danger" disabled={pending || loading}
+                  onClick={() => client.confirmDelete(selected)}><Trash2 aria-hidden="true" />Delete task</button>}
             </div>
             {canDelete && deleteConfirmation?.id === selected.id && <div className="workspace-task-conflict">
               <p>Delete this repository task?</p>
               <div className="workspace-task-actions">
-                <button type="button" disabled={pending || loading} onClick={() => void client.remove()}>Confirm delete</button>
+                <button type="button" className="work-danger" disabled={pending || loading} onClick={() => void client.remove()}>Confirm delete</button>
                 <button type="button" disabled={pending} onClick={client.cancelDelete}>Cancel deletion</button>
               </div>
             </div>}
@@ -236,7 +249,8 @@ export function WorkspaceTaskPanel({ data: repository, onOpen }: { data: Workspa
               </label>
             </>}
           </section>
-        )}
+        ) : !loading && <WorkPrompt kind="task" hasRows={data.tasks.length > 0} canCreate={taskControls(data).details}
+          filtered={navigation.page > 1 || Object.values(navigation.filters).some(Boolean)} />}
       </div>
     </>}
   </section>;

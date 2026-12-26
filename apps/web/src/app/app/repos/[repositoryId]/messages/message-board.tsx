@@ -3,7 +3,7 @@
 import type { BoardCommand, BoardView, ChatRoom } from "@nutshell/core/messaging";
 import { canInWorkspace } from "@nutshell/core/workspace-access";
 import {
-  ArrowLeft, CheckCheck, Hash, Menu, MessageCircle, Pencil, Plus, RefreshCw, SendHorizontal, Trash2, Users, X,
+  ArrowLeft, CheckCheck, Hash, LockKeyhole, Menu, MessageCircle, Pencil, Plus, RefreshCw, SendHorizontal, Trash2, Users, X,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useHydrated } from "../../../../use-hydrated";
@@ -15,6 +15,14 @@ import { useConversation } from "./use-conversation";
 const icon = { "aria-hidden": true, size: 16, strokeWidth: 1.5 } as const;
 const icons = { board: Hash, direct: MessageCircle, group: Users };
 const visibility = { board: "Shared with the workspace", direct: "Private conversation", group: "Invitation-only group" };
+const empty = {
+  board: "Post a question or share an update with everyone in the workspace.",
+  direct: "Only you and your teammate can read messages in this conversation.",
+  group: "You can read messages sent after you joined.",
+};
+const stamp = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric",
+});
 
 function MessageLog({ board, disabled, open }: {
   board: BoardView; disabled: boolean; open: (state: DialogState) => void;
@@ -39,14 +47,19 @@ function MessageLog({ board, disabled, open }: {
       follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
     }}>
     {!board.messages.length && <li className="messages-empty">
+      <MessageCircle {...icon} size={18} />
       <strong>No messages yet</strong>
-      <p>{board.room.kind === "group" ? "You can read messages sent after you joined." : visibility[board.room.kind]}</p>
+      <p>{canSend(board) ? empty[board.room.kind] : "Updates from your teammates will appear here."}</p>
     </li>}
-    {board.messages.map(message => <li key={message.sequence} className="messages-item">
+    {board.messages.map((message, index) => <li key={message.sequence} className="messages-item" data-own={message.own}>
+      {board.messages[index - 1]?.createdAt.slice(0, 10) !== message.createdAt.slice(0, 10) &&
+        <div className="messages-date">{stamp.format(new Date(message.createdAt))} · UTC</div>}
       {firstUnread === message && board.room.unread > 0 && <div className="messages-divider">Unread messages</div>}
+      <time dateTime={message.createdAt} title={new Date(message.createdAt).toUTCString()}>
+        {new Date(message.createdAt).toISOString().slice(11, 16)}
+      </time>
       <div className="messages-meta">
         <strong>{message.own ? "You" : "GitHub user " + message.githubId}</strong>
-        <time dateTime={message.createdAt}>{new Date(message.createdAt).toUTCString()}</time>
         {message.editedAt && message.body !== null && <span>Edited</span>}
         {canDelete(board, message) && <div className="messages-actions">
           {message.own && canSend(board) && <button disabled={disabled} className="quiet-button"
@@ -84,6 +97,7 @@ export function MessageBoard({ repositoryId, initial }: { repositoryId: string; 
     </>}
   </div>;
   const { room, rooms, invitations, role, before } = board;
+  const Audience = room.kind === "board" ? Users : LockKeyhole;
   const last = board.messages.at(-1);
   const run = (command: BoardCommand) => void update({ command });
   const paginate = (cursors: number[]) => void update({ page: { roomId: room.id, cursors } });
@@ -102,7 +116,8 @@ export function MessageBoard({ repositoryId, initial }: { repositoryId: string; 
     </button>;
   };
   return <div className="messages-shell" data-sidebar={sidebar}>
-    <nav className="messages-nav" aria-label="Conversations">
+    <nav className="messages-nav" id="conversations" aria-label="Conversations"
+      onKeyDown={event => { if (event.key === "Escape" && sidebar) setSidebar(false); }}>
       <div className="messages-line">
         <a href={home}><ArrowLeft {...icon} />{board.repositoryName}</a>
         <button className="quiet-button messages-toggle" onClick={() => setSidebar(false)}
@@ -135,14 +150,15 @@ export function MessageBoard({ repositoryId, initial }: { repositoryId: string; 
         </div>)}
       </>}
       {sidebar && alert}
-      <small>{personName(board.viewer)} · {role}</small>
+      <small><bdi>{personName(board.viewer)}</bdi><span>{role}</span></small>
     </nav>
     <section className="messages-conversation" aria-labelledby="room-title">
       <header>
-        <button className="quiet-button messages-toggle" onClick={() => setSidebar(true)}><Menu {...icon} />Conversations</button>
+        <button className="quiet-button messages-toggle" aria-controls="conversations" aria-expanded={sidebar}
+          onClick={() => setSidebar(true)}><Menu {...icon} />Conversations</button>
         <div className="messages-title">
           <h2 id="room-title" tabIndex={-1} ref={title} dir="auto">{room.name}</h2>
-          <span>{visibility[room.kind]}</span>
+          <span><Audience {...icon} />{visibility[room.kind]}</span>
         </div>
         <div className="messages-actions">
           <span role="status">{room.unread} unread</span>
@@ -171,7 +187,7 @@ export function MessageBoard({ repositoryId, initial }: { repositoryId: string; 
       <footer>
         {!sidebar && alert}
         {canSend(board) ? <form onSubmit={event => { event.preventDefault(); send(); }}>
-          <textarea aria-label="Message" rows={2} maxLength={4000} required placeholder="Write a message…"
+          <textarea aria-label="Message" aria-describedby="send-hint" rows={2} maxLength={4000} required placeholder="Write a message…"
             value={draft} readOnly={!!pending || disabled} onChange={event => setDraft(event.currentTarget.value)}
             onKeyDown={event => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -180,8 +196,9 @@ export function MessageBoard({ repositoryId, initial }: { repositoryId: string; 
               }
             }} />
           <div className="messages-line">
-            <small>Enter to send · Shift + Enter for a new line</small>
+            <small id="send-hint">Enter to send · Shift + Enter for a new line</small>
             <div className="messages-actions">
+              {draft.length >= 3600 && <small>{4000 - draft.length} characters left</small>}
               {draft && <button className="quiet-button" disabled={disabled} type="button" onClick={discard}>Discard draft</button>}
               <button className="setup-button" aria-live="polite" disabled={disabled || !draft.trim()}>
                 <SendHorizontal {...icon} />{sending ? "Sending…" : pending ? "Retry send" : "Send"}

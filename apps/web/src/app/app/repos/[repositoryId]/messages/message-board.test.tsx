@@ -58,6 +58,17 @@ describe("repository messages", () => {
     expect(getBoard).toHaveBeenCalledOnce();
   });
 
+  it("labels UTC days once each and explains an empty conversation for the current audience", () => {
+    const render = (board: BoardView) => renderToStaticMarkup(<MessageBoard repositoryId="71" initial={board} />);
+    const history = render({ ...view, messages: [message, { ...message, sequence: 26 },
+      { ...message, sequence: 27, createdAt: "2026-12-27T00:01:00Z" }] });
+    expect(history.match(/class="messages-date"/gu)).toHaveLength(2);
+    expect(history).toContain("00:01");
+    expect(render({ ...view, messages: [] })).toContain("Post a question");
+    expect(render({ ...view, messages: [], role: "viewer" })).not.toContain("Post a question");
+    expect(render({ ...pair, messages: [] })).toContain("Only you and your teammate");
+  });
+
   it("limits group controls to the lead and moderation to the shared board", () => {
     const group: BoardView = { ...pair, role: "owner", room: { ...direct, kind: "group", name: "Sketches" } };
     function controls(lead: boolean) {
