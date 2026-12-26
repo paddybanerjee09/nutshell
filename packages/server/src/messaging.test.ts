@@ -131,13 +131,21 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
   const send = (roomId: string, body: string, targetUserId?: string) =>
     ({ action: "send", roomId, nonce: randomUUID(), body, targetUserId } as const);
 
+  async function groupSend(actor: Actor, roomId: string, body: string) {
+    const participationId = (await view(actor, roomId))?.participationId;
+    if (!participationId) throw new Error("Missing group participation.");
+    return { ...send(roomId, body), participationId };
+  }
+
   it("provisions one board, restricts Viewers to reading, and prevents stale-session or revoked writes", async () => {
     const shared = await view(viewer);
     expect(shared).toMatchObject({ room: { id: board, name: "Repository board" }, people: [], invitations: [] });
     expect(shared?.rooms).toHaveLength(1);
+    expect(shared).not.toHaveProperty("participationId");
     expect(await run(viewer, send(board, "No"))).toEqual(denied);
     expect(await run(viewer, { action: "create", name: "Private", nonce: randomUUID() })).toEqual(denied);
     expect(await run(member, { action: "direct", userId: viewer.userId })).toEqual(denied);
+    expect(await run(member, { action: "direct", userId: randomUUID() })).toEqual(denied);
     const stale = person("7999", "member");
     const current = member.headers.get("x-nutshell-session")!;
     member.headers.set("x-nutshell-session", stale.headers.get("x-nutshell-session")!);
@@ -188,11 +196,14 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
     const current = await view(artist, board);
     expect(current?.before).toBe(5);
     expect(current?.messages).toHaveLength(50);
+    expect((await view(artist, board, 55))?.messages).toEqual(current!.messages);
+    expect(await view(artist, board, 56)).toBeNull();
     expect(await run(member, send(board, "Later"))).toEqual(ok);
     const older = await view(artist, board, current!.before!);
     expect(older?.before).toBeNull();
     expect([...older!.messages, ...current!.messages].map(entry => entry.sequence))
       .toEqual(Array.from({ length: 54 }, (_, index) => index + 1));
+    expect((await view(artist, board, 55))?.messages).toEqual(current!.messages);
     expect((await view(artist))?.messages.at(-1)?.sequence).toBe(55);
   });
 
@@ -201,7 +212,7 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
       SELECT ${board}, n, ${owner.userId}, ${owner.githubId}, gen_random_uuid(), 'Recent' FROM generate_series(1,59) n`);
     await db.update(chatRoom).set({ lastSequence: 59 }).where(eq(chatRoom.id, board));
     const group = await open(owner, { action: "create", name: "Design", nonce: randomUUID() });
-    const last = send(group, "Last");
+    const last = await groupSend(owner, group, "Last");
     expect(await run(owner, last)).toEqual(ok);
     expect(await run(owner, send(board, "Throttled"))).toEqual({ status: "limited" });
     expect(await run(owner, last)).toEqual(ok);
@@ -224,13 +235,17 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
     expect(await run(member, send(roomId, "Private", artist.userId))).toEqual(ok);
     const edit = { action: "edit", roomId, sequence: 1, version: 1, body: "Corrected", targetUserId: artist.userId } as const;
     unavailable = artist.userId;
-    expect(await run(member, edit)).toEqual(denied);
-    expect(await run(member, send(roomId, "Denied", artist.userId))).toEqual(denied);
+    expect(await run(member, direct)).toEqual(conflict);
+    expect(await run(member, edit)).toEqual(conflict);
+    expect(await run(member, send(roomId, "Denied", artist.userId))).toEqual(conflict);
+    expect(await run(manager, send(roomId, "Denied", artist.userId))).toEqual(denied);
+    expect(await run(member, send(roomId, "Denied", randomUUID()))).toEqual(denied);
     unavailable = undefined;
     expect(await run(member, edit)).toEqual(ok);
     expect(await view(artist, roomId)).toMatchObject({ room: { unread: 1, name: "GitHub user 7103" },
       messages: [{ body: "Corrected", own: false }] });
     expect((await view(artist, roomId))?.members).toHaveLength(2);
+    expect(await view(artist, roomId)).not.toHaveProperty("participationId");
     expect((await getBoard(member.headers, other, otherId))?.messages).toEqual([]);
     for (const observer of [owner, manager, viewer]) {
       expect((await view(observer))?.rooms).toHaveLength(1);
@@ -244,11 +259,14 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
     const roomId = await open(member, create);
     expect(await open(member, create)).toBe(roomId);
     const invite = { action: "invite", roomId, userId: artist.userId } as const;
-    expect(await run(member, send(roomId, "Old"))).toEqual(ok);
+    expect(await run(member, send(roomId, "Missing participation"))).toEqual(conflict);
+    expect(await run(member, await groupSend(member, roomId, "Old"))).toEqual(ok);
     expect(await run(owner, invite)).toEqual(denied);
     expect(await run(artist, { action: "accept", roomId })).toEqual(denied);
     unavailable = artist.userId;
-    expect(await run(member, invite)).toEqual(denied);
+    expect(await run(member, invite)).toEqual(conflict);
+    expect(await run(owner, invite)).toEqual(denied);
+    expect(await run(member, { ...invite, userId: randomUUID() })).toEqual(denied);
     unavailable = undefined;
     expect(await run(member, invite)).toEqual(ok);
     expect(await view(artist)).toMatchObject({ invitations: [{ roomId, name: "Design" }] });
@@ -259,12 +277,18 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
     expect(await view(artist, roomId, 1)).toBeNull();
     expect(await run(artist, { action: "rename", roomId, name: "Other" })).toEqual(denied);
     expect(await run(member, { action: "rename", roomId, name: "Review" })).toEqual(ok);
-    expect(await run(artist, send(roomId, "New"))).toEqual(ok);
-    const remove = { action: "remove", roomId, userId: artist.userId } as const;
+    expect(await run(artist, await groupSend(artist, roomId, "New"))).toEqual(ok);
+    const unsent = await groupSend(artist, roomId, "Old draft");
+    const remove = { action: "remove", roomId, userId: artist.userId, expectedState: "joined" } as const;
+    expect(await run(member, { ...remove, expectedState: "invited" })).toEqual(conflict);
+    expect(await view(artist, roomId)).not.toBeNull();
     expect(await run(member, remove)).toEqual(ok);
     expect(await view(artist, roomId)).toBeNull();
     expect(await run(member, invite)).toEqual(ok);
+    expect(await run(member, remove)).toEqual(conflict);
     expect(await run(artist, { action: "accept", roomId })).toMatchObject(ok);
+    expect((await view(artist, roomId))?.participationId).not.toBe(unsent.participationId);
+    expect(await run(artist, unsent)).toEqual(conflict);
     expect(await run(artist, { action: "delete", roomId, sequence: 2, version: 1 })).toEqual(denied);
     expect((await view(artist, roomId))?.messages).toHaveLength(0);
     expect(await run(member, { ...invite, userId: manager.userId })).toEqual(ok);

@@ -472,6 +472,7 @@ export const chatRoom = pgTable("chat_room", {
 ]);
 
 export const chatParticipant = pgTable("chat_participant", {
+  participationId: uuid("participation_id").notNull().defaultRandom(),
   roomId: uuid("room_id").notNull().references(() => chatRoom.id, { onDelete: "cascade" }),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   state: text("state", { enum: ["joined", "invited"] }).notNull().default("joined"),

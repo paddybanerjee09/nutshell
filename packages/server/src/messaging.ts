@@ -3,7 +3,7 @@ import { canInWorkspace } from "@nutshell/core/workspace-access";
 import { and, count, eq, gt, gte, inArray, ne, sql } from "drizzle-orm";
 import { matchesAccountSession } from "./account-controls.ts";
 import { loadConfig } from "./config.ts";
-import { canEnter, capacity, namespace, pairKey, readBoard, seat, type BoardScope, type Room } from "./message-reads.ts";
+import { canEnter, capacity, namespace, pairKey, readBoard, seat, suggestions, type BoardScope, type Room } from "./message-reads.ts";
 import { withLiveWorkspace } from "./runtime.ts";
 import { chatMessage as message, chatParticipant as participant, chatRoom as room } from "./schema.ts";
 
@@ -20,8 +20,12 @@ export async function getBoard(headers: Headers, repositoryId: string, roomId?: 
   return withLiveWorkspace(headers, repositoryId, scope => readBoard(scope, query.data.room, query.data.before));
 }
 
-function verified(scope: BoardScope, target: string) {
-  return canInWorkspace(scope.role, "contact") && target !== scope.userId && scope.verifiedTarget === target;
+async function contactError(scope: BoardScope, target: string) {
+  if (!canInWorkspace(scope.role, "contact") || target === scope.userId) return denied;
+  if (scope.verifiedTarget === target) return;
+  // Only distinguish a provider failure for a contact already visible in
+  // this person's own roster. A guessed ID reveals no other memberships.
+  return (await suggestions(scope)).some(person => person.userId === target) ? conflict : denied;
 }
 
 async function full(scope: BoardScope, users: string[]) {
@@ -34,7 +38,10 @@ async function full(scope: BoardScope, users: string[]) {
 
 async function open(scope: BoardScope, input: Extract<BoardCommand, { action: "direct" | "create" }>): Promise<BoardResult> {
   const { tx, userId, repositoryId, connectionEpoch } = scope;
-  if (input.action === "direct" ? !verified(scope, input.userId) : !canInWorkspace(scope.role, "create-group")) return denied;
+  if (input.action === "direct") {
+    const error = await contactError(scope, input.userId);
+    if (error) return error;
+  } else if (!canInWorkspace(scope.role, "create-group")) return denied;
   const pair = input.action === "direct" ? pairKey(userId, input.userId) : null;
   const [existing] = await tx.select().from(room).where(and(namespace(scope), input.action === "direct"
     ? and(eq(room.kind, "direct"), eq(room.pairKey, pair!))
@@ -88,10 +95,13 @@ async function manage(scope: BoardScope, channel: Room, mine: Seat | undefined, 
   }
   if (input.userId === userId) return denied;
   if (input.action === "remove") {
-    const removed = await tx.delete(participant).where(seat(roomId, input.userId)).returning({ id: participant.userId });
+    const removed = await tx.delete(participant)
+      .where(and(seat(roomId, input.userId), eq(participant.state, input.expectedState)))
+      .returning({ id: participant.userId });
     return removed.length ? ok : conflict;
   }
-  if (!verified(scope, input.userId)) return denied;
+  const error = await contactError(scope, input.userId);
+  if (error) return error;
   const [members] = await tx.select({ total: count() }).from(participant).where(eq(participant.roomId, roomId));
   if (members!.total >= capacity || await full(scope, [input.userId])) return limited;
   const invited = await tx.insert(participant).values({ roomId, userId: input.userId, state: "invited" })
@@ -114,15 +124,22 @@ async function post(scope: BoardScope, channel: Room, mine: Seat | undefined, in
     return ok;
   }
   if (channel.kind === "board" && !canInWorkspace(role, "post")) return denied;
+  let recipientUnavailable = false;
   if (input.action === "send" || input.action === "edit") {
     const target = input.targetUserId;
     if (channel.kind === "direct") {
-      if (!target || !verified(scope, target) || channel.pairKey !== pairKey(userId, target)) return denied;
+      if (!target || target === userId || channel.pairKey !== pairKey(userId, target)) return denied;
       const [peer] = await tx.select().from(participant).where(seat(roomId, target)).for("share");
       if (peer?.state !== "joined") return denied;
+      recipientUnavailable = scope.verifiedTarget !== target;
     } else if (target !== undefined) return denied;
   }
   if (input.action === "send") {
+    if (channel.kind === "group") {
+      // A draft composed before leaving cannot be retried after rejoining.
+      if (!input.participationId || input.participationId !== mine?.participationId) return conflict;
+    } else if (input.participationId !== undefined) return denied;
+    if (recipientUnavailable) return conflict;
     const [prior] = await tx.select({ body: message.body, sequence: message.sequence }).from(message)
       .where(and(eq(message.roomId, roomId), eq(message.authorId, userId), eq(message.nonce, input.nonce)));
     if (prior) return prior.sequence > start && prior.body === input.body ? ok : conflict;
@@ -143,7 +160,7 @@ async function post(scope: BoardScope, channel: Room, mine: Seat | undefined, in
   const [entry] = await tx.select().from(message).where(target).for("update");
   const moderate = input.action === "delete" && channel.kind === "board" && canInWorkspace(role, "moderate");
   if (!entry || (entry.authorId !== userId && !moderate)) return denied;
-  if (entry.version !== input.version || entry.body === null) return conflict;
+  if (recipientUnavailable || entry.version !== input.version || entry.body === null) return conflict;
   if (entry.version >= maximum) return limited;
   await tx.update(message).set({ body: input.action === "edit" ? input.body : null,
     version: entry.version + 1, editedAt: sql`clock_timestamp()` }).where(target);

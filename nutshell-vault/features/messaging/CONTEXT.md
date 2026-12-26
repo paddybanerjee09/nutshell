@@ -21,6 +21,8 @@ Check the current session on each write, including retries. Check GitHub access 
 
 The messages and notification routes share an origin, provider and repository guard. Message reads do not acknowledge receipt. Return a generic private failure on denied reads and reject duplicate or unknown query fields. Actions require a session token and a bounded JSON body.
 
+[Migration 0023](../../../packages/server/migrations/0023_chat_participation.sql) identifies each period of group participation. A send must match the current participation. Revoking a pending invitation cannot remove someone who already accepted it. A current contributor is suggested from the local roster and verified against GitHub on contact. An unavailable recipient can therefore appear until the roster or tokens change. A failed recipient check blocks delivery without invalidating the sender's session.
+
 ## Consequences
 
 No external delivery, cross-repository chat, attachments or automated deletion. Local database backups may contain previous message contents. Only isolated synthetic accounts are used in verification. See the [acceptance ledger](../../runs/ACCEPTANCE.md).

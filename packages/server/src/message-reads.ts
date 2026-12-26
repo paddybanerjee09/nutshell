@@ -40,7 +40,7 @@ function linkedContributor(scope: BoardScope) {
 
 const person = { userId: membership.userId, githubId: account.accountId };
 
-function suggestions(scope: BoardScope) {
+export function suggestions(scope: BoardScope) {
   return scope.tx.select(person).from(membership).innerJoin(account, linkedContributor(scope))
     .where(ne(membership.userId, scope.userId)).orderBy(asc(account.accountId)).limit(capacity);
 }
@@ -107,7 +107,9 @@ export async function readBoard(scope: BoardScope, roomId?: string, before?: num
   const [mine] = await tx.select().from(participant).where(seat(selected.id, userId)).for("share");
   if (!canEnter(scope, selected, mine?.state)) return null;
   const start = mine?.joinedAfter ?? 0;
-  if (before !== undefined && (before <= start || before > selected.lastSequence)) return null;
+  // An exclusive upper bound one past the latest post pins a page even if
+  // newer messages arrive while the reader browses an earlier page.
+  if (before !== undefined && (before <= start || before > selected.lastSequence + 1)) return null;
   const lead = selected.kind === "group" && mine?.lead === true;
   const listed = await visibleRooms(scope, selected, lead);
   const current = listed.rooms.find(row => row.id === selected.id);
@@ -117,13 +119,15 @@ export async function readBoard(scope: BoardScope, roomId?: string, before?: num
     sequence: message.sequence, githubId: message.githubId, authorId: message.authorId, body: message.body,
     createdAt: message.createdAt, editedAt: message.editedAt, version: message.version,
   }).from(message).where(and(eq(message.roomId, selected.id), gt(message.sequence, start),
-    before === undefined ? undefined : lt(message.sequence, before))).orderBy(desc(message.sequence)).limit(pageSize + 1);
+    before === undefined || before > selected.lastSequence ? undefined : lt(message.sequence, before)))
+    .orderBy(desc(message.sequence)).limit(pageSize + 1);
   const messages = page.slice(0, pageSize).reverse().map(({ authorId, createdAt, editedAt, ...entry }) => ({
     ...entry, own: userId === authorId, createdAt: createdAt.toISOString(), editedAt: editedAt?.toISOString() ?? null,
   }));
   const contact = canInWorkspace(role, "contact");
   return {
     ...listed, repositoryName, role, viewer: { userId, githubId }, room: current, lead, messages,
+    ...(selected.kind === "group" && { participationId: mine!.participationId }),
     before: page.length > pageSize ? messages[0]!.sequence : null, readThrough: mine?.readThrough ?? 0,
     people: contact ? await suggestions(scope) : [], invitations: contact ? await invitations(scope) : [],
     sessionRef: sessionReference(loadConfig().authSecret, scope, scope.sessionId),

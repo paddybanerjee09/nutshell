@@ -8,7 +8,7 @@ import { betterAuth } from "better-auth";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
-import { and, asc, eq, exists, gt, ne, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, isNotNull, ne, notExists, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { z } from "zod";
@@ -448,6 +448,7 @@ export async function withLiveWorkspace<T>(headers: Headers, repositoryId: strin
       const [match] = await tx.select({ id: account.userId }).from(account)
         .innerJoin(membership, and(eq(membership.userId, account.userId), eq(membership.githubId, account.accountId)))
         .where(and(eq(account.id, target.id), eq(account.userId, target.userId), eq(account.providerId, "github"),
+          targetPurpose === "message" ? and(isNotNull(account.accessToken), isNotNull(account.refreshToken)) : undefined,
           eq(account.accountId, target.accountId), eq(membership.repositoryId, association.repositoryId),
           eq(membership.active, true), ne(membership.role, "viewer"))).for("share");
       verifiedTarget = match?.id;

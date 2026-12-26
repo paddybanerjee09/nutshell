@@ -10,8 +10,10 @@ const send = { action: "send", roomId, nonce, body: "Layout\nreview" };
 it("requires a room and positive bounded position for earlier history", () => {
   expect(boardQuerySchema.parse({})).toEqual({});
   expect(boardQuerySchema.parse({ room: roomId, before: "10" })).toEqual({ room: roomId, before: 10 });
+  expect(boardQuerySchema.parse({ room: roomId, before: "2147483648" }).before).toBe(2_147_483_648);
+  expect(boardCommandSchema.safeParse({ action: "read", roomId, sequence: 2_147_483_648 }).success).toBe(false);
   for (const query of [{ room: "repo" }, { before: "30" }, { room: roomId, before: "0" },
-    { room: roomId, before: "2147483648" }, { room: roomId, userId: "owner" }]) {
+    { room: roomId, before: "2147483649" }, { room: roomId, userId: "owner" }]) {
     expect(boardQuerySchema.safeParse(query).success).toBe(false);
   }
 });
@@ -29,6 +31,14 @@ it("requires versions on edits and deletion and rejects impersonation and invisi
   expect(boardCommandSchema.safeParse({ action: "delete", roomId, sequence: 1, version: 0 }).success).toBe(false);
   expect(boardCommandSchema.safeParse({ action: "accept", roomId, userId: "another" }).success).toBe(false);
   expect(boardCommandSchema.safeParse({ action: "create", name: "\u200b", nonce }).success).toBe(false);
+});
+
+it("checks the expected membership state and group participation syntax", () => {
+  const remove = { action: "remove", roomId, userId: "guest" };
+  expect(boardCommandSchema.safeParse(remove).success).toBe(false);
+  expect(boardCommandSchema.safeParse({ ...remove, expectedState: "joined" }).success).toBe(true);
+  expect(boardCommandSchema.safeParse({ ...remove, expectedState: "invited" }).success).toBe(true);
+  expect(boardCommandSchema.safeParse({ ...send, participationId: "guest" }).success).toBe(false);
 });
 
 it("allows contacts among contributors without conferring participation", () => {
