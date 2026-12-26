@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "./route";
 
 const { loadConfig, handler } = vi.hoisted(() => ({
-  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; origin: string }>(),
+  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; origin: string; reviewMail?: object }>(),
   handler: vi.fn<(request: Request) => Promise<Response>>(),
 }));
 vi.mock("@nutshell/server/config", () => ({ loadConfig }));
@@ -17,6 +17,22 @@ beforeEach(() => {
 });
 
 describe("mode-specific auth routing", () => {
+  it("bounds local email requests before delegation and keeps the caller origin", async () => {
+    loadConfig.mockReturnValue({ mode: "live", origin, reviewMail: {} });
+    const send = (body: string) => POST(new Request("http://internal/api/auth/sign-in/email-otp", {
+      method: "POST", headers: { host, origin, "content-type": "application/json" }, body,
+    }));
+    const oversized = await send("a".repeat(8193));
+    expect(oversized.status).toBe(413);
+    expect(oversized.headers.get("cache-control")).toContain("no-store");
+    expect(handler).not.toHaveBeenCalled();
+    const body = JSON.stringify({ email: "reader@example.test", otp: "012345" });
+    expect((await send(body)).status).toBe(200);
+    const [request] = handler.mock.calls[0]!;
+    expect(request.headers.get("origin")).toBe(origin);
+    expect(await request.text()).toBe(body);
+  });
+
   it("keeps the configured HTTPS callback URL and passes the original OAuth request to Better Auth", async () => {
     const response = await GET(new Request("http://internal/api/auth/callback/github?code=fixture&state=known", { headers: { host } }));
     expect(response.status).toBe(200);

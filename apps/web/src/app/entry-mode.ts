@@ -7,3 +7,13 @@ export function entryMode(): "local-alpha" | "live" | "unavailable" {
     return "unavailable";
   }
 }
+
+export function accountEntry() {
+  try {
+    const config = loadConfig();
+    const email = config.mode === "live" && Boolean(config.reviewMail);
+    return { email, github: config.mode === "live" && !email };
+  } catch {
+    return { email: false, github: false };
+  }
+}

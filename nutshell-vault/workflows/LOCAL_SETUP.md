@@ -1,6 +1,6 @@
 ---
 id: workflow-local-setup
-date: "2026-11-26"
+date: "2026-12-25"
 status: active
 tags: [workflow, setup, preflight, local-alpha, pull-requests]
 ---
@@ -51,6 +51,21 @@ $env:PGPASSFILE = "$pg/pgpass.conf"
 ```
 
 These checks cover the database and browser prerequisites. Application migration, browser journeys, and worker startup have their own acceptance gates.
+
+### Private account review
+
+Use Node 24.18 or a later Node 24 patch, pnpm 11.25.0 and PostgreSQL 18 command-line tools (`initdb`, `pg_ctl`, `psql`, `createdb`, `pg_dump`, `pg_restore`). The launcher prefers this checkout's portable installation and otherwise uses PATH. Install OpenSSL 3 on PATH or use Git for Windows at its default location. Use a private OS account with access to the checkout. Keep the ignored `.local` directory private and out of shared drives.
+
+1. In a clean checkout run `pnpm install --frozen-lockfile`. Stop any other Next build or alpha service in the checkout because they share the output directory.
+2. Run `pnpm review` at the root. It builds the ordinary application, creates a loopback TLS certificate without changing system trust, starts dedicated PostgreSQL on 127.0.0.1 port 55440, migrates `nutshell_account_review` without fixtures, starts a local mail worker and checks the served web database connection. No product credentials or root environment file are needed.
+3. Visit [Nutshell](https://127.0.0.1:3443) and [local mail](https://127.0.0.1:3444) in separate browser profiles because cookies can cross ports. Expect a self-signed certificate. Verify both SHA-256 fingerprints against the launcher output before allowing a local browser exception. Never disable system certificate verification. The web health check is [here](https://127.0.0.1:3443/api/health). The viewer shows a locked form at its root.
+4. Choose **Get started**, **Continue with email** and **Send code**. Use a test address such as `owner@example.test`. Enter the contents of `.local/account-review/viewer-key.txt` in the viewer. The key can read every captured code. Never put it in a URL, command line, screenshot or message. Open the latest code, then lock the viewer. The inbox keeps at most 50 messages, one per address, for five minutes or until the worker stops. Reopen the viewer for subsequent codes.
+5. Enter the code, verify the empty account, sign out and use **Sign in** with the same address. Request a new code if one expires or after three failed attempts. The local viewer does not verify actual mailbox ownership. GitHub is unavailable in this configuration.
+6. Run `pnpm review:stop` in a second terminal. If the service crashed, confirm no review processes remain and inspect the dedicated PostgreSQL log before recovering a stale lock. Never remove a PostgreSQL PID file or start another cluster over it.
+
+For verification, stop the interactive service, install Firefox with `pnpm exec playwright install firefox`, then run `pnpm review:verify`. This builds and runs the same services with a separate directory `.local/verify-*` and database port 55441. It uses synthetic email addresses, private browser sessions, and a separate backup restore target. No external delivery, provider request or source credential is needed. For repeat runs on an unchanged ordinary build, `node scripts/review.ts verify --built` skips only the build.
+
+To back up local review, stop it cleanly and copy the entire `.local/account-review` directory to private encrypted storage. This includes the PostgreSQL data, password, TLS private key, viewer key and session secret. Never share it. For rollback, stop the service, preserve the current directory under a different private name, restore a complete stopped copy using the matching PostgreSQL major version and matching source revision, and rebuild with `pnpm review`. Check health and sign in again. Do not combine older schema code with a newer migrated cluster. For a clean start, preserve the stopped directory and start with the original path absent. No automatic deletion of accounts or verification clusters occurs.
 
 ### Start the local runtime
 
@@ -105,7 +120,7 @@ Stop the interactive web and worker before taking a matched database and media b
 
 ### Configure the product runtime separately
 
-The [private review decision](../decisions/2026-12-25-private-integration-review.md) defines the planned loopback callback and local mail viewer. The following describes the existing GitHub-only adapter. Do not expose a public webhook URL for private review.
+The [private review decision](../decisions/2026-12-25-private-integration-review.md) defines the planned loopback callback and the local mail viewer. The following describes the existing GitHub-only adapter. Live access remains deferred. Do not expose a public webhook URL or combine the GitHub adapter with captured email.
 
 The ordinary web build targets real accounts. The explicit alpha harness supplies both `NUTSHELL_MODE=local-alpha` and `NUTSHELL_DEPLOYMENT=local` for a fixture build. Do not mix these outputs. Rebuild after switching modes, including after `alpha:verify`. The web build inlines only its target, never an App credential. Configuration errors or a mismatched target deny access. A production build alone cannot validate actual GitHub consent.
 
@@ -141,3 +156,4 @@ On resume, follow router-first order, then reconcile CURRENT_TASK with Git/servi
 - [_INDEX.md](../_INDEX.md), [CURRENT_TASK.md](../CURRENT_TASK.md), and [GIT_WORKFLOW.md](GIT_WORKFLOW.md).
 - [ACCEPTANCE.md](../runs/ACCEPTANCE.md) — observed verification only.
 - [Local command implementation](../../scripts/alpha.ts) and [environment example](../../.env.example).
+- [Private launcher](../../scripts/review.ts), [isolated cluster](../../scripts/account-postgres.ts), [mail worker](../../apps/worker/src/review.ts), [browser checks](../../scripts/verify-account-review.ts) and [restore check](../../scripts/verify-account-backup.ts).

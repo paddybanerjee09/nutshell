@@ -1,5 +1,5 @@
 import { BrandArtwork } from "./brand";
-import { entryMode } from "./entry-mode";
+import { accountEntry, entryMode } from "./entry-mode";
 import { MarketingSectionLinks } from "./marketing-navigation";
 import "./marketing.css";
 
@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const mode = entryMode();
+  const start = mode === "live" && accountEntry().email ? "/login?intent=signup" : "/login";
   const Preview = process.env.NUTSHELL_WEB_TARGET !== "live" && mode === "local-alpha"
     ? (await import("./marketing-preview")).MarketingPreview : null;
   return (
@@ -27,7 +28,7 @@ export default async function HomePage() {
           {mode === "unavailable" ? <p role="alert">Sign-in is unavailable. Check the server configuration and try again.</p> : <>
             <p>{Preview ? "Shared project memory, connected features, and clear change history for teams building with AI."
               : "Explore your repository’s notes and follow connections between features on the Product Map."}</p>
-            <a className="primary-cta" href="/login">{Preview ? "Open local alpha" : "Get started"}</a>
+            <a className="primary-cta" href={start}>{Preview ? "Open local alpha" : "Get started"}</a>
           </>}
         </div>
         {Preview && <>

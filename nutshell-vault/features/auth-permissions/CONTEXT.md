@@ -11,11 +11,15 @@ The local login creates standard Better Auth database sessions for three fixture
 
 ## Decision
 
-The [private release account decision](../../decisions/2026-12-25-account-and-workspace-access.md) separates signup from access to repositories. The existing GitHub reader enrollment behavior described below must change before private collaboration opens. Independent email accounts and invitation-based permissions remain pending.
+The [private release account decision](../../decisions/2026-12-25-account-and-workspace-access.md) separates signup from access to repositories. The existing GitHub reader enrollment behavior described below must change before private collaboration opens. Invitation-based permissions remain pending.
+
+The [local mail viewer](../../../packages/server/src/review-mail.ts) accepts codes with a separate internal key over certificate-pinned HTTPS. A local viewer key opens the HTML and text messages in memory for five minutes. Anyone holding this key can impersonate a review user. Never use captured mail as evidence of external mailbox control or a GitHub identity.
 
 The [fixture read guard](../../../apps/web/src/app/api/fixture-read.ts) rejects direct setup, task, team note, history, original memory, screenshot metadata and image requests before fixture services run outside local alpha. Existing service authorization still applies in the fixture environment.
 
-[Web builds](../../../apps/web/next.config.ts) default to real-account entry. Fixture entry components and simulated merge controls require an explicit local-alpha build. Server configuration rejects mismatched web and runtime modes. The entry page offers the current GitHub sign-in path until the approved email option lands.
+[Web builds](../../../apps/web/next.config.ts) default to real-account entry. Fixture entry components and simulated merge controls require an explicit local-alpha build. Server configuration rejects mismatched web and runtime modes.
+
+Email review uses the Better Auth email OTP plugin with an explicit route allowlist, origin and size limits, hashed codes, three attempts and a five-minute expiry. Only the HttpOnly cookie carries the session token to the browser. A delivery error invalidates the code. Per-process throttling resets on restart. Review requires a dedicated local database, loopback TLS and no GitHub App credentials. Linking identities and verifying ownership of a real mailbox are pending.
 
 Follow [R-08 accounts and access](../../../SPEC.md#11-r-08-accounts-access-and-github-integration) and [R-11 security](../../../SPEC.md#14-r-11-security-and-correctness-constraints). Local personas must exercise real centralized authorization; live GitHub acceptance remains separate.
 
@@ -43,6 +47,8 @@ An explicit connection revalidates current user access before any local write. T
 
 ## Consequences
 
+In email review, Get started and Sign in both request codes. A new address creates an account on successful verification. The repository page shows the session address and an empty state with sign-out. Requesting another code replaces the previous message. GitHub-only configurations keep the existing OAuth flow.
+
 Dedicated PostgreSQL tests covered cookie flags, session persistence, cross-repository denial, access revocation, and setup preservation of revoked grants. The live adapter and authorization on later product surfaces are tracked in [the acceptance ledger](../../runs/ACCEPTANCE.md).
 
 Controlled Better Auth HTTP and refresh tests cover valid and rejected state binding, encrypted storage, credential expiry, rotation, and disabled browser token endpoints. External OAuth consent, setup proposal publication, and indexed live workspace use have separate evidence.
@@ -50,6 +56,8 @@ Controlled Better Auth HTTP and refresh tests cover valid and rejected state bin
 Controlled authorization tests cover mismatched accounts, provider denial, ownership transfer, reconnects, and revocation between requests.
 
 ## Affected files
+
+- [Email configuration](../../../packages/server/src/config.ts) and [email handler](../../../packages/server/src/email-auth.ts).
 
 - [SPEC.md](../../../SPEC.md) — cited requirements.
 - [SYSTEM.md](../../architecture/SYSTEM.md) and [GITHUB_CONTRACT.md](../../architecture/GITHUB_CONTRACT.md) — authority boundaries.

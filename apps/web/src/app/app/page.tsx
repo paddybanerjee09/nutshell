@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { listRepositories } from "@nutshell/server/runtime";
+import { getSession, listRepositories } from "@nutshell/server/runtime";
 import { SiteHeader } from "../brand";
-import { entryMode } from "../entry-mode";
+import { accountEntry, entryMode } from "../entry-mode";
 import { GitHubConnections } from "./github-connections";
 import { SignOut } from "./sign-out";
 
@@ -13,6 +13,24 @@ export const dynamic = "force-dynamic";
 export default async function RepositorySelection() {
   const mode = entryMode();
   if (mode === "unavailable") redirect("/login");
+  if (mode === "live" && !accountEntry().github) {
+    const session = await getSession(await headers());
+    if (!session) redirect("/login");
+    return (
+      <>
+        <SiteHeader><SignOut /></SiteHeader>
+        <main className="content-shell" id="content" tabIndex={-1}>
+          <h1>No repositories yet</h1>
+          <p className="lede" style={{ overflowWrap: "anywhere" }}>Signed in as <bdi>{session.user.email}</bdi>.</p>
+          <section className="repository-setup">
+            <h2>GitHub setup</h2>
+            <p>GitHub is not configured for this private installation. The local mail viewer only works with isolated review accounts.</p>
+            <p>To join a workspace, you’ll need a linked GitHub account with read access to the repository and a Nutshell membership.</p>
+          </section>
+        </main>
+      </>
+    );
+  }
   const repositories = await listRepositories(await headers()).catch(() => undefined);
   if (repositories === null) redirect("/login");
 

@@ -5,6 +5,9 @@
   "packageManager": "pnpm@11.25.0",
   "engines": { "node": ">=24.18.0 <25" },
   "scripts": {
+    "review": "node scripts/review.ts",
+    "review:stop": "node scripts/review.ts stop",
+    "review:verify": "node scripts/review.ts verify",
     "alpha:setup": "node scripts/alpha.ts setup",
     "alpha:dev": "node scripts/alpha.ts dev",
     "alpha:verify": "node scripts/alpha.ts verify",

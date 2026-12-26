@@ -1,3 +1,4 @@
+import { X509Certificate } from "node:crypto";
 import { z } from "zod";
 import { isConfiguredSecret, readGitHubAppSettings, type GitHubAppSettings } from "./github-app-settings.ts";
 
@@ -28,11 +29,12 @@ export type LocalAlphaConfig = CommonConfig & {
   webhookSecret?: string;
 };
 
+export type ReviewMail = { origin: string; captureKey: string; ca: string };
+
 export type LiveConfig = CommonConfig & {
   mode: "live";
   deployment: Deployment;
-  githubApp: GitHubAppSettings;
-};
+} & ({ githubApp: GitHubAppSettings; reviewMail?: never } | { githubApp?: never; reviewMail: ReviewMail });
 
 export type RuntimeConfig = LocalAlphaConfig | LiveConfig;
 
@@ -135,18 +137,55 @@ function localConfig(env: Env, deployment: Deployment): LocalAlphaConfig {
 
 function liveConfig(env: Env, deployment: Deployment): LiveConfig {
   if (readVerification(env)) throw new Error("NUTSHELL_VERIFY cannot enable fixture verification in live mode.");
+  if (env.NUTSHELL_ACCOUNT_REVIEW === "1") return accountReviewConfig(env, deployment);
+  const origin = readOrigin(env.NUTSHELL_ORIGIN, "live");
+  const databaseUrl = requireLiveDatabaseUrl(env.DATABASE_URL);
+  if (decodeURI(new URL(databaseUrl).pathname).toLowerCase() === "/nutshell_account_review") {
+    throw new Error("The local account review database cannot be used for GitHub integration.");
+  }
   return {
     mode: "live",
     deployment,
-    origin: readOrigin(env.NUTSHELL_ORIGIN, "live"),
-    databaseUrl: requireLiveDatabaseUrl(env.DATABASE_URL),
+    origin,
+    databaseUrl,
     authSecret: readAuthSecret(env, "live"),
     githubApp: readGitHubAppSettings(env),
   };
 }
 
+// A captured email code proves access to the local viewer only. Never let it
+// authenticate a GitHub workspace or an account in another deployment.
+function accountReviewConfig(env: Env, deployment: Deployment): LiveConfig {
+  const origin = readOrigin(env.NUTSHELL_ORIGIN, "live");
+  const databaseUrl = requireLiveDatabaseUrl(env.DATABASE_URL);
+  const uri = new URL(databaseUrl);
+  const authSecret = readAuthSecret(env, "live");
+  const captureKey = env.NUTSHELL_REVIEW_CAPTURE_KEY ?? "";
+  const ca = env.NUTSHELL_REVIEW_CERT ?? "";
+  if (deployment !== "local" || origin !== "https://127.0.0.1:3443" ||
+      uri.hostname !== "127.0.0.1" || uri.pathname !== "/nutshell_account_review" || uri.search ||
+      Object.keys(env).some(key => key.startsWith("GITHUB_APP_") && env[key])) {
+    throw new Error("Account review requires the dedicated loopback database and origin without GitHub credentials.");
+  }
+  if (!/^[A-Za-z0-9_-]{32,128}$/u.test(captureKey) || captureKey === authSecret) {
+    throw new Error("Account review requires an independent mail capture key.");
+  }
+  try {
+    const certificate = new X509Certificate(ca);
+    if (!certificate.checkIP("127.0.0.1") || certificate.validFromDate.getTime() > Date.now() ||
+        certificate.validToDate.getTime() <= Date.now()) throw new Error();
+  } catch {
+    throw new Error("Account review requires a current loopback TLS certificate.");
+  }
+  return { mode: "live", deployment, origin, databaseUrl, authSecret,
+    reviewMail: { origin: "https://127.0.0.1:3444", captureKey, ca } };
+}
+
 export function loadConfig(env: Env = process.env): RuntimeConfig {
   const mode = readMode(env);
+  if (env.NUTSHELL_ACCOUNT_REVIEW !== undefined && (env.NUTSHELL_ACCOUNT_REVIEW !== "1" || mode !== "live")) {
+    throw new Error("Account review requires explicit real-account mode.");
+  }
   // Next inlines this non-secret target. Never serve an alpha bundle as the real app or vice versa.
   const webTarget = process.env.NUTSHELL_WEB_TARGET;
   if (webTarget && webTarget !== mode) throw new Error("Rebuild the web app for the selected NUTSHELL_MODE.");
