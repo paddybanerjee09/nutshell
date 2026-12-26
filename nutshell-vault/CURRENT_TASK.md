@@ -4,14 +4,14 @@ date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
 task_id: rc-entry-isolation
-task_state: pr_open
-task_revision: 168
+task_state: ready_for_review
+task_revision: 169
 repository_id: 1467144605
 branch: feature/rc-entry-isolation
 base_branch: main
 pr_number: 33
 pr_url: https://github.com/paddybanerjee09/nutshell/pull/33
-last_verified_head: null
+last_verified_head: d53aa4ea9b6225787f6a6ca34f56dc4bc8a6742d
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
 cleanup_pr_url: null
@@ -28,7 +28,7 @@ The lead owns entry, API boundaries, integration and memory. Delegates cover dir
 
 ## Consequences
 
-Draft [PR #33](https://github.com/paddybanerjee09/nutshell/pull/33) covers fixture API denials and separate web builds. The owner approved the offline entry flow and email codes. The 188 focused tests, optimized account build, two Firefox sessions and six HTTP denials passed. Product GitHub acceptance remains unverified. GitHub blocked the first two runs at startup. Read back the owner-approved workflow policy and now verify the trusted status on the next head and complete isolated alpha regression.
+[PR #33](https://github.com/paddybanerjee09/nutshell/pull/33) covers fixture API denials and separate web builds. The approved workflow policy restored trusted validation. The account build passed focused checks and two Firefox sessions. The complete alpha regression passed with 448 tests and worker recovery. Product GitHub acceptance remains unverified. Verify the final source check and merge, then compare the exact canonical task before cleanup. [Private integration review](decisions/2026-12-25-private-integration-review.md) records the approved callback and mail setup for later work.
 
 ## Affected files
 

@@ -1,0 +1,28 @@
+---
+id: decision-private-integration-review
+date: "2026-12-25"
+status: accepted
+tags: [decision, integration, github, email, privacy]
+decision_key: integration.private-review
+---
+
+## Context
+
+Nutshell needs repeatable account and repository review on one private machine. Production services and public access are outside this release candidate.
+
+## Decision
+
+The owner chose a loopback HTTPS callback, explicit local reconciliation and signed local webhook replays. No tunnel or public listener. Genuine GitHub testing requires a separately approved repository and operations, with App credentials independent of source development.
+
+Use a separate loopback mail viewer protected by a local access key for one-time codes and rendered email. Keep the key and captured messages out of Git, request logs, screenshots and CLI arguments. No external delivery, including test mail, without separate approval.
+
+## Consequences
+
+Local review must distinguish account verification from installation and access to a repository. A replay cannot establish live delivery. Local mail capture cannot establish provider acceptance or receipt at an external address. Possession of the mail viewer key gives access to sign-in codes, so the viewer is for isolated review only. These choices describe intended infrastructure and carry no claim of implementation.
+
+## Affected files
+
+- [Approved account flow](2026-12-25-account-and-workspace-access.md)
+- [Local setup](../workflows/LOCAL_SETUP.md)
+- [GitHub contract](../architecture/GITHUB_CONTRACT.md)
+- [Acceptance evidence](../runs/ACCEPTANCE.md)
