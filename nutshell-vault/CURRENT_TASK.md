@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: task-notifications
-task_state: in_progress
-task_revision: 206
+task_state: pr_open
+task_revision: 207
 repository_id: 1467144605
 branch: feature/task-notifications
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 41
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/41
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Queue changes with their task transaction. Recheck authorization before disclosu
 
 ## Consequences
 
-Verified PR #40 and guarded cleanup d408a03. Preflight confirmed the source repository, main, idle revision 205, identity, permission and no competing PR. Define the notification contract and delivery lifecycle, then verify assignment, reassignment, changed dates, completion and revocation in isolated tests.
+PR #41 adds the contract, migration and durable delivery lifecycle. Four focused tests passed using the isolated test cluster. Integrate transactional task events, the private inbox, worker checks and local email capture, then exercise retries, stale recipients and access loss.
 
 ## Affected files
 

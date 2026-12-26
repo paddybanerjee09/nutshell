@@ -8,6 +8,7 @@ import {
   account, fixtureSnapshot, fixtureState, githubIndexState, githubSnapshot, membership, providerGrant, teamTask, teamTaskStatuses, user,
 } from "./schema.ts";
 import { withTeamAccess, type TeamScope } from "./team-access.ts";
+import { recordTaskEvents } from "./task-events.ts";
 
 export { teamTaskStatuses };
 export const teamTaskLimits = { title: 160, description: 4000, blocker: 1000, references: 32 } as const;
@@ -49,7 +50,7 @@ export type TeamTaskStatus = (typeof teamTaskStatuses)[number];
 export type CreateTeamTaskInput = z.infer<typeof createTeamTaskSchema>;
 export type UpdateTeamTaskInput = z.infer<typeof updateTeamTaskSchema>;
 export type DeleteTeamTaskInput = z.infer<typeof deleteTeamTaskSchema>;
-export type TeamTask = Omit<StoredTeamTask, "repositoryId" | "connectionEpoch" | "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
+export type TeamTask = Omit<StoredTeamTask, "repositoryId" | "connectionEpoch" | "scheduleVersion" | "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
 export type TeamTaskMember = { id: string; name: string; role?: WorkspaceRole };
 export type TeamTaskEntity = { id: string; title: string; kind: string };
 export type TeamTaskList = {
@@ -231,6 +232,7 @@ export async function createTeamTask(headers: Headers, repositoryId: string, inp
       ...fields, id: randomUUID(), repositoryId: scope.repositoryId, connectionEpoch: scope.connectionEpoch, creatorId: scope.userId,
     }).returning();
     if (!created) throw new Error("The team task could not be stored.");
+    if (scope.role) await recordTaskEvents(scope.tx, scope.userId, null, created);
     return { status: "created", task: serializeTask(created) };
   }, parsed.data.assigneeId) ?? unavailableRepository();
 }
@@ -277,6 +279,7 @@ export async function updateTeamTask(headers: Headers, repositoryId: string, tas
     const [updated] = await tx.update(teamTask).set({ ...fields, version: version + 1, updatedAt: sql`clock_timestamp()` })
       .where(and(filter, eq(teamTask.version, version))).returning();
     if (!updated) throw new Error("The locked team task changed during its update.");
+    if (scope.role) await recordTaskEvents(tx, scope.userId, task, updated);
     return { status: "updated", task: serializeTask(updated) };
   }, changes.assigneeId) ?? unavailableRepository();
 }
@@ -298,6 +301,7 @@ export async function deleteTeamTask(headers: Headers, repositoryId: string, tas
 
     const [deleted] = await tx.delete(teamTask).where(and(filter, eq(teamTask.version, parsed.data.version))).returning({ id: teamTask.id });
     if (!deleted) throw new Error("The locked team task changed during its deletion.");
+    if (scope.role) await recordTaskEvents(tx, scope.userId, task, null);
     return { status: "deleted", id: deleted.id };
   }) ?? unavailableRepository();
 }

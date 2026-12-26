@@ -33,7 +33,17 @@ The [request guard](../../../apps/web/src/app/api/team-request.ts) accepts priva
 
 ## Consequences
 
-Do not imply that links synchronize records, assignments send notifications, or agents automatically receive database notes. The [acceptance ledger](../../runs/ACCEPTANCE.md) records which collaboration paths have been verified.
+A connected task mutation and its [notification events](../../../packages/server/src/task-events.ts) commit together. No event grants access. Fixture assignments do not notify. Links do not synchronize records or send agents database notes.
+
+| Event | Recipients | Timing |
+| --- | --- | --- |
+| Assigned or reassigned | New assignee including self | On assignment |
+| Assignment ended | Previous assignee except the actor | On removal or reassignment |
+| Deadline, blocker, status, completion or deletion | Creator and current assignee except the actor, once per event and person | On change |
+| Due soon | Current assignee | Once at or after 09:00 on the preceding local day |
+| Overdue | Current assignee | Once from 09:00 on the next local day, with catch-up |
+
+Both channels default on. Use the account time zone or UTC. Poll in batches of 100 and skip locked rows. Do not generate missed due-soon alerts after that day. Active contributors can receive notices. A deleted task leaves no title or link. The [acceptance ledger](../../runs/ACCEPTANCE.md) records which collaboration paths have been verified.
 
 ## Affected files
 
