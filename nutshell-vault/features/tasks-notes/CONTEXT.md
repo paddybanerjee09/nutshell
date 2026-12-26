@@ -1,6 +1,6 @@
 ---
 id: feature-tasks-notes
-date: "2026-11-27"
+date: "2026-12-26"
 status: active
 tags: [feature, tasks, notes, collaboration]
 ---
@@ -10,6 +10,8 @@ tags: [feature, tasks, notes, collaboration]
 Connected repositories and the isolated alpha store tasks and structured team notes in PostgreSQL. Tasks support a single assignee, calendar deadlines, blocker reasons and entity links. Both records carry optimistic versions. The reader and coordinator behavior below describes those fixtures only. Connected collaboration uses [fixed workspace roles](../../decisions/2026-12-25-account-and-workspace-access.md).
 
 ## Decision
+
+[Migration 0020](../../../packages/server/migrations/0020_task_notifications.sql) separates notification history by connection and recipient. The same record tracks read state and email delivery independently. Resolve titles at read time. Store no email address or task text in the queue. A schedule revision changes on reassignment, deadline changes and reopening, keeping reminders stable through ordinary edits. Membership loss hides prior notices and cancels pending mail, including after a later rejoin.
 
 [Migration 0018](../../../packages/server/migrations/0018_connected_work.sql) reserves epoch zero for existing fixture tasks and notes. Connected work belongs to the current positive connection epoch. Removing a contributor or reducing their role to Viewer releases unfinished assignments in that connection. The version increases and the deadline, blocker, creator and references survive. An invitation or promotion never restores a released assignment automatically. Completed records retain their assignee.
 
