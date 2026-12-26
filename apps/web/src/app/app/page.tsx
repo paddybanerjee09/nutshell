@@ -94,7 +94,7 @@ export default async function RepositorySelection({ searchParams }: { searchPara
         {mode === "live" && <>
           <RefreshWorkspaceAccess watch={false} />
           <WorkspaceInvitations key={githubId} invitations={invitations} />
-          <GitHubConnections />
+          <GitHubConnections key={"connections:" + githubId} />
         </>}
       </main>
     </>

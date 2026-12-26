@@ -220,6 +220,23 @@ describe("mode-specific entry surfaces", () => {
     expect(recovered).not.toMatch(/Invitations are unavailable|Workspace invitations/u);
   });
 
+  it("restricts disconnect to a current Owner with a server-confirmed connection", async () => {
+    readGitHubWorkspace.mockResolvedValue(null);
+    readRepository.mockResolvedValue(repo);
+    const disconnect = { connectionEpoch: 6, sessionRef: "a".repeat(43) };
+    const render = async () => renderToStaticMarkup(await RepositoryPage({ params }));
+    expect(await render()).not.toContain("Disconnect repository");
+    getWorkspaceAccess.mockResolvedValueOnce({ ...access, disconnect });
+    const owner = await render();
+    expect(owner).toContain("Disconnect repository");
+    expect(owner).not.toContain(disconnect.sessionRef);
+    expect(owner).not.toContain("Confirm disconnection");
+    for (const role of ["viewer", "member", "manager"]) {
+      getWorkspaceAccess.mockResolvedValueOnce({ ...access, role, githubAdmin: true, disconnect });
+      expect(await render()).not.toContain("Disconnect repository");
+    }
+  });
+
   it("restricts people and invitation controls to the Nutshell Owner, independent of GitHub administration", async () => {
     readGitHubWorkspace.mockResolvedValue(null);
     readRepository.mockResolvedValue(repo);

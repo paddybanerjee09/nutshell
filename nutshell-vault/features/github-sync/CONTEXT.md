@@ -45,6 +45,8 @@ Simulated setup and Markdown proposals use the same changed-path validation with
 
 [Repository discovery](../../../packages/server/src/github-live-onboarding.ts) offers an explicit reconnection only to the prior linked Owner when GitHub lists the same repository ID. An ordinary connection cannot reactivate a disabled association. Reconnection checks current repository administration and matching stable repository node and owner IDs. A renamed repository or replacement installation can qualify. A transfer does not. Restoring an installation disables its other attached repositories first. Each must reconnect separately. Stale confirmation or lost proof leaves the association unchanged.
 
+The [connection controls](../../../apps/web/src/app/app/repository-connection.tsx) require a confirmation bound to the session, action, repository and epoch. Reconnect also binds the selected installation. The [connection endpoint](../../../apps/web/src/app/api/repos/%5BrepositoryId%5D/connection/route.ts) accepts only an explicit same-origin command. After a lost response, refresh discovery to check the outcome.
+
 ## Consequences
 
 The connected setup page shows proposed file contents before submission. The optional instruction upgrade requires an exact prior managed block and preserves surrounding text. Ambiguous or edited blocks stay untouched. The page describes a first mapping pass for an authorized coding session. It does not start a runner. See [agent setup and capture](../product-history/CONTEXT.md) for the offline package and evidence workflow.

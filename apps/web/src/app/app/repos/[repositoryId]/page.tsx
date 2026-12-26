@@ -10,6 +10,7 @@ import { SiteHeader } from "../../../brand";
 import { entryMode } from "../../../entry-mode";
 import { SignOut } from "../../sign-out";
 import { WorkspacePeople } from "../../workspace-access";
+import { RepositoryConnection } from "../../repository-connection";
 import { RefreshWorkspaceAccess } from "../../refresh-workspace-access";
 import { GitHubIndexRequest } from "./github-index-request";
 import { GitHubSetup } from "./github-setup";
@@ -68,6 +69,9 @@ export default async function RepositoryPage({ params }: { params: Promise<{ rep
       <WorkspacePeople repositoryId={repository.id} repositoryName={repository.name} access={access} admin={admin} />
       {access.role === "owner" && <AgentCredentials key={access.githubId + ":" + repository.id}
         repositoryId={repository.id} repositoryName={repository.name} />}
+      {access.role === "owner" && access.disconnect && <RepositoryConnection
+        key={[repository.id, repository.name, access.disconnect.connectionEpoch, access.disconnect.sessionRef].join(":")}
+        repositoryId={repository.id} repositoryName={repository.name} confirmation={access.disconnect} />}
     </>;
   } else if (process.env.NUTSHELL_WEB_TARGET !== "live") {
     const { RepositorySetup } = await import("./setup-panel");
