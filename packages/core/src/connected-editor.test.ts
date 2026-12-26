@@ -1,8 +1,16 @@
 import { expect, it } from "vitest";
-import { connectedCreateSchema, connectedProposalSchema, connectedSaveSchema } from "./connected-editor.ts";
+import { connectedCreateSchema, connectedProposalSchema, connectedSaveSchema, isEditableVaultPath } from "./connected-editor.ts";
 
 const source = { path: "nutshell-vault/features/calendar/CONTEXT.md", sourceRevision: "a".repeat(40) };
 const preview = { ...source, action: "preview", version: 2, expectedHead: null };
+
+it("protects reserved paths and disallows ambiguous, wildcard and excessively deep names", () => {
+  expect(isEditableVaultPath(source.path)).toBe(true);
+  for (const path of ["_INDEX.md", "CURRENT_TASK.md", "policies/x.md", "workflows/x.md", "X/AGENTS.md",
+    "archive/x.md", "../escape.md", "%2e%2e/x.md", "a/*.md", "a/".repeat(32) + "x.md"]) {
+    expect(isEditableVaultPath("nutshell-vault/" + path)).toBe(false);
+  }
+});
 
 it("requires a precise proposal preview, a saved version and a digest for submission", () => {
   expect(connectedProposalSchema.parse(preview)).toEqual(preview);

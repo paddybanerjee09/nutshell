@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: connected-editing
-task_state: in_progress
-task_revision: 214
+task_state: pr_open
+task_revision: 215
 repository_id: 1467144605
 branch: feature/connected-editing
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 43
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/43
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Require a current contributor grant and GitHub write access. Enforce exact draft
 
 ## Consequences
 
-Verified canonical idle revision 213 after PR #42, authenticated repository, clean checkout and new feature branch. Inspect the existing editor and proposal service, integrate checked GitHub requests and verify conflicts and draft privacy.
+Opened #43 after five tests covering connected requests and fixture regressions with migration 0024. Integrate scoped access, storage, review dialog and provider operations. Verify two controlled users, a lost reply and exact GitHub branch conflicts.
 
 ## Affected files
 

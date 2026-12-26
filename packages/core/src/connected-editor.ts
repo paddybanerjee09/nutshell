@@ -1,9 +1,16 @@
 import { z } from "zod";
+import { literalPath } from "./repo-snapshot.ts";
+import { isNewVaultNotePath } from "./vault.ts";
 
 const revision = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u).refine(value => !/^0+$/u.test(value));
 const bounded = (size: number) => z.string().max(size).refine(value =>
   value.isWellFormed() && !value.includes("\0") && new TextEncoder().encode(value).length <= size);
-export const editorPath = bounded(512).refine(value => value.startsWith("nutshell-vault/") && /\.md$/iu.test(value));
+export function isEditableVaultPath(path: string) {
+  return literalPath.safeParse(path).success && isNewVaultNotePath(path) && path.split("/").length <= 32 &&
+    !/^nutshell-vault\/(workflows|policies)\//iu.test(path) && !/\/agents\.md$/iu.test(path) &&
+    new TextEncoder().encode(path).length <= 512;
+}
+export const editorPath = z.string().refine(isEditableVaultPath);
 const source = { path: editorPath, sourceRevision: revision };
 const version = z.int().nonnegative().max(2_147_483_646);
 export const connectedCreateSchema = z.strictObject({ ...source, title: z.string().trim().min(1).max(160) });

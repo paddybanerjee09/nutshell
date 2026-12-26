@@ -13,7 +13,7 @@ function safeRelativePath(value: string) {
       segment && !/[. ]$/u.test(segment) && !/^(?:\.git|git~1)$/iu.test(segment));
 }
 
-const literalPath = z.string().min(1).max(512).refine((value) => safeRelativePath(value) && !value.includes("*"));
+export const literalPath = z.string().min(1).max(512).refine((value) => safeRelativePath(value) && !value.includes("*"));
 // A single * stays within a path segment. Only a whole ** segment can cross directories.
 const pathPattern = z.string().min(1).max(512).refine((value) => safeRelativePath(value) &&
   value.split("/").every((segment) => !segment.includes("**") || segment === "**"));

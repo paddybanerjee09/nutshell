@@ -1,6 +1,7 @@
 import type { GitHubAppSettings } from "./github-app-auth.ts";
 import { createGitHubAppRepository } from "./github-app-repository.ts";
 import { createGitHubSetupAdapter } from "./github-app-setup.ts";
+import { createGitHubDraftAdapter } from "./github-app-draft.ts";
 import { createGitHubAppTransport } from "./github-app-transport.ts";
 import { createGitHubAppValidation } from "./github-app-validation.ts";
 
@@ -17,6 +18,7 @@ export function createGitHubAppAdapter(app: GitHubAppSettings, options: { fetch?
   return {
     repository,
     setup: createGitHubSetupAdapter(transport, repository),
+    draft: createGitHubDraftAdapter(transport, repository),
     validation: createGitHubAppValidation(repository),
   };
 }
