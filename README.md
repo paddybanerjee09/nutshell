@@ -9,15 +9,17 @@ Start with a new account in [private local review](nutshell-vault/runs/PRIVATE_R
 | Capability | Verification |
 | --- | --- |
 | Email code signup, sign-in and sign-out | Working locally with PostgreSQL and a protected mail viewer |
-| Identity linking, repository discovery, membership and setup | Controlled GitHub responses. Real consent and installation remain deferred |
+| Identity linking, repository discovery, membership and setup | Private App registration available. Controlled tests passed. Live consent and installation unverified |
 | Product Map and visual history | Installed CLI and real indexing worker with a local test repository and signed webhook replays |
 | Tasks and team notes | Connected service and editor checks with local PostgreSQL and controlled GitHub roles |
 | Markdown proposals | Private connected drafts and reviewed pull requests with controlled GitHub responses. Live writes remain unverified |
-| Task notifications | Repository inbox and local transactional mail capture. External delivery is disabled |
+| Task notifications | Repository inbox, local capture or explicit SMTP delivery. TLS tested with private servers |
 | Repository conversations | Shared and private messaging on PostgreSQL with controlled GitHub identities |
 | Live provider acceptance | No authorized product repository or outbound mail target. Source-development PRs are tracked separately |
 
 ## Real accounts and local testing
+
+To connect a private GitHub App and a real SMTP account, start with [provider setup](nutshell-vault/runs/PRIVATE_RELEASE.md#connect-github-and-external-email). The default launcher below keeps mail local.
 
 The ordinary web build excludes the synthetic preview, persona chooser and simulated merge buttons. For a new local email account, use Node 24.18+, pnpm 11.25.0, PostgreSQL 18 tools and OpenSSL. See [private account setup](nutshell-vault/workflows/LOCAL_SETUP.md#private-account-review) for prerequisites and recovery.
 

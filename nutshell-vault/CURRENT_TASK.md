@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: live-providers
 task_state: pr_open
-task_revision: 232
+task_revision: 233
 repository_id: 1467144605
 branch: feature/live-providers
 base_branch: main
@@ -28,7 +28,7 @@ Keep credential setup private and separate from source development. Use the exis
 
 ## Consequences
 
-PR #47 records provider acceptance separately from local capture. Implement and verify the GitHub registration and authenticated SMTP paths. Live operation requires registration and SMTP credentials to be supplied privately on this machine.
+PR #47 adds separate provider storage, the trusted local registration page, scoped GitHub App discovery and authenticated SMTP for codes and task notifications. Local provider, health, web and PostgreSQL checks passed. Verify a clean optimized build. Real registration, installation and outbound mail require the account owner and sender credentials.
 
 ## Affected files
 

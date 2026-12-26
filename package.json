@@ -6,6 +6,8 @@
   "engines": { "node": ">=24.18.0 <25" },
   "scripts": {
     "review": "node scripts/review.ts",
+    "providers:setup": "node scripts/review.ts setup",
+    "review:providers": "node scripts/review.ts --providers",
     "review:stop": "node scripts/review.ts stop",
     "review:health": "node scripts/review-health.ts",
     "review:verify": "node scripts/review.ts verify",
