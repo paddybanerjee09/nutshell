@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: visual-history-continuity
-task_state: pr_open
-task_revision: 243
+task_state: ready_for_review
+task_revision: 244
 repository_id: 1467144605
 branch: feature/visual-history-continuity
 base_branch: main
@@ -28,7 +28,7 @@ Use verified first-parent ancestry and the existing connection, projection and i
 
 ## Consequences
 
-Draft PR #49 has passing isolated checks for projection and provider traversal. Verify the complete worker, private previews, an exact PR comparison, and recovery on isolated infrastructure. No deployment or use of live customer credentials.
+PR #49 passed local tests, browser verification, restore, lint, types and build. Recheck the trusted status at the final head before merge. Keep the task active through confirmed merge and guarded cleanup. No deployment, genuine GitHub App consent or external SMTP receipt.
 
 ## Affected files
 
