@@ -1,6 +1,6 @@
 ---
 id: run-acceptance-evidence
-date: "2026-12-25"
+date: "2026-12-26"
 status: active
 tags: [verification, acceptance, evidence]
 ---
@@ -52,11 +52,10 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 
 | Area | Evidence class | Result |
 | --- | --- | --- |
-| Landing, accounts and private tools | Component and local browser checks | The new feature illustration links to public explanations. 71 entry, account, login and local mail checks passed after preserving the Account settings link text. An optimized local build passed desktop signup, protected mail, link verification, mobile return, password recovery and isolated backup restoration. Provider buttons require configuration. |
-| Collaboration surfaces | Component tests | 30 checks passed across messages, notification centre and workspace work. The redesign includes audience-specific empty states, UTC grouping, keyboard search navigation and responsive task and note editing. |
-| Workbench | Component and model tests | 45 checks passed for the workspace, including reader restrictions, the PNG mark, a direct Markdown view selector and command search. The graphite ribbon anchors navigation beside the lighter document and map. |
-| Repository navigation | Component tests | 22 repository checks passed, covering the directory, access requests, connections, GitHub setup and visual review. The redesigned flow separates the identity check from workspace admission, provides filtering and exposes setup and membership controls by role. |
-| Product identity | Static PNG inspection | The unchanged opaque source has separate web exports. The 192px logo and 64px Next favicon both contain fully transparent and fully opaque pixels. Shared headers now use the transparent PNG. |
+| Unlink during invitation | Isolated PostgreSQL and full suite | The first run correctly refused an unlink for a GitHub-only test user. Added a credential to this fixture so the race exercises an eligible unlink. Kept every assertion. Rerunning the full suite under the verification lease passed 959 tests in 119 files. The two live-only view-reference checks skip their local-alpha parameter. |
+| Landing, accounts and branding | Component, PNG and browser checks | 71 entry, account, login and local mail checks passed. The optimized local build passed signup, protected mail, verification links, mobile return, password recovery and isolated backup restoration. The original PNG is unchanged. Both 192px and 64px exports have transparent and opaque pixels. |
+| Repository and workspace navigation | Component and model tests | 22 repository checks covered search, connections, roles, setup and visual review. 45 workspace checks included reader restrictions, the logo, Markdown views and command search. 30 collaboration checks covered messages, notifications, tasks and notes. |
+| Connected interface | Controlled GitHub, Firefox and installed CLI | `node scripts/review.ts verify-visual` passed membership and roles, agent proof, signed queue replay, private comparisons, Markdown review, assignment, 202 tasks, 51 notes, private conversations, rejoining, revocation and restored image hashes. Inspected desktop and 320px repository layouts, Product Map and History. No live provider authorization or deployment. |
 | Password workflows | Optimized local build, Firefox and PostgreSQL | 72 focused tests passed after the request policy correction. Firefox passed password signup, link verification, explicit login, password recovery, return on mobile and sign-out. Backup restoration required a password credential, no provider tokens and zero active sessions. A separate controlled GitHub run passed profile enrollment by link, password setup, fresh GitHub confirmation, invitations, removal, revoking a session and protecting the last sign-in method. Google consent and delivery to a real mailbox remain unverified. |
 | Password and provider integration | Isolated PostgreSQL and controlled providers | 131 tests in 16 suites passed against the verification database with migration 0030. Checked signup, password reset, explicit Google linking, GitHub proof isolation, signed-in email enrollment, mail templates and account settings. The Google callback used controlled provider responses. No real credentials or delivery. |
 | Account identity policy | Source review | Updated the account decision and checked the vault working tree. Migration 0030 adds independent Google and credential identity and user uniqueness constraints. Runtime verification follows separately. |
