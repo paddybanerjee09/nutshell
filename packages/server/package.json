@@ -14,6 +14,7 @@
     "./github-live-revocation": "./src/github-live-revocation.ts",
     "./github-live-sync": "./src/github-live-sync.ts",
     "./raster": "./src/raster.ts",
+    "./review-mail": "./src/review-mail.ts",
     "./runtime": "./src/runtime.ts",
     "./screenshot-assets": "./src/screenshot-assets.ts",
     "./setup": "./src/setup.ts",

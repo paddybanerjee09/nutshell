@@ -11,7 +11,9 @@ The local login creates standard Better Auth database sessions for three fixture
 
 ## Decision
 
-The [private release account decision](../../decisions/2026-12-25-account-and-workspace-access.md) separates signup from access to repositories. The existing GitHub reader enrollment behavior described below must change before private collaboration opens. Independent email accounts and invitation-based permissions remain pending.
+The [private release account decision](../../decisions/2026-12-25-account-and-workspace-access.md) separates signup from access to repositories. The existing GitHub reader enrollment behavior described below must change before private collaboration opens. Invitation-based permissions remain pending.
+
+The [local mail viewer](../../../packages/server/src/review-mail.ts) accepts codes with a separate internal key over certificate-pinned HTTPS. A local viewer key opens the HTML and text messages in memory for five minutes. Anyone holding this key can impersonate a review user. Never use captured mail as evidence of external mailbox control or a GitHub identity.
 
 The [fixture read guard](../../../apps/web/src/app/api/fixture-read.ts) rejects direct setup, task, team note, history, original memory, screenshot metadata and image requests before fixture services run outside local alpha. Existing service authorization still applies in the fixture environment.
 
