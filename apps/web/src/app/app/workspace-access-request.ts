@@ -5,7 +5,7 @@ export type AgentCommand = { action: "issue"; name: string; days: number }
 
 type AccessRequest = { repositoryId: string; sessionRef: string } & (
   | { panel: "people"; command: WorkspaceCommand }
-  | { panel: "agents"; command?: AgentCommand }
+  | { panel: "agents"; command?: AgentCommand; cursor?: string }
 );
 
 export async function workspaceAccessRequest(input: AccessRequest, signal: AbortSignal, send = fetch) {
@@ -15,7 +15,10 @@ export async function workspaceAccessRequest(input: AccessRequest, signal: Abort
     throw new Error("Reopen the workspace to check access.");
   }
   const people = input.panel === "people";
-  const endpoint = people ? "/api/workspace-access" : "/api/repos/" + repositoryId + "/agents";
+  const cursor = !people && input.cursor;
+  if (cursor && (command || !/^[A-Za-z0-9_-]{1,448}\.[A-Za-z0-9_-]{43}$/u.test(cursor))) throw new Error("Refresh the upload list.");
+  const endpoint = people ? "/api/workspace-access" : "/api/repos/" + repositoryId + "/agents" +
+    (cursor ? "?cursor=" + encodeURIComponent(cursor) : "");
   const headers = new Headers({ "x-nutshell-session": sessionRef });
   if (command) headers.set("Content-Type", "application/json");
   return send(endpoint, {

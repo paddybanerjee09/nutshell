@@ -4,6 +4,8 @@ import { canInWorkspace, type WorkspaceRole } from "@nutshell/core/workspace-acc
 import { and, desc, eq, gt, isNull, not, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { z } from "zod";
+import { sessionReference } from "./account-controls.ts";
+import { loadConfig } from "./config.ts";
 import { screenshotDigest } from "./local-screenshot-store.ts";
 import { InvalidRasterError, sanitizeRaster } from "./raster.ts";
 import type { RepositoryTransaction } from "./runtime.ts";
@@ -112,8 +114,12 @@ export async function uploadAgentEvidence(scope: EvidenceScope, token: string, i
 
   // The conflicting transaction may have committed after INSERT took its snapshot.
   const [existing] = await tx.select({ evidence: agentImage.evidence, bytes: agentImage.bytes }).from(agentImage)
-    .where(and(inScope(agentImage, scope), eq(agentImage.agentId, agent.id), eq(agentImage.requestDigest, requestDigest))).for("share");
-  return existing && existing.evidence.sha256 === sha256 && existing.bytes.equals(image.bytes) ? existing.evidence : null;
+    .where(and(inScope(agentImage, scope), eq(agentImage.agentId, agent.id), eq(agentImage.requestDigest, requestDigest),
+      eq(agentImage.mimeType, image.mimeType),
+      sql`${agentImage.evidence} @> ${JSON.stringify({ ...capture, sha256 })}::jsonb`)).for("share");
+  if (!existing || !existing.bytes.equals(image.bytes)) return null;
+  const validated = agentEvidenceSchema.safeParse(existing.evidence);
+  return validated.success ? validated.data : null;
 }
 
 // Match the entire declaration, not just a guessed asset ID or a copied capture reference.
@@ -122,29 +128,90 @@ function accepted() {
     select 1 from ${githubAcceptedChange} as event
     cross join lateral jsonb_array_elements(event.payload -> 'evidence') as item(value)
     where event.repository_id = ${agentImage.repositoryId} and event.connection_epoch = ${agentImage.connectionEpoch}
-      and item.value = ${agentImage.evidence}
+      and item.value ->> 'asset_id' = ${agentImage.id} and item.value = ${agentImage.evidence}
   )`;
 }
 
-export async function listAgentEvidence(scope: EvidenceScope) {
+type InventoryScope = EvidenceScope & { sessionId: string };
+const pageSize = 30;
+const stamp = z.iso.datetime({ precision: 6 });
+const positions = z.strictObject({
+  agents: z.strictObject({ stamp, id: z.uuid() }).nullable(),
+  pending: z.strictObject({ stamp, id: z.string().regex(assetPattern) }).nullable(),
+});
+
+function inventorySignature(scope: InventoryScope, value: string) {
+  return sessionReference(loadConfig().authSecret, scope,
+    JSON.stringify(["agent-inventory", scope.repositoryId, scope.connectionEpoch, value]));
+}
+
+function decodeCursor(scope: InventoryScope, cursor: string) {
+  const parts = /^([A-Za-z0-9_-]{1,448})\.([A-Za-z0-9_-]{43})$/u.exec(cursor);
+  const value = parts?.[1];
+  if (!value || parts?.[2] !== inventorySignature(scope, value)) return null;
+  try {
+    return positions.parse(JSON.parse(Buffer.from(value, "base64url").toString("utf8")));
+  } catch {
+    return null;
+  }
+}
+
+// Keep PostgreSQL microseconds and both tie-breakers in the cursor. A row
+// can be discarded or accepted between pages without invalidating the boundary.
+function inventoryTime(table: typeof agentCredential | typeof agentImage) {
+  return sql<string>`to_char(${table.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+}
+
+type Position = { stamp: string; id: string };
+
+function after(table: typeof agentCredential | typeof agentImage, position?: Position) {
+  return position && sql`(${table.createdAt}, ${table.id}) < (${position.stamp}::timestamptz, ${position.id})`;
+}
+
+function boundary(rows: Position[]) {
+  const row = rows[pageSize - 1];
+  return row && rows.length > pageSize ? { stamp: row.stamp, id: row.id } : null;
+}
+
+export async function listAgentEvidence(scope: InventoryScope, cursor?: string) {
   if (!canInWorkspace(scope.role, "manage-agents")) return null;
-  const agents = await scope.tx.select({
+  const start = cursor === undefined ? undefined : decodeCursor(scope, cursor);
+  if (start === null) return null;
+  const agents = start?.agents === null ? [] : await scope.tx.select({
     id: agentCredential.id, name: agentCredential.name, expiresAt: agentCredential.expiresAt,
+    stamp: inventoryTime(agentCredential),
     revoked: sql<boolean>`${agentCredential.revokedAt} is not null or ${agentCredential.accountRowId} is null`,
-  }).from(agentCredential).where(inScope(agentCredential, scope)).orderBy(desc(agentCredential.createdAt), agentCredential.id);
-  const pending = await scope.tx.select({ evidence: agentImage.evidence }).from(agentImage)
-    .where(and(inScope(agentImage, scope), not(accepted()))).orderBy(desc(agentImage.createdAt), agentImage.id);
+  }).from(agentCredential).where(and(inScope(agentCredential, scope), after(agentCredential, start?.agents)))
+    .orderBy(desc(agentCredential.createdAt), desc(agentCredential.id)).limit(pageSize + 1);
+  const pending = start?.pending === null ? [] : await scope.tx.select({
+    id: agentImage.id, stamp: inventoryTime(agentImage), evidence: agentImage.evidence,
+  }).from(agentImage).where(and(inScope(agentImage, scope), not(accepted()), after(agentImage, start?.pending)))
+    .orderBy(desc(agentImage.createdAt), desc(agentImage.id)).limit(pageSize + 1);
+  const next = { agents: boundary(agents), pending: boundary(pending) };
+  const encoded = next.agents || next.pending ? Buffer.from(JSON.stringify(next)).toString("base64url") : null;
   return {
-    agents: agents.map(agent => ({ ...agent, expiresAt: agent.expiresAt.toISOString() })),
-    pending: pending.map(row => row.evidence),
+    agents: agents.slice(0, pageSize).map(({ id, name, revoked, expiresAt }) => ({ id, name, revoked, expiresAt: expiresAt.toISOString() })),
+    pending: pending.slice(0, pageSize).map(row => row.evidence),
+    ...(encoded && { next: encoded + "." + inventorySignature(scope, encoded) }),
   };
 }
 
 export async function deletePendingEvidence(scope: EvidenceScope, assetId: string) {
   if (!canInWorkspace(scope.role, "manage-agents") || !assetPattern.test(assetId)) return false;
+  // Publication takes FOR NO KEY UPDATE on this row. Acquire the shared lock
+  // before DELETE so its fresh statement snapshot sees any winning acceptance.
+  const [current] = await scope.tx.select({ id: repository.id }).from(repository).where(and(
+    eq(repository.id, scope.repositoryId), eq(repository.connectionEpoch, scope.connectionEpoch), eq(repository.active, true),
+  )).for("share");
+  if (!current) return false;
   const [removed] = await scope.tx.delete(agentImage)
     .where(and(inScope(agentImage, scope), eq(agentImage.id, assetId), not(accepted()))).returning({ id: agentImage.id });
-  return Boolean(removed);
+  if (removed) return true;
+  // Repeating a confirmed discard is safe. An ID outside the connection is
+  // equally absent, so a retry cannot be used to discover another repository.
+  const [retained] = await scope.tx.select({ id: agentImage.id }).from(agentImage)
+    .where(and(inScope(agentImage, scope), eq(agentImage.id, assetId)));
+  return !retained;
 }
 
 function readable(scope: EvidenceScope, assetId: string) {

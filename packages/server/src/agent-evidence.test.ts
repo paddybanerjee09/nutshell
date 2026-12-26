@@ -12,6 +12,7 @@ import {
   resolveAgentEvidence, revokeAgent, uploadAgentEvidence, type EvidenceScope,
 } from "./agent-evidence.ts";
 import { requireLocalDatabaseUrl } from "./config.ts";
+import { lockLivePublication } from "./github-live-sync.ts";
 import { screenshotDigest } from "./local-screenshot-store.ts";
 import {
   account, agentCredential, agentImage, githubAcceptedChange, githubRepositoryAssociation,
@@ -24,9 +25,10 @@ const capture: AgentCapture = {
   source_digest: "b".repeat(64), captured_at: "2026-12-25T12:00:00Z",
 };
 const repositoryName = "example/calendar";
+type InventoryScope = EvidenceScope & { sessionId: string };
 
 it("refuses malformed credentials and restricted operations before database use", async () => {
-  const owner = { role: "owner" } as EvidenceScope;
+  const owner = { role: "owner" } as InventoryScope;
   for (const days of [0, 31, 1.5]) expect(await issueAgent(owner, "Review", days)).toBeNull();
   for (const name of ["  ", "ab\ncd", "x".repeat(81)]) expect(await issueAgent(owner, name, 1)).toBeNull();
   expect(await revokeAgent(owner, "bogus")).toBe(false);
@@ -47,7 +49,7 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("private agent evidence in 
   let db: NodePgDatabase;
   let bytes: Buffer;
   let nextId = 1_000;
-  type Actor = Omit<EvidenceScope, "tx">;
+  type Actor = Omit<InventoryScope, "tx">;
 
   beforeAll(async () => {
     const connectionString = requireLocalDatabaseUrl(process.env.TEST_DATABASE_URL, "Verification database", "nutshell_alpha_test");
@@ -69,7 +71,7 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("private agent evidence in 
     }
   });
 
-  function run<T>(actor: Actor, op: (scope: EvidenceScope) => Promise<T>) {
+  function run<T>(actor: Actor, op: (scope: InventoryScope) => Promise<T>) {
     return db.transaction(tx => op({ ...actor, tx }));
   }
 
@@ -77,11 +79,12 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("private agent evidence in 
     const repositoryId = nextId++;
     const githubId = String(nextId++);
     const userId = randomUUID();
-    const owner: Actor = { repositoryId, repositoryName, connectionEpoch: 1, githubId, userId, role: "owner" };
+    const owner: Actor = { repositoryId, repositoryName, connectionEpoch: 1, githubId, userId, role: "owner", sessionId: randomUUID() };
     const viewer: Actor = { ...owner, role: "viewer", userId: randomUUID(), githubId: String(nextId++) };
     await db.insert(installation).values({ id: repositoryId });
     await db.insert(repository).values({ id: repositoryId, installationId: repositoryId, name: repositoryName, description: "" });
-    await db.insert(githubRepositoryAssociation).values({ repositoryId, repositoryNodeId: randomUUID(), ownerId: nextId++ });
+    const association = { repositoryId, repositoryNodeId: randomUUID(), ownerId: nextId++ };
+    await db.insert(githubRepositoryAssociation).values(association);
     for (const actor of [owner, viewer]) {
       await db.insert(user).values({ id: actor.userId, name: "Reviewer", email: actor.userId + "@example.test" });
       await db.insert(account).values({ id: randomUUID(), userId: actor.userId, providerId: "github",
@@ -93,12 +96,12 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("private agent evidence in 
     const { id, token } = agent;
     const input = { repository: repositoryName, mimeType: "image/png", bytes, capture };
     const upload = () => run(owner, scope => uploadAgentEvidence(scope, token, input));
-    return { owner, viewer, input, id, token, upload, lookup: () => findAgentOwner(db, repositoryId, token) };
+    return { owner, viewer, input, id, token, upload, association, lookup: () => findAgentOwner(db, repositoryId, token) };
   }
 
-  async function accept(actor: Actor, evidence: AgentEvidence) {
+  async function accept(actor: Actor, evidence: AgentEvidence, target: Pick<NodePgDatabase, "insert"> = db) {
     const id = randomUUID();
-    await db.insert(githubAcceptedChange).values({
+    await target.insert(githubAcceptedChange).values({
       repositoryId: actor.repositoryId, connectionEpoch: actor.connectionEpoch, id,
       sourceRevision: "d".repeat(40), sourceDigest: evidence.source_digest,
       payload: {
@@ -190,6 +193,88 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("private agent evidence in 
       throw new Error("Test rollback");
     })).rejects.toThrow("Test rollback");
     expect((await run(owner, listAgentEvidence))?.pending).toEqual([]);
+  });
+
+  it("traverses both inventories across timestamp ties, discarded boundaries and accepted uploads", async () => {
+    const { owner, id, upload } = await workspace();
+    const other = await workspace();
+    const template = (await upload())!;
+    await accept(owner, template);
+    const connection = { repositoryId: owner.repositoryId, connectionEpoch: owner.connectionEpoch };
+    const createdAt = sql`timestamptz '2025-01-15 08:00:00.123456+00'`;
+    const agents = Array.from({ length: 33 }, (_, i) => ({
+      ...connection, id: randomUUID(), userId: owner.userId, githubId: owner.githubId, name: "Earlier " + i, createdAt,
+      tokenDigest: randomBytes(32).toString("hex"), expiresAt: sql`timestamptz '2025-01-16 08:00:00+00'`,
+    }));
+    await db.insert(agentCredential).values(agents);
+    const rows = Array.from({ length: 66 }, () => {
+      const assetId = "asset_" + randomUUID();
+      const evidence = { ...template, asset_id: assetId, capture_ref: "capture_" + randomUUID() };
+      return { ...connection, id: assetId, evidence, createdAt, agentId: id,
+        requestDigest: randomBytes(32).toString("hex"), mimeType: "image/png", bytes };
+    });
+    await db.insert(agentImage).values(rows);
+    const first = await run(owner, listAgentEvidence);
+    if (!first?.next) throw new Error("Missing first inventory page.");
+    expect(first.agents).toHaveLength(30);
+    expect(first.pending).toHaveLength(30);
+    const load = (actor: Actor, cursor: string) => run(actor, scope => listAgentEvidence(scope, cursor));
+    for (const actor of [other.owner, { ...owner, connectionEpoch: 2 }, { ...owner, sessionId: randomUUID() }]) {
+      expect(await load(actor, first.next)).toBeNull();
+    }
+    expect(await load(owner, first.next + "x")).toBeNull();
+    const boundary = first.pending.at(-1)!;
+    expect(await run(owner, scope => deletePendingEvidence(scope, boundary.asset_id))).toBe(true);
+    const second = await load(owner, first.next);
+    if (!second?.next) throw new Error("Missing second inventory page.");
+    expect(second.agents).toHaveLength(4);
+    expect(second.pending).toHaveLength(30);
+    await accept(owner, second.pending.at(-1)!);
+    const third = await load(owner, second.next);
+    if (!third) throw new Error("Missing final inventory page.");
+    expect(third.next).toBeUndefined();
+    expect(third.agents).toEqual([]);
+    expect(third.pending).toHaveLength(6);
+    const all = [first, second, third];
+    expect(all.flatMap(page => page.pending.map(row => row.asset_id)).sort()).toEqual(rows.map(row => row.id).sort());
+    expect(all.flatMap(page => page.agents.map(row => row.id)).sort()).toEqual([id, ...agents.map(row => row.id)].sort());
+    expect(await run(owner, scope => deletePendingEvidence(scope, third.pending[0]!.asset_id))).toBe(true);
+  });
+
+  it("makes explicit cleanup repeatable without touching a retry, another connection or accepted evidence", async () => {
+    const { owner, viewer, upload } = await workspace();
+    const other = await workspace();
+    const initial = (await upload())!;
+    const discard = (actor: Actor, item: AgentEvidence) => run(actor, scope => deletePendingEvidence(scope, item.asset_id));
+    await accept(owner, { ...initial, state: "unrelated declaration" });
+    expect(await discard(viewer, initial)).toBe(false);
+    expect(await discard(other.owner, initial)).toBe(true);
+    expect(await upload()).toEqual(initial);
+    expect((await run(owner, listAgentEvidence))?.pending).toEqual([initial]);
+    expect(await Promise.all([discard(owner, initial), discard(owner, initial)])).toEqual([true, true]);
+    const replacement = (await upload())!;
+    expect(replacement.asset_id).not.toBe(initial.asset_id);
+    expect(await discard(owner, initial)).toBe(true);
+    expect((await run(owner, listAgentEvidence))?.pending).toEqual([replacement]);
+    await accept(owner, replacement);
+    expect(await upload()).toEqual(replacement);
+    expect(await discard(owner, replacement)).toBe(false);
+    expect(await run(viewer, scope => readAgentImage(scope, replacement.asset_id))).not.toBeNull();
+  });
+
+  it("waits for competing publication and checks its committed acceptance before discarding", async () => {
+    const { owner, association, upload } = await workspace();
+    const evidence = (await upload())!;
+    await db.transaction(async tx => {
+      expect(await lockLivePublication(tx, { ...association, installationId: owner.repositoryId, connectionEpoch: 1 })).toBe(true);
+      await accept(owner, evidence, tx);
+      await expect(run(owner, async scope => {
+        await scope.tx.execute(sql`set local lock_timeout = '150ms'`);
+        return deletePendingEvidence(scope, evidence.asset_id);
+      })).rejects.toMatchObject({ cause: { code: "55P03" } });
+    });
+    expect(await run(owner, scope => deletePendingEvidence(scope, evidence.asset_id))).toBe(false);
+    expect(await run(owner, scope => readAgentImage(scope, evidence.asset_id))).not.toBeNull();
   });
 
   it("permanently withdraws delegated access on ownership transfer, provider revocation or epoch change", async () => {

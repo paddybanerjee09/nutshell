@@ -20,10 +20,10 @@ const upload = z.strictObject({
   mimeType: z.enum(["image/png", "image/jpeg", "image/webp"]), content: z.string().min(4).max(11_184_812),
 });
 
-export function listAgents(headers: Headers, id: string) {
+export function listAgents(headers: Headers, id: string, cursor?: string) {
   return withLiveWorkspace(headers, id, async scope => {
     if (headers.get("x-nutshell-session") !== workspaceReference(loadConfig().authSecret, scope)) return null;
-    return listAgentEvidence(scope);
+    return listAgentEvidence(scope, cursor);
   });
 }
 

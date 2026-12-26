@@ -43,6 +43,8 @@ Select a Product Map node on the canvas or keyboard list to inspect its latest c
 
 Owners manage upload credentials on the repository overview. Store the one-time value privately. Revoke a credential to end uploads or discard a pending image to withdraw a preview. Never put secrets or personal data in a capture.
 
+For abandoned proposals, use **Load more credentials and uploads** to inspect older items. Each page returns up to 30 of each. Discarding is explicit. A repeat request for the same absent image leaves other files alone, including any new upload. An exact accepted declaration protects its image from pending cleanup. If publication and cleanup overlap, a completed acceptance wins over a later discard. There is no age-based deletion.
+
 Use an existing coding session to review impact and capture controlled visual states. Only an explicitly named local target is allowed. Agent credentials live outside Git in the upload process environment. A local name under the worktree Git directory identifies a queued capture and its receipt. Retry the same name after a transient upload failure. Use a new name for a new capture. A changed checkout, remote mismatch or damaged image cannot supply a fresh reference.
 
 For a private calendar repository, from its root with the installed binary on PATH, use the following command shapes. Replace the repository identity and names with the matching connected project. Supply `NUTSHELL_ORIGIN` and `NUTSHELL_AGENT_TOKEN` to the upload process from private local settings. Never put a token in the command, working tree or a prompt.
