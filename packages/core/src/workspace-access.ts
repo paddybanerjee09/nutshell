@@ -8,6 +8,14 @@ const numericId = z.string().regex(/^[1-9]\d{0,15}$/u).refine(value => Number.is
 const offerId = z.uuid();
 const role = z.enum(inviteRoles);
 
+const connectionEpoch = z.int().positive().max(2_147_483_647);
+export const connectionActionSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("disconnect"), connectionEpoch }),
+  z.strictObject({ action: z.literal("reconnect"), connectionEpoch, installationId: z.int().positive() }),
+]);
+export type ConnectionAction = z.infer<typeof connectionActionSchema>;
+export type ConnectionConfirmation = { connectionEpoch: number; sessionRef: string };
+
 export const workspaceCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("invite"), githubId: numericId, role }),
   z.strictObject({ action: z.literal("role"), githubId: numericId, role }),
@@ -23,6 +31,7 @@ export const workspaceRequestSchema = z.strictObject({ repositoryId: numericId, 
 export type WorkspaceCommand = z.infer<typeof workspaceCommandSchema>;
 export type WorkspaceInvite = { id: string; githubId: string; role: InviteRole; expiresAt: string };
 export type WorkspaceAccess = {
+  disconnect?: ConnectionConfirmation;
   role: WorkspaceRole;
   githubId: string;
   members: { githubId: string; role: WorkspaceRole }[];

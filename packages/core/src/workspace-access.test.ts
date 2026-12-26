@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { canInWorkspace, workspaceRequestSchema, type WorkspaceAction, type WorkspaceRole } from "./workspace-access.ts";
+import { canInWorkspace, connectionActionSchema, workspaceRequestSchema, type WorkspaceAction, type WorkspaceRole } from "./workspace-access.ts";
+
+it("requires a deliberate connection action for an exact positive epoch", () => {
+  const disconnect = { action: "disconnect", connectionEpoch: 1 };
+  const reconnect = { action: "reconnect", installationId: 2, connectionEpoch: 3 };
+  expect(connectionActionSchema.parse(disconnect)).toEqual(disconnect);
+  expect(connectionActionSchema.parse(reconnect)).toEqual(reconnect);
+  for (const input of [{ action: "disconnect" }, { ...disconnect, installationId: 2 }, { ...reconnect, userId: "me" },
+    { ...reconnect, connectionEpoch: 0 }, { ...reconnect, installationId: Number.MAX_SAFE_INTEGER + 1 }]) {
+    expect(connectionActionSchema.safeParse(input).success).toBe(false);
+  }
+});
 
 describe("independent workspace capabilities", () => {
   it.each(["owner", "manager", "member", "viewer"] as const)("enforces scope for %s", role => {

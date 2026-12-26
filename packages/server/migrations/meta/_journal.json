@@ -176,6 +176,13 @@
       "when": 1795651200024,
       "tag": "0024_connected_markdown",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795651200025,
+      "tag": "0025_repository_lifecycle",
+      "breakpoints": true
     }
   ]
 }

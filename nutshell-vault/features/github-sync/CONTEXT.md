@@ -41,6 +41,8 @@ Signed lifecycle receipts and their local access changes commit atomically. The 
 
 Simulated setup and Markdown proposals use the same changed-path validation with repository-scoped retained events. The simulated merge checks the proposed tree again. Pending setup proposals from the earlier policy can be refreshed on the same proposal after revalidation. Signed default-branch ingestion continues to validate the actual published tree.
 
+[Migration 0025](../../../packages/server/migrations/0025_repository_lifecycle.sql) extends the connection audit to explicit disconnect and reconnect. When a GitHub repository or installation is disabled and its epoch changes, withdraw non-owner grants, pending offers, delegated upload credentials and pending task mail. Preserve the Owner binding for a deliberate reconnect. An inactive repository or installation denies access to that Owner as well. Prior data stays in the database under the original epoch.
+
 ## Consequences
 
 The connected setup page shows proposed file contents before submission. The optional instruction upgrade requires an exact prior managed block and preserves surrounding text. Ambiguous or edited blocks stay untouched. The page describes a first mapping pass for an authorized coding session. It does not start a runner. See [agent setup and capture](../product-history/CONTEXT.md) for the offline package and evidence workflow.
