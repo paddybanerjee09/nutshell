@@ -192,4 +192,4 @@ The budget estimates tokens from UTF-8 bytes and includes the complete index and
 
 The product's local-alpha mode uses real persistence and application logic with a simulated external GitHub provider. It does not require live product GitHub App credentials. **Building Nutshell still requires the real source PR workflow above.** Simulated product merges cannot clear the development task or prove a source PR was merged. Report the two evidence classes separately.
 
-The supplied [original logo](assets/brand/nutshell-logo.png) is unchanged and has an opaque light background. Follow [BRAND.md](nutshell-vault/design/BRAND.md) when placing it on the dark interface.
+The supplied [original logo](assets/brand/nutshell-logo.png) is unchanged and has an opaque light background. Use the [transparent PNG](assets/brand/nutshell-transparent.png) for the interface and the [PNG icon](apps/web/src/app/icon.png) for browser tabs. See [BRAND.md](nutshell-vault/design/BRAND.md).

@@ -57,7 +57,7 @@ export function setupHandler(secret: string, activate: Activate): RequestListene
     const get = req.method === "GET";
     if (get && req.url === "/logo.png") {
       res.setHeader("Content-Type", "image/png");
-      return res.end(readFileSync("assets/brand/nutshell-logo.png"));
+      return res.end(readFileSync("assets/brand/nutshell-transparent.png"));
     }
     if (session && session.expires <= Date.now()) session = undefined;
     const active = session && req.headers.cookie?.split(/;\s*/u).includes(cookie + "=" + session.id) ? session : undefined;

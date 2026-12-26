@@ -9,32 +9,33 @@ type SetupState = {
 
 const styles = `
   *{box-sizing:border-box}
-  body{margin:0;background:#1e1e1e;color:#dcddde;color-scheme:dark;overflow-wrap:anywhere;
+  body{margin:0;background:#ffffff;color:#30303b;color-scheme:light;overflow-wrap:anywhere;
     font:16px/1.6 Inter,-apple-system,"Segoe UI",sans-serif}
-  header{background:#161616;border-bottom:1px solid #2e2e2e}
+  header{background:#ffffff;border-bottom:1px solid #e2e2eb}
   header div,main{width:min(640px,100% - 40px);margin:auto}
   header div,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  header div{padding:12px 0;font-size:16px}header form{margin-left:auto}
-  img{width:52px;height:auto;object-fit:contain}
-  main{padding:36px 0 56px}.compact{max-width:460px}
-  h1,h2,p{margin:0}h1{font-size:28px;line-height:1.25;letter-spacing:-.03em}
-  h2{font-size:19px;line-height:1.4;letter-spacing:-.015em}p{margin-top:8px;color:#999999}
-  section{margin-top:24px;padding-top:24px;border-top:1px solid #333333}
-  code{display:block;margin:10px 0;padding:10px 12px;user-select:all;background:#181818;
-    font:13px/1.6 "JetBrains Mono","Fira Code",monospace;border:1px solid #333333;border-radius:4px}
+  header div{padding:12px 0;font-size:19px}header form{margin-left:auto}
+  img{width:40px;height:auto;object-fit:contain}
+  main{padding:clamp(32px,7vw,80px) 0 56px}.compact{max-width:460px}
+  h1,h2,p{margin:0}h1{font-size:32px;line-height:1.25;letter-spacing:-.03em}
+  h2{font-size:19px;line-height:1.4;letter-spacing:-.015em}p{margin-top:8px;color:#616172}
+  section{margin-top:24px;padding-top:24px;border-top:1px solid #d3d3df}
+  code{display:block;margin:10px 0;padding:10px 12px;user-select:all;background:#f5f5f9;
+    font:13px/1.6 "JetBrains Mono","Fira Code",monospace;border:1px solid #d3d3df;border-radius:4px}
   main form,.actions,.pair+label{margin-top:16px}
   .pair{display:grid;grid-template-columns:minmax(0,1fr) 158px;gap:16px}
   .pair+.pair,label+label{margin-top:16px}.credentials{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .pair label{margin:0}label,small{display:block;font-size:13px}small{margin-top:6px;color:#999999}
-  input,select,button,.actions a{border:1px solid #333333;border-radius:4px;min-height:44px;
+  .pair label{margin:0}label,small{display:block;font-size:13px}small{margin-top:6px;color:#616172}
+  input,select,button,.actions a{border:1px solid #d3d3df;border-radius:4px;min-height:44px;
     color:inherit;font:inherit;padding:8px 12px;max-width:100%}
-  input,select{display:block;font-size:16px;width:100%;min-width:0;margin-top:6px;background:#363636;caret-color:#7f6df2}
-  button,.actions a{font-size:13px;font-weight:600;cursor:pointer;background:#181818}
+  input,select{display:block;font-size:16px;width:100%;min-width:0;margin-top:6px;background:#ffffff;border-color:#9393a4;caret-color:#6242ce}
+  button,.actions a{font-size:13px;font-weight:600;cursor:pointer;background:#f5f5f9}
   .actions a{display:inline-flex;align-items:center;text-decoration:none}
-  button:hover,.actions a:hover{background:#262626;text-decoration:underline}
-  .primary,.primary:hover,.actions .primary,.actions .primary:hover{background:#7f6df2;color:#161616}
-  :focus-visible{outline:2px solid #7f6df2;outline-offset:3px}
-  [role=alert],[role=status]{padding:10px 12px;background:#181818;border:1px solid #333333;color:#dcddde}
+  button:hover,.actions a:hover{background:#efeff6;text-decoration:underline}
+  .primary,.primary:hover,.actions .primary,.actions .primary:hover{background:#6242ce;color:#ffffff}
+  :focus-visible{outline:2px solid #6242ce;outline-offset:3px}
+  [role=alert],[role=status]{padding:10px 12px;background:#f5f5f9;border:1px solid #d3d3df;color:#30303b}
+  [role=alert]{color:#a12b40}[role=status]{color:#12654e}
   @media(max-width:520px){main{padding-top:24px}.pair{grid-template-columns:minmax(0,1fr)}
     main button,.actions a{width:100%;justify-content:center}}
 `;
@@ -114,8 +115,8 @@ function providers(state: SetupState, token: string) {
 function page(content: string, compact: boolean, token = "") {
   return `<!doctype html>
     <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>GitHub and email setup · Nutshell</title><style>${styles}</style></head>
-    <body><header><div><img src="/logo.png" alt="" width="567" height="523"><strong>Nutshell</strong>
+    <link rel="icon" type="image/png" href="/logo.png"><title>GitHub and email setup · Nutshell</title><style>${styles}</style></head>
+    <body><header><div><img src="/logo.png" alt="" width="192" height="192"><strong>Nutshell</strong>
       ${token ? `<form method="post" action="/lock">${token}<button type="submit">Lock setup</button></form>` : ""}
     </div></header>
     <main${compact ? ' class="compact"' : ""}>${content}</main>

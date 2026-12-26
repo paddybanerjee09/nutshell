@@ -44,7 +44,7 @@ function AccessIllustration() {
       <circle cx="314" cy="166" r="34" fill="var(--ns-accent-tint)" />
       <circle cx="314" cy="166" r="16" fill="var(--ns-accent)" />
     </svg>
-    <p>Your codebase. <br />In a Nutshell.</p>
+    <p>Your codebase. <br /><span>In a Nutshell.</span></p>
   </aside>;
 }
 

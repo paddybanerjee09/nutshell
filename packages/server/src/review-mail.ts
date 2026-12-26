@@ -78,31 +78,32 @@ function renderMail(mail: z.infer<typeof captureMessage>, received: Date) {
 function page(content: string) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Local mail · Nutshell</title>
+  <link rel="icon" type="image/png" href="/logo.png"><title>Local mail · Nutshell</title>
   <style>
     *{box-sizing:border-box}
-    body{color-scheme:dark;background:#1e1e1e;color:#dcddde;font:16px/1.6 Inter,-apple-system,"Segoe UI",sans-serif;margin:0}
-    header{background:#161616;border-bottom:1px solid #2e2e2e}
+    body{color-scheme:light;background:#ffffff;color:#30303b;font:16px/1.6 Inter,-apple-system,"Segoe UI",sans-serif;margin:0}
+    header{background:#ffffff;border-bottom:1px solid #e2e2eb}
     main,header div{width:min(700px,100% - 40px);margin:auto;overflow-wrap:anywhere}
-    header div{padding:13px 0;display:flex;gap:16px;align-items:center;justify-content:space-between}
+    header strong{display:flex;align-items:center;gap:8px;font-size:19px}header img{width:40px;height:auto}
+    header div{padding:12px 0;display:flex;gap:16px;align-items:center;justify-content:space-between}
     header,button,.meta,summary,label,a{font-size:13px}
     main{padding:clamp(20px,6vw,52px) 0}
-    h1{font-size:26px;letter-spacing:-.03em;margin:0}
+    h1{font-size:32px;letter-spacing:-.03em;margin:0}
     h2{font-size:18px;margin:0 0 2px}
-    a{color:inherit}
+    a{color:#6242ce}
     article a{display:inline-block;min-height:44px;font-size:16px;padding:9px 0}
-    .meta,header span{color:#999999}
-    form,article{margin-top:24px;padding-top:22px;border-top:1px solid #333333}
-    input,button,pre{background:#181818;border:1px solid #333333;color:inherit;border-radius:4px;padding:10px 14px}
-    input{display:block;background:#363636;caret-color:#7f6df2;width:min(100%,380px);font-size:16px;margin:6px 0 14px}
+    .meta,header span{color:#616172}
+    form,article{margin-top:24px;padding-top:22px;border-top:1px solid #d3d3df}
+    input,button,pre{background:#f5f5f9;border:1px solid #d3d3df;color:inherit;border-radius:4px;padding:10px 14px}
+    input{display:block;background:#ffffff;border-color:#9393a4;caret-color:#6242ce;width:min(100%,380px);font-size:16px;margin:6px 0 14px}
     button,summary{cursor:pointer;min-height:42px}
-    button{font-weight:600;border-color:#999999}
+    button{font-weight:600;background:#6242ce;color:white;border:0}
     summary{padding:10px 0;text-decoration:underline}
-    button:hover,summary:hover{background:#262626}
-    :focus-visible{outline:2px solid #7f6df2;outline-offset:3px}
+    button:hover{background:#4d31ae}summary:hover{background:#efeff6}
+    :focus-visible{outline:2px solid #6242ce;outline-offset:3px}
     pre{font-family:"JetBrains Mono","Fira Code",monospace}
     pre{white-space:pre-wrap;font-size:14px}
-  </style></head><body><header><div><strong>Nutshell</strong><span>Local review only</span></div></header>
+  </style></head><body><header><div><strong><img src="/logo.png" alt="" width="192" height="192">Nutshell</strong><span>Local review only</span></div></header>
   <main><h1>Local mail</h1><div class="meta">Messages stay on this machine. No email is sent.</div>
   ${content}</main></body></html>`;
 }
@@ -133,7 +134,7 @@ function recentMail() {
   return { put, render: () => Array.from(inbox.values(), ({ html }) => html).reverse().join("") };
 }
 
-export function createReviewMailHandler(config: MailEndpoint & { viewerKey: string }): RequestListener {
+export function createReviewMailHandler(config: MailEndpoint & { viewerKey: string; logo?: Buffer }): RequestListener {
   const { origin, host } = endpoint(config);
   const { viewerKey, captureKey } = config;
   if (!keyPattern.test(viewerKey) || viewerKey === captureKey) throw new Error("A separate local mail viewer key is required.");
@@ -160,13 +161,21 @@ export function createReviewMailHandler(config: MailEndpoint & { viewerKey: stri
     const send = (status: number, html?: string) => {
       res.writeHead(status, {
         "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store",
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
         "Connection": "close",
       });
       res.end(html);
     };
     if (req.headersDistinct.host?.length !== 1 || req.headers.host !== host) return send(403);
+    if (req.method === "GET" && req.url === "/logo.png" && config.logo) {
+      res.writeHead(200, {
+        "Content-Type": "image/png", "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin", "Cache-Control": "private, max-age=3600",
+      });
+      res.end(config.logo);
+      return;
+    }
     if (req.method === "GET" && req.url === "/") return send(200, unlock());
     if (req.method !== "POST" || (req.url !== "/" && req.url !== "/capture")) return send(404);
     const type = req.headers["content-type"]?.split(";")[0]?.toLowerCase();

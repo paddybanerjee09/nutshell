@@ -18,7 +18,7 @@ export default async function ConfirmPage() {
   const linking = preview?.email != null && !preview.linked;
   return <>
     <SiteHeader />
-    <main className="content-shell login-content" id="content" tabIndex={-1}>
+    <main className="content-shell login-content confirm-account" id="content" tabIndex={-1}>
       {preview ? <>
         <h1>{linking ? "Link this GitHub account?" : "Confirm GitHub sign-in"}</h1>
         <p className="lede">{linking

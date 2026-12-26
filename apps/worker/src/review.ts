@@ -10,6 +10,7 @@ function startMailWorker() {
 
   const handler = createReviewMailHandler({
     origin: "https://127.0.0.1:3444", captureKey,
+    logo: readFileSync("assets/brand/nutshell-transparent.png"),
     viewerKey: readFileSync(join(directory, "viewer-key.txt"), "utf8").trim(),
   });
   const server = createServer({

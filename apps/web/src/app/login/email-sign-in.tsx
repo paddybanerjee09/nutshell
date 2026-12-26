@@ -161,7 +161,7 @@ export function EmailSignIn({ intent, github, google, email, externalMail, failu
     {failure && <ClearTaskReturn />}
     {sent && <MailCheck className="access-mail" size={28} strokeWidth={1.5} aria-hidden />}
     <h1 ref={title} tabIndex={-1}>{heading[step]}</h1>
-    {step === "signup" && <p>After signup, link GitHub to access a repository.
+    {step === "signup" && <p>If you sign up with email{google && " or Google"}, link GitHub next to access your repositories.
       {!github && " GitHub connections are off on this installation."}</p>}
     {step === "forgot" && <p>Enter your account email to request a password reset link.</p>}
     {step === "reset" && <p>Updating your password signs you out on every device.</p>}
