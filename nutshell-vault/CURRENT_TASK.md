@@ -4,13 +4,13 @@ date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
 task_id: connected-work
-task_state: in_progress
-task_revision: 198
+task_state: pr_open
+task_revision: 199
 repository_id: 1467144605
 branch: feature/connected-work
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 39
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/39
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Use the existing task and note validation, editors and conflict recovery with a 
 
 ## Consequences
 
-Source preflight confirmed clean main at 6928a5c, no outstanding pull request and idle revision 197. Integrate the connected task and team note services, APIs and workspace panels. Verify role changes, assignment, conflicts and revocation in isolated review.
+PR #39 contains the scoped migration and role-change regression. Sixteen isolated migration, membership and credential checks passed. Verify shared service authorization, deep links, concurrent edits and connected workspace actions. Run a controlled browser test before review.
 
 ## Affected files
 

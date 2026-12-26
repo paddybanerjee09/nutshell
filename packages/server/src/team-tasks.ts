@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { RepositoryProjection } from "@nutshell/core/snapshot";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { canInWorkspace, type WorkspaceRole } from "@nutshell/core/workspace-access";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { fixturePolicyVersion, fixtureSchemaVersion, withFixtureRepositoryAccess, type FixtureRepositoryScope } from "./fixture-sync.ts";
-import { fixtureSnapshot, fixtureState, membership, providerGrant, teamTask, teamTaskStatuses, user } from "./schema.ts";
+import { fixturePolicyVersion, fixtureSchemaVersion } from "./fixture-sync.ts";
+import {
+  account, fixtureSnapshot, fixtureState, githubIndexState, githubSnapshot, membership, providerGrant, teamTask, teamTaskStatuses, user,
+} from "./schema.ts";
+import { withTeamAccess, type TeamScope } from "./team-access.ts";
 
 export { teamTaskStatuses };
 export const teamTaskLimits = { title: 160, description: 4000, blocker: 1000, references: 32 } as const;
@@ -25,7 +29,7 @@ export const teamTaskIdSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9
 export const createTeamTaskSchema = z.strictObject({
   title: taskText(teamTaskLimits.title).refine((title) => title.trim().length > 0, "Enter a task title."),
   description: taskText(teamTaskLimits.description).optional(),
-  assigneeId: taskText(128).refine((id) => id.length > 0, "Choose an assignee.").optional(),
+  assigneeId: taskText(128).refine((id) => id.length > 0, "Choose an assignee.").nullable().optional(),
   deadline: z.iso.date().refine((value) => !value.startsWith("0000"), "Use a positive calendar year.").nullable().optional(),
   status: z.enum(teamTaskStatuses).optional(),
   blocker: taskText(teamTaskLimits.blocker).nullable().optional(),
@@ -45,8 +49,8 @@ export type TeamTaskStatus = (typeof teamTaskStatuses)[number];
 export type CreateTeamTaskInput = z.infer<typeof createTeamTaskSchema>;
 export type UpdateTeamTaskInput = z.infer<typeof updateTeamTaskSchema>;
 export type DeleteTeamTaskInput = z.infer<typeof deleteTeamTaskSchema>;
-export type TeamTask = Omit<StoredTeamTask, "repositoryId" | "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
-export type TeamTaskMember = { id: string; name: string };
+export type TeamTask = Omit<StoredTeamTask, "repositoryId" | "connectionEpoch" | "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
+export type TeamTaskMember = { id: string; name: string; role?: WorkspaceRole };
 export type TeamTaskEntity = { id: string; title: string; kind: string };
 export type TeamTaskList = {
   status: "ready";
@@ -54,6 +58,7 @@ export type TeamTaskList = {
   members: TeamTaskMember[];
   viewerId: string;
   canManage: boolean;
+  workspaceRole?: WorkspaceRole;
   entities: TeamTaskEntity[];
   sourceRevision: string | null;
   truncated: boolean;
@@ -95,25 +100,64 @@ function conflict(task: StoredTeamTask, attempted: TeamTaskConflict["attempted"]
   return { status: "conflict", reason: "version", task: serializeTask(task), attempted };
 }
 
-function scopeFilter(scope: FixtureRepositoryScope, taskId?: string) {
-  return and(eq(teamTask.repositoryId, scope.repositoryId), taskId ? eq(teamTask.id, taskId) : undefined);
+function scopeFilter(scope: TeamScope, taskId?: string) {
+  return and(eq(teamTask.repositoryId, scope.repositoryId), eq(teamTask.connectionEpoch, scope.connectionEpoch),
+    taskId ? eq(teamTask.id, taskId) : undefined);
 }
 
-function eligibleMembers(scope: FixtureRepositoryScope, memberId?: string) {
+function fixtureMembers(scope: TeamScope, memberId?: string) {
   return scope.tx.select({ id: user.id, name: user.name }).from(membership)
     .innerJoin(providerGrant, and(eq(providerGrant.repositoryId, membership.repositoryId), eq(providerGrant.userId, membership.userId), eq(providerGrant.canRead, true)))
     .innerJoin(user, eq(user.id, membership.userId))
     .where(and(eq(membership.repositoryId, scope.repositoryId), eq(membership.active, true), memberId ? eq(membership.userId, memberId) : undefined));
 }
 
-async function canAssignTo(scope: FixtureRepositoryScope, assignee: string) {
-  if (assignee === scope.userId) return true;
-  const [member] = await eligibleMembers(scope, assignee).limit(1).for("share", { of: [membership, providerGrant] });
-  return member !== undefined;
+function workspaceMembers(scope: TeamScope, targetId?: string) {
+  return scope.tx.select({ id: membership.userId, name: sql<string>`'GitHub user ' || ${account.accountId}`, role: membership.role })
+    .from(membership).innerJoin(account, and(eq(account.userId, membership.userId), eq(account.providerId, "github"),
+      eq(account.accountId, membership.githubId)))
+    .where(and(eq(membership.repositoryId, scope.repositoryId), eq(membership.active, true),
+      targetId ? and(eq(membership.userId, targetId), ne(membership.role, "viewer")) : undefined));
 }
 
-async function readPublishedEntities(scope: FixtureRepositoryScope) {
-  const [snapshot] = await scope.tx.select({
+async function assignmentError(scope: TeamScope, assigneeId: string | null, task?: StoredTeamTask) {
+  const forbidden = () => reject("forbidden", "You do not have permission to make this assignment.");
+  const self = assigneeId === scope.userId;
+  if (!scope.role) {
+    if (assigneeId === null) return invalidAssignee();
+    if (self || assigneeId === task?.assigneeId) return;
+    if (!scope.canWrite) return forbidden();
+    const [member] = await fixtureMembers(scope, assigneeId).limit(1).for("share", { of: [membership, providerGrant] });
+    return member ? undefined : invalidAssignee();
+  }
+  const unassigned = task?.assigneeId == null;
+  if (assigneeId === null) return unassigned || scope.canWrite ? undefined : forbidden();
+  let targetRole = scope.role;
+  if (!self) {
+    if (!scope.canWrite) return forbidden();
+    if (scope.verifiedTarget !== assigneeId) return invalidAssignee();
+    const [member] = await workspaceMembers(scope, assigneeId).limit(1).for("share", { of: [membership, account] });
+    if (!member) return invalidAssignee();
+    targetRole = member.role;
+  }
+  if (!canInWorkspace(scope.role, unassigned ? "assign-task" : "reassign-task", {
+    own: !task || task.creatorId === scope.userId, unassigned, assigningSelf: self, targetRole,
+  })) return forbidden();
+}
+
+function workspaceEntities(scope: TeamScope) {
+  return scope.tx.select({
+    revision: githubSnapshot.revision,
+    entities: sql<RepositoryProjection["entities"]>`${githubSnapshot.projection} -> 'entities'`,
+  }).from(githubIndexState).innerJoin(githubSnapshot, and(
+    eq(githubSnapshot.repositoryId, githubIndexState.repositoryId), eq(githubSnapshot.connectionEpoch, githubIndexState.connectionEpoch),
+    eq(githubSnapshot.revision, githubIndexState.indexedRevision), eq(githubSnapshot.schemaVersion, githubIndexState.indexedSchemaVersion),
+    eq(githubSnapshot.policyVersion, githubIndexState.indexedPolicyVersion),
+  )).where(and(eq(githubIndexState.repositoryId, scope.repositoryId), eq(githubIndexState.connectionEpoch, scope.connectionEpoch)));
+}
+
+function fixtureEntities(scope: TeamScope) {
+  return scope.tx.select({
     revision: fixtureSnapshot.revision,
     entities: sql<RepositoryProjection["entities"]>`${fixtureSnapshot.projection} -> 'entities'`,
   }).from(fixtureState).innerJoin(fixtureSnapshot, and(
@@ -121,13 +165,17 @@ async function readPublishedEntities(scope: FixtureRepositoryScope) {
     eq(fixtureSnapshot.schemaVersion, fixtureState.indexedSchemaVersion), eq(fixtureSnapshot.policyVersion, fixtureState.indexedPolicyVersion),
     eq(fixtureSnapshot.schemaVersion, fixtureSchemaVersion), eq(fixtureSnapshot.policyVersion, fixturePolicyVersion),
   )).where(and(eq(fixtureState.repositoryId, scope.repositoryId), eq(fixtureState.indexedEpoch, scope.epoch)));
+}
+
+async function readPublishedEntities(scope: TeamScope) {
+  const [snapshot] = await (scope.role ? workspaceEntities(scope) : fixtureEntities(scope));
   return {
     sourceRevision: snapshot?.revision ?? null,
     entities: snapshot?.entities.map(({ id, title, kind }): TeamTaskEntity => ({ id, title, kind })) ?? [],
   };
 }
 
-async function validateLinks(scope: FixtureRepositoryScope, entityIds: string[]) {
+async function validateLinks(scope: TeamScope, entityIds: string[]) {
   if (entityIds.length === 0) return true;
   const { entities } = await readPublishedEntities(scope);
   const eligible = new Set(entities.map(({ id }) => id));
@@ -136,7 +184,7 @@ async function validateLinks(scope: FixtureRepositoryScope, entityIds: string[])
 
 function inputFields(input: CreateTeamTaskInput, viewerId: string): MutableTask {
   return {
-    title: input.title.trim(), description: input.description ?? "", assigneeId: input.assigneeId ?? viewerId,
+    title: input.title.trim(), description: input.description ?? "", assigneeId: input.assigneeId === undefined ? viewerId : input.assigneeId,
     deadline: input.deadline ?? null, status: input.status ?? "todo", blocker: input.blocker?.trim() || null,
     entityIds: input.entityIds ?? [], issueNumbers: input.issueNumbers ?? [], pullRequestNumbers: input.pullRequestNumbers ?? [],
   };
@@ -147,34 +195,44 @@ function blockerError({ status, blocker }: MutableTask) {
   if (status !== "blocked" && blocker) return reject("invalid", "A blocker applies to a blocked task.");
 }
 
-export async function listTeamTasks(headers: Headers, repositoryId: string): Promise<TeamTaskList | ErrorResult> {
-  return await withFixtureRepositoryAccess<TeamTaskList>(headers, repositoryId, async (scope) => {
+export async function listTeamTasks(headers: Headers, repositoryId: string, focusTaskId?: string): Promise<TeamTaskList | ErrorResult> {
+  if (focusTaskId !== undefined && !teamTaskIdSchema.safeParse(focusTaskId).success) return reject("invalid", "Use a valid task ID.");
+  return await withTeamAccess<TeamTaskList | ErrorResult>(headers, repositoryId, async (scope) => {
+    if (scope.role && !canInWorkspace(scope.role, "read-shared")) return unavailableRepository();
+    const order = [desc(teamTask.updatedAt), asc(teamTask.id)];
+    if (focusTaskId) order.unshift(desc(eq(teamTask.id, focusTaskId)));
     const rows = await scope.tx.select().from(teamTask).where(scopeFilter(scope))
-      .orderBy(desc(teamTask.updatedAt), asc(teamTask.id)).limit(listLimit + 1);
-    const members = await eligibleMembers(scope).orderBy(asc(user.name), asc(user.id));
+      .orderBy(...order).limit(listLimit + 1);
+    const members = scope.role ? await workspaceMembers(scope).orderBy(asc(membership.githubId))
+      : await fixtureMembers(scope).orderBy(asc(user.name), asc(user.id));
     const entities = await readPublishedEntities(scope);
     return { status: "ready", tasks: rows.slice(0, listLimit).map(serializeTask), members, viewerId: scope.userId,
-      canManage: scope.canWrite, truncated: rows.length > listLimit, ...entities };
+      canManage: scope.canWrite, ...(scope.role && { workspaceRole: scope.role }), truncated: rows.length > listLimit, ...entities };
   }) ?? unavailableRepository();
 }
 
 export async function createTeamTask(headers: Headers, repositoryId: string, input: unknown): Promise<CreateResult> {
   const parsed = createTeamTaskSchema.safeParse(input);
   if (!parsed.success) return invalidInput(parsed.error);
-  return await withFixtureRepositoryAccess<CreateResult>(headers, repositoryId, async (scope) => {
+  return await withTeamAccess<CreateResult>(headers, repositoryId, async (scope) => {
+    if (scope.role && !canInWorkspace(scope.role, "create-task")) return reject("forbidden", "You cannot create team tasks.");
     const fields = inputFields(parsed.data, scope.userId);
+    if (scope.role && fields.status !== "todo" &&
+        !canInWorkspace(scope.role, "update-status", { assignedToSelf: fields.assigneeId === scope.userId })) {
+      return reject("forbidden", "You cannot set the status for this task.");
+    }
     const invalid = blockerError(fields);
     if (invalid) return invalid;
-    if (fields.assigneeId !== scope.userId && !scope.canWrite) return reject("forbidden", "Only a repository coordinator may assign tasks to someone else.");
-    if (!await canAssignTo(scope, fields.assigneeId)) return invalidAssignee();
+    const denied = await assignmentError(scope, fields.assigneeId);
+    if (denied) return denied;
     if (!await validateLinks(scope, fields.entityIds)) return reject("invalid", "Link entities from this repository's indexed source.");
 
     const [created] = await scope.tx.insert(teamTask).values({
-      ...fields, id: randomUUID(), repositoryId: scope.repositoryId, creatorId: scope.userId,
+      ...fields, id: randomUUID(), repositoryId: scope.repositoryId, connectionEpoch: scope.connectionEpoch, creatorId: scope.userId,
     }).returning();
     if (!created) throw new Error("The team task could not be stored.");
     return { status: "created", task: serializeTask(created) };
-  }) ?? unavailableRepository();
+  }, parsed.data.assigneeId) ?? unavailableRepository();
 }
 
 export async function updateTeamTask(headers: Headers, repositoryId: string, taskId: string, input: unknown): Promise<UpdateResult> {
@@ -182,18 +240,22 @@ export async function updateTeamTask(headers: Headers, repositoryId: string, tas
   const parsed = updateTeamTaskSchema.safeParse(input);
   if (!parsed.success) return invalidInput(parsed.error);
   const { version, changes } = parsed.data;
-  return await withFixtureRepositoryAccess<UpdateResult>(headers, repositoryId, async (scope) => {
+  return await withTeamAccess<UpdateResult>(headers, repositoryId, async (scope) => {
     const { tx } = scope;
     const filter = scopeFilter(scope, taskId);
     const [task] = await tx.select().from(teamTask).where(filter).for("update");
     if (!task) return unavailableTask();
-    const canEditDetails = scope.canWrite || task.creatorId === scope.userId;
-    const isStatusChange = Object.keys(changes).every((field) => field === "status" || field === "blocker");
-    if (!canEditDetails && (task.assigneeId !== scope.userId || !isStatusChange)) {
-      return reject("forbidden", "Only the creator or a coordinator may edit details. The assignee may update status and blocker.");
+    const own = task.creatorId === scope.userId;
+    const assignedToSelf = task.assigneeId === scope.userId;
+    const canEdit = scope.role ? canInWorkspace(scope.role, "edit-task", { own }) : scope.canWrite || own;
+    // Status authority must already exist on the locked record before a self-assignment.
+    const canUpdateStatus = scope.role ? canInWorkspace(scope.role, "update-status", { assignedToSelf }) : canEdit || assignedToSelf;
+    if (Object.keys(changes).some(field => (field === "status" || field === "blocker") ? !canUpdateStatus : !canEdit)) {
+      return reject("forbidden", "You do not have permission to update these task fields.");
     }
-    if (changes.assigneeId && changes.assigneeId !== task.assigneeId && changes.assigneeId !== scope.userId && !scope.canWrite) {
-      return reject("forbidden", "Only a repository coordinator may assign tasks to someone else.");
+    if (changes.assigneeId !== undefined && changes.assigneeId !== task.assigneeId) {
+      const denied = await assignmentError(scope, changes.assigneeId, task);
+      if (denied) return denied;
     }
     if (task.version !== version) return conflict(task, parsed.data);
     if (task.version === maximumVersion) return reject("invalid", "This task reached the revision limit.");
@@ -202,13 +264,13 @@ export async function updateTeamTask(headers: Headers, repositoryId: string, tas
     const blocker = changes.blocker === undefined ? (status === "blocked" ? task.blocker : null) : changes.blocker;
     const fields = inputFields({
       title: changes.title ?? task.title, description: changes.description ?? task.description,
-      assigneeId: changes.assigneeId ?? task.assigneeId, deadline: changes.deadline === undefined ? task.deadline : changes.deadline,
+      assigneeId: changes.assigneeId === undefined ? task.assigneeId : changes.assigneeId,
+      deadline: changes.deadline === undefined ? task.deadline : changes.deadline,
       status, blocker, entityIds: changes.entityIds ?? task.entityIds, issueNumbers: changes.issueNumbers ?? task.issueNumbers,
       pullRequestNumbers: changes.pullRequestNumbers ?? task.pullRequestNumbers,
     }, scope.userId);
     const invalid = blockerError(fields);
     if (invalid) return invalid;
-    if (fields.assigneeId !== task.assigneeId && !await canAssignTo(scope, fields.assigneeId)) return invalidAssignee();
     const addedEntities = fields.entityIds.filter((id) => !task.entityIds.includes(id));
     if (!await validateLinks(scope, addedEntities)) return reject("invalid", "Link entities from this repository's indexed source.");
 
@@ -216,19 +278,22 @@ export async function updateTeamTask(headers: Headers, repositoryId: string, tas
       .where(and(filter, eq(teamTask.version, version))).returning();
     if (!updated) throw new Error("The locked team task changed during its update.");
     return { status: "updated", task: serializeTask(updated) };
-  }) ?? unavailableRepository();
+  }, changes.assigneeId) ?? unavailableRepository();
 }
 
 export async function deleteTeamTask(headers: Headers, repositoryId: string, taskId: string, input: unknown): Promise<DeleteResult> {
   if (!teamTaskIdSchema.safeParse(taskId).success) return reject("invalid", "Use a valid task ID.");
   const parsed = deleteTeamTaskSchema.safeParse(input);
   if (!parsed.success) return invalidInput(parsed.error);
-  return await withFixtureRepositoryAccess<DeleteResult>(headers, repositoryId, async (scope) => {
+  return await withTeamAccess<DeleteResult>(headers, repositoryId, async (scope) => {
     const { tx } = scope;
     const filter = scopeFilter(scope, taskId);
     const [task] = await tx.select().from(teamTask).where(filter).for("update");
     if (!task) return unavailableTask();
-    if (!scope.canWrite && task.creatorId !== scope.userId) return reject("forbidden", "Only the creator or a coordinator may delete a task.");
+    const own = task.creatorId === scope.userId;
+    const canDelete = scope.role ? canInWorkspace(scope.role, "delete-task", { own, unassigned: task.assigneeId === null })
+      : scope.canWrite || own;
+    if (!canDelete) return reject("forbidden", "You do not have permission to delete this task.");
     if (task.version !== parsed.data.version) return conflict(task, parsed.data);
 
     const [deleted] = await tx.delete(teamTask).where(and(filter, eq(teamTask.version, parsed.data.version))).returning({ id: teamTask.id });

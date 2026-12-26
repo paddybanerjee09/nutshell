@@ -361,19 +361,50 @@ async function authorizeGitHubRepository(headers: Headers, repositoryId: string)
 
 type VerifiedRepository = NonNullable<Awaited<ReturnType<typeof authorizeGitHubRepository>>>;
 
+// Check another person's provider grant only for a specific requested assignment.
+// A roster read must never refresh every member's credentials.
+async function assignmentTarget(access: VerifiedRepository, userId: string) {
+  const { db, github, actor, association, linked } = access;
+  const [current] = await currentGitHubRepository(db, actor, association, linked);
+  if (!current || !canInWorkspace(current.workspaceRole, "assign-task", { targetRole: "member" })) return;
+  const [target, duplicate] = await linkedGitHubAccounts(db, userId);
+  if (!target || duplicate) return;
+  const [eligible] = await db.select({ id: membership.userId }).from(membership)
+    .where(and(eq(membership.repositoryId, association.repositoryId), eq(membership.active, true),
+      ne(membership.role, "viewer"), eq(membership.userId, userId), eq(membership.githubId, target.accountId)));
+  if (!eligible) return;
+  const resolver = createGitHubLiveAccessResolver({ getAccessToken: github.getAccessToken,
+    verifyCurrentUserAccess: github.repository.verifyCurrentUserAccess });
+  const grant = await resolver.resolve({ userId, accountId: target.accountId, association });
+  return grant.status === "ready" ? { ...target, userId } : undefined;
+}
+
+type WorkspaceScope = EvidenceScope & { installationId: number; verifiedTarget?: string };
+
 // Authorize with GitHub first, then pin the matching local facts for the entire operation.
 export async function withLiveWorkspace<T>(headers: Headers, repositoryId: string,
-  run: (scope: EvidenceScope, head: string | null) => Promise<T>, observeHead = false) {
+  run: (scope: WorkspaceScope, head: string | null) => Promise<T>, observeHead = false, targetUserId?: string | null) {
   const access = await authorizeGitHubRepository(headers, repositoryId);
   if (!access) return null;
   const { db, actor, association, linked, identity } = access;
+  const target = targetUserId && targetUserId !== actor.userId ? await assignmentTarget(access, targetUserId) : undefined;
   const head = observeHead ? await observeGitHubDefaultRevision(access) : null;
   if (observeHead && !head) return null;
   return db.transaction(async tx => {
     await tx.execute(sql`select set_config('lock_timeout', '5s', true), set_config('statement_timeout', '10s', true)`);
     const current = await lockCurrentGitHubRepository(tx, actor, association, linked);
     if (!current) return null;
+    let verifiedTarget: string | undefined;
+    if (target) {
+      const [match] = await tx.select({ id: account.userId }).from(account)
+        .innerJoin(membership, and(eq(membership.userId, account.userId), eq(membership.githubId, account.accountId)))
+        .where(and(eq(account.id, target.id), eq(account.userId, target.userId), eq(account.providerId, "github"),
+          eq(account.accountId, target.accountId), eq(membership.repositoryId, association.repositoryId),
+          eq(membership.active, true), ne(membership.role, "viewer"))).for("share");
+      verifiedTarget = match?.id;
+    }
     return run({ tx, userId: actor.userId, githubId: linked.accountId, role: current.workspaceRole,
+      installationId: association.installationId, verifiedTarget,
       repositoryId: association.repositoryId, connectionEpoch: association.connectionEpoch, repositoryName: identity.owner + "/" + identity.name }, head);
   });
 }

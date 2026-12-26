@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { teamNoteContentSchema } from "@nutshell/core/team-note-content";
+import { canInWorkspace, type WorkspaceRole } from "@nutshell/core/workspace-access";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { withFixtureRepositoryAccess, type FixtureRepositoryScope } from "./fixture-sync.ts";
 import { teamNote } from "./schema.ts";
+import { withTeamAccess, type TeamScope } from "./team-access.ts";
 
 export const teamNoteTitleLimit = 160;
 const maximumVersion = 2_147_483_647;
@@ -25,8 +26,10 @@ type StoredTeamNote = typeof teamNote.$inferSelect;
 export type CreateTeamNoteInput = z.infer<typeof createTeamNoteSchema>;
 export type UpdateTeamNoteInput = z.infer<typeof updateTeamNoteSchema>;
 export type DeleteTeamNoteInput = z.infer<typeof deleteTeamNoteSchema>;
-export type TeamNote = Omit<StoredTeamNote, "repositoryId" | "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
-export type TeamNoteList = { status: "ready"; notes: TeamNote[]; viewerId: string; canManage: boolean; truncated: boolean };
+export type TeamNote = Omit<StoredTeamNote, "repositoryId" | "connectionEpoch" | "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
+export type TeamNoteList = {
+  status: "ready"; notes: TeamNote[]; viewerId: string; canManage: boolean; workspaceRole?: WorkspaceRole; truncated: boolean;
+};
 export type TeamNoteConflict = {
   status: "conflict";
   reason: "version";
@@ -45,7 +48,7 @@ function reject(status: ErrorResult["status"], message: string): ErrorResult {
 
 const unavailableRepository = () => reject("unavailable", "This repository is unavailable.");
 const unavailableNote = () => reject("unavailable", "This note is unavailable.");
-const forbiddenNoteChange = () => reject("forbidden", "Only the creator or a repository coordinator may change this note.");
+const forbiddenNoteChange = () => reject("forbidden", "You do not have permission to change this note.");
 
 function invalidInput(error: z.ZodError) {
   const issue = error.issues[0];
@@ -61,25 +64,33 @@ function conflict(note: StoredTeamNote, attempted: TeamNoteConflict["attempted"]
   return { status: "conflict", reason: "version", note: serializeNote(note), attempted };
 }
 
-function noteScope(scope: FixtureRepositoryScope, id: string) {
-  return and(eq(teamNote.repositoryId, scope.repositoryId), eq(teamNote.id, id));
+function noteScope(scope: TeamScope, id?: string) {
+  return and(eq(teamNote.repositoryId, scope.repositoryId), eq(teamNote.connectionEpoch, scope.connectionEpoch),
+    id ? eq(teamNote.id, id) : undefined);
+}
+
+function mayChange(scope: TeamScope, note: StoredTeamNote, action: "edit-note" | "delete-note") {
+  const own = note.creatorId === scope.userId;
+  return scope.role ? canInWorkspace(scope.role, action, { own }) : scope.canWrite || own;
 }
 
 export async function listTeamNotes(headers: Headers, repositoryId: string): Promise<TeamNoteList | ErrorResult> {
-  return await withFixtureRepositoryAccess<TeamNoteList>(headers, repositoryId, async (scope) => {
-    const rows = await scope.tx.select().from(teamNote).where(eq(teamNote.repositoryId, scope.repositoryId))
+  return await withTeamAccess<TeamNoteList | ErrorResult>(headers, repositoryId, async (scope) => {
+    if (scope.role && !canInWorkspace(scope.role, "read-shared")) return unavailableRepository();
+    const rows = await scope.tx.select().from(teamNote).where(noteScope(scope))
       .orderBy(desc(teamNote.updatedAt), asc(teamNote.id)).limit(listLimit + 1);
     return { status: "ready", notes: rows.slice(0, listLimit).map(serializeNote), viewerId: scope.userId,
-      canManage: scope.canWrite, truncated: rows.length > listLimit };
+      canManage: scope.canWrite, ...(scope.role && { workspaceRole: scope.role }), truncated: rows.length > listLimit };
   }) ?? unavailableRepository();
 }
 
 export async function createTeamNote(headers: Headers, repositoryId: string, input: unknown): Promise<CreateResult> {
   const parsed = createTeamNoteSchema.safeParse(input);
   if (!parsed.success) return invalidInput(parsed.error);
-  return await withFixtureRepositoryAccess<CreateResult>(headers, repositoryId, async (scope) => {
+  return await withTeamAccess<CreateResult>(headers, repositoryId, async (scope) => {
+    if (scope.role && !canInWorkspace(scope.role, "create-note")) return reject("forbidden", "You cannot create team notes.");
     const [created] = await scope.tx.insert(teamNote).values({
-      id: randomUUID(), repositoryId: scope.repositoryId, creatorId: scope.userId,
+      id: randomUUID(), repositoryId: scope.repositoryId, connectionEpoch: scope.connectionEpoch, creatorId: scope.userId,
       title: parsed.data.title.trim(), content: parsed.data.content,
     }).returning();
     if (!created) throw new Error("The team note could not be stored.");
@@ -92,12 +103,12 @@ export async function updateTeamNote(headers: Headers, repositoryId: string, id:
   const parsed = updateTeamNoteSchema.safeParse(input);
   if (!parsed.success) return invalidInput(parsed.error);
   const { changes, version } = parsed.data;
-  return await withFixtureRepositoryAccess<UpdateResult>(headers, repositoryId, async (scope) => {
+  return await withTeamAccess<UpdateResult>(headers, repositoryId, async (scope) => {
     const { tx } = scope;
     const filter = noteScope(scope, id);
     const [note] = await tx.select().from(teamNote).where(filter).for("update");
     if (!note) return unavailableNote();
-    if (!scope.canWrite && note.creatorId !== scope.userId) return forbiddenNoteChange();
+    if (!mayChange(scope, note, "edit-note")) return forbiddenNoteChange();
     if (note.version !== version) return conflict(note, parsed.data);
     if (version === maximumVersion) return reject("invalid", "This note reached the revision limit.");
 
@@ -114,12 +125,12 @@ export async function deleteTeamNote(headers: Headers, repositoryId: string, id:
   if (!teamNoteIdSchema.safeParse(id).success) return reject("invalid", "Use a valid note ID.");
   const parsed = deleteTeamNoteSchema.safeParse(input);
   if (!parsed.success) return invalidInput(parsed.error);
-  return await withFixtureRepositoryAccess<DeleteResult>(headers, repositoryId, async (scope) => {
+  return await withTeamAccess<DeleteResult>(headers, repositoryId, async (scope) => {
     const { tx } = scope;
     const filter = noteScope(scope, id);
     const [note] = await tx.select().from(teamNote).where(filter).for("update");
     if (!note) return unavailableNote();
-    if (!scope.canWrite && note.creatorId !== scope.userId) return forbiddenNoteChange();
+    if (!mayChange(scope, note, "delete-note")) return forbiddenNoteChange();
     if (note.version !== parsed.data.version) return conflict(note, parsed.data);
 
     const [deleted] = await tx.delete(teamNote).where(and(filter, eq(teamNote.version, parsed.data.version))).returning({ id: teamNote.id });

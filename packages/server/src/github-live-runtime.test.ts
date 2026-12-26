@@ -20,6 +20,8 @@ import { account, session, user } from "./schema.ts";
 import { migrateLiveDatabase } from "./setup.ts";
 import { getOriginalMemory, getVisualHistory, listAgents, manageAgent } from "./visual-history.ts";
 import { bindGitHubProof, hasGitHubProof } from "./github-session-proof.ts";
+import { createTeamTask, deleteTeamTask, listTeamTasks, updateTeamTask } from "./team-tasks.ts";
+import { createTeamNote, deleteTeamNote, listTeamNotes, updateTeamNote } from "./team-notes.ts";
 
 const connection = { repositoryId: 523611, installationId: 428191 };
 const identity = { id: connection.repositoryId, installationId: connection.installationId, ownerId: 95433,
@@ -47,7 +49,7 @@ function controlledRuntimeAdapter() {
     readPullRequestComparison, publishPullRequestCheck };
 }
 
-type WorkspaceSession = { headers: Headers; token: string; githubId: number };
+type WorkspaceSession = { headers: Headers; token: string; githubId: number; userId: string };
 
 async function proveWorkspaceMembership(adapter: ReturnType<typeof controlledRuntimeAdapter>, owner: WorkspaceSession, reader: WorkspaceSession) {
   const repositoryId = String(connection.repositoryId);
@@ -104,12 +106,56 @@ async function proveWorkspaceMembership(adapter: ReturnType<typeof controlledRun
   expect(await listRepositories(reader.headers)).toMatchObject([{ id: repositoryId, role: "read" }]);
   expect(await changeWorkspaceAccess(reader.headers, repositoryId, { action: "remove", githubId: ownerId })).toEqual(denied);
 
+  // The Manager has only GitHub read access. GitHub write access cannot substitute for a workspace role.
+  const title = "Review the calendar layout";
+  const assignment = { title, assigneeId: owner.userId, deadline: "2028-02-29" };
+  const created = await createTeamTask(reader.headers, repositoryId, assignment);
+  if (created.status !== "created") throw new Error("Manager assignment failed.");
+  const taskId = created.task.id;
+  expect(created.task).toMatchObject({ ...assignment, creatorId: reader.userId });
+  expect(await listTeamTasks(owner.headers, repositoryId, taskId)).toMatchObject({
+    workspaceRole: "owner", tasks: [{ id: taskId, ...assignment }], members: expect.arrayContaining([
+      { id: reader.userId, name: "GitHub user " + githubId, role: "manager" },
+    ]),
+  });
+  const block = { version: 1, changes: { status: "blocked", blocker: "Missing design" } };
+  expect(await updateTeamTask(owner.headers, repositoryId, taskId, block)).toMatchObject({
+    status: "updated", task: { version: 2, ...block.changes },
+  });
+  const reschedule = { version: 1, changes: { deadline: "2028-03-01" } };
+  expect(await updateTeamTask(reader.headers, repositoryId, taskId, reschedule)).toMatchObject({
+    status: "conflict", attempted: reschedule, task: { version: 2, ...block.changes },
+  });
+  const note = { title: "Calendar handoff", content: { schemaVersion: 1, doc: {
+    type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Review the columns." }] }],
+  } } };
+  const saved = await createTeamNote(reader.headers, repositoryId, note);
+  if (saved.status !== "created") throw new Error("Manager note failed.");
+  const noteId = saved.note.id;
+  const rename = { version: 1, changes: { title: "Weekly calendar handoff" } };
+  expect(await updateTeamNote(owner.headers, repositoryId, noteId, rename)).toMatchObject({ status: "updated" });
+  expect(await updateTeamNote(reader.headers, repositoryId, noteId, rename)).toMatchObject({
+    status: "conflict", attempted: rename, note: { version: 2, content: note.content },
+  });
+  readerGrant = null;
+  expect(await listTeamNotes(reader.headers, repositoryId)).toMatchObject({ status: "unavailable" });
+  expect(await listTeamTasks(reader.headers, repositoryId)).toMatchObject({ status: "unavailable" });
+  expect(await createTeamTask(owner.headers, repositoryId, { ...assignment, assigneeId: reader.userId }))
+    .toMatchObject({ status: "invalid" });
+  readerGrant = "admin";
   expect(await changeWorkspaceAccess(owner.headers, repositoryId, { action: "role", githubId, role: "viewer" })).toEqual(ok);
   expect((await readerAccess())?.role).toBe("viewer");
+  expect(await listTeamNotes(reader.headers, repositoryId)).toMatchObject({ workspaceRole: "viewer", notes: [{ id: noteId }] });
+  expect(await createTeamTask(reader.headers, repositoryId, assignment)).toMatchObject({ status: "forbidden" });
+  expect(await updateTeamTask(reader.headers, repositoryId, taskId, { ...reschedule, version: 2 })).toMatchObject({ status: "forbidden" });
+  expect(await deleteTeamTask(reader.headers, repositoryId, taskId, { version: 2 })).toMatchObject({ status: "forbidden" });
+  expect(await deleteTeamNote(reader.headers, repositoryId, noteId, { version: 2 })).toMatchObject({ status: "forbidden" });
   expect(await changeWorkspaceAccess(reader.headers, repositoryId, { action: "role", githubId, role: "manager" })).toEqual(denied);
   expect(await changeWorkspaceAccess(owner.headers, repositoryId, { action: "remove", githubId })).toEqual(ok);
   readerGrant = "admin";
   expect(await readerAccess()).toBeNull();
+  expect(await listTeamTasks(reader.headers, repositoryId, taskId)).toMatchObject({ status: "unavailable" });
+  expect(await listTeamNotes(reader.headers, repositoryId)).toMatchObject({ status: "unavailable" });
   expect(await listRepositories(reader.headers)).toEqual([]);
   expect(await connectGitHubRepository(reader.headers, connection)).toEqual(denied);
   expect(await accept(offer!.id)).toEqual(denied);
@@ -123,6 +169,20 @@ async function proveWorkspaceMembership(adapter: ReturnType<typeof controlledRun
   const [fresh] = await pending();
   expect(await accept(fresh!.id)).toEqual(ok);
   expect((await readerAccess())?.role).toBe("member");
+  const own = await createTeamTask(reader.headers, repositoryId, { title, assigneeId: null });
+  if (own.status !== "created") throw new Error("Member task failed.");
+  expect(own.task.assigneeId).toBeNull();
+  const claim = { version: 1, changes: { assigneeId: reader.userId } };
+  expect(await updateTeamTask(reader.headers, repositoryId, own.task.id, { ...claim, changes: {
+    ...claim.changes, status: "done",
+  } })).toMatchObject({ status: "forbidden" });
+  expect(await updateTeamTask(reader.headers, repositoryId, own.task.id, claim)).toMatchObject({ status: "updated" });
+  expect(await updateTeamTask(reader.headers, repositoryId, own.task.id, { ...block, version: 2 }))
+    .toMatchObject({ status: "updated", task: { version: 3, ...block.changes } });
+  expect(await deleteTeamTask(reader.headers, repositoryId, own.task.id, { version: 3 })).toMatchObject({ status: "forbidden" });
+  expect(await deleteTeamTask(owner.headers, repositoryId, own.task.id, { version: 3 })).toMatchObject({ status: "deleted" });
+  expect(await deleteTeamTask(owner.headers, repositoryId, taskId, { version: 2 })).toMatchObject({ status: "deleted" });
+  expect(await deleteTeamNote(owner.headers, repositoryId, noteId, { version: 2 })).toMatchObject({ status: "deleted" });
 
   const transfer = () => changeWorkspaceAccess(owner.headers, repositoryId, { action: "transfer", githubId });
   expect(await transfer()).toEqual(denied);
