@@ -47,6 +47,8 @@ An explicit connection revalidates current user access before any local write. T
 
 ## Consequences
 
+In email review, Get started and Sign in both request codes. A new address creates an account on successful verification. The repository page shows the session address and an empty state with sign-out. Requesting another code replaces the previous message. GitHub-only configurations keep the existing OAuth flow.
+
 Dedicated PostgreSQL tests covered cookie flags, session persistence, cross-repository denial, access revocation, and setup preservation of revoked grants. The live adapter and authorization on later product surfaces are tracked in [the acceptance ledger](../../runs/ACCEPTANCE.md).
 
 Controlled Better Auth HTTP and refresh tests cover valid and rejected state binding, encrypted storage, credential expiry, rotation, and disabled browser token endpoints. External OAuth consent, setup proposal publication, and indexed live workspace use have separate evidence.

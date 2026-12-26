@@ -22,7 +22,7 @@ Every workspace participant must have a linked GitHub identity with current read
 
 An unlinked user may manage their account. An invited artist without GitHub read access cannot join the workspace, read shared tasks or converse there. Losing read access must also prevent disclosure through notifications, existing connections and asset links. Real accounts must never see or authenticate as test personas.
 
-These are release requirements. Email authentication, linking, independent roles and invitation flows still need implementation and verification. Fixture access remains limited to isolated local testing.
+Email authentication is available for local account review. Linking, independent roles and invitation flows still need implementation and verification. Fixture access remains limited to isolated local testing.
 
 ## Affected files
 

@@ -52,6 +52,7 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 
 | Area | Evidence class | Result |
 | --- | --- | --- |
+| Account entry UI | Local application | The entry surface and login tests passed 19 cases in three suites after clarifying local capture. Both routes start with an empty account. A GitHub-only configuration retains its provider button. |
 | Email authentication | Controlled handlers and UI | Vitest for server `email-auth`, `config`, `review-mail`, web `api`, `entry-surfaces` and `login` passed 208 tests in 19 suites including signup, returning sign-in, delivery failure, replay, origin, size limits and fixture isolation. Six viewer tests used an ephemeral loopback listener and mocked HTTPS client. |
 | Source entry isolation | Source GitHub | [PR #33](https://github.com/paddybanerjee09/nutshell/pull/33) passed the [trusted validator](https://github.com/paddybanerjee09/nutshell/actions/runs/51869614955) at `0117b7b`, merged at `8ab59c8`, and returned to idle revision 170 at `361db02` on main. |
 | Account proposal | Isolated design review | Playwright Firefox traversed the offline entry, sample email verification, empty account, explicit identity link, simulated App installation and repository confirmation by keyboard at 1280×800 and 390×844. The supplied 567px logo loaded and each step fit the viewport width. The owner approved the flow and one-time codes. This exercised no account service or product GitHub connection. |

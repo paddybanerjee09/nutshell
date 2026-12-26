@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import RepositorySelection from "./app/page";
@@ -8,7 +9,7 @@ import HomePage from "./page";
 
 type Repository = { id: string; name: string; description: string; role?: string };
 const { loadConfig, listRepositories, readRepository, readGitHubWorkspace, fixtureOnboarding, fixtureSnapshot, session } = vi.hoisted(() => ({
-  loadConfig: vi.fn<() => { mode: "local-alpha" | "live" }>(),
+  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; reviewMail?: object }>(),
   listRepositories: vi.fn<() => Promise<Repository[] | null>>(),
   readRepository: vi.fn<() => Promise<Repository | null>>(),
   readGitHubWorkspace: vi.fn(),
@@ -27,7 +28,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => { throw new Error("redirect " + url); },
   useRouter: () => ({ push: vi.fn() }),
 }));
-vi.mock("./brand", () => ({ BrandArtwork: () => null, SiteHeader: () => null }));
+vi.mock("./brand", () => ({ BrandArtwork: () => null, SiteHeader: ({ children }: { children?: ReactNode }) => children }));
 vi.mock("./marketing-preview", () => ({ MarketingPreview: () => <span>Fixture preview</span> }));
 vi.mock("./app/repos/[repositoryId]/workspace/workspace-shell", () => ({ WorkspaceShell: ({ data }: {
   data: { provider: string; canEdit: boolean; status: string; revision: string };
@@ -66,6 +67,7 @@ describe("mode-specific entry surfaces", () => {
     const live = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ github: "unavailable" }) }));
     expect(live).toContain("Continue with GitHub");
     expect(live).toContain("Couldn’t sign in with GitHub");
+    expect(live).not.toContain("Continue with email");
     expect(live).not.toMatch(/Local fixture identities|Coordinator|Other repository user/u);
 
     loadConfig.mockReturnValue({ mode: "local-alpha" });
@@ -77,6 +79,40 @@ describe("mode-specific entry surfaces", () => {
     const unavailable = renderToStaticMarkup(await LoginPage({ searchParams }));
     expect(unavailable).toContain("Sign-in is unavailable.");
     expect(unavailable).not.toMatch(/private configuration error|Local fixture identities|Continue with GitHub/u);
+  });
+
+  it("separates new and returning email entry without exposing personas or disconnected providers", async () => {
+    loadConfig.mockReturnValue({ mode: "live", reviewMail: {} });
+    const home = renderToStaticMarkup(await HomePage());
+    expect(home).toContain('href="/login?intent=signup">Get started');
+    expect(home).toContain('href="/login">Sign in');
+    const signup = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ intent: "signup" }) }));
+    const login = renderToStaticMarkup(await LoginPage({ searchParams }));
+    expect(signup).toContain("Create your account");
+    expect(signup).toContain('href="/login">Sign in');
+    expect(login).toContain("Sign in to Nutshell");
+    expect(login).toContain('href="/login?intent=signup">Create account');
+    for (const view of [signup, login]) {
+      expect(view).toContain("Continue with email");
+      expect(view).toContain("If the address is new, Nutshell creates a review account.");
+      expect(view).toContain("one-time code from the local mail viewer");
+      expect(view).not.toMatch(/Continue with GitHub|Local fixture identities|Coordinator/u);
+    }
+    expect(home).not.toMatch(/Fixture preview|Open local alpha/u);
+  });
+
+  it("requires a session for the empty email account and never discovers or lists repositories", async () => {
+    loadConfig.mockReturnValue({ mode: "live", reviewMail: {} });
+    session.mockResolvedValueOnce(null);
+    await expect(RepositorySelection()).rejects.toThrow("redirect /login");
+    session.mockResolvedValueOnce({ user: { email: "owner@example.test" } });
+    const account = renderToStaticMarkup(await RepositorySelection());
+    expect(account).toContain("owner@example.test");
+    expect(account).toContain("Sign out");
+    expect(account).toContain("No repositories yet");
+    expect(account).toContain("GitHub is not configured");
+    expect(account).not.toMatch(/Find GitHub repositories|Connect GitHub repository|Reconnect GitHub|Available repositories/u);
+    expect(listRepositories).not.toHaveBeenCalled();
   });
 
   it("provides a safe live reconnect action and shows only an authorized repository role", async () => {

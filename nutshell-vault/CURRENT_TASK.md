@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: rc-email-accounts
 task_state: in_progress
-task_revision: 173
+task_revision: 174
 repository_id: 1467144605
 branch: feature/rc-email-accounts
 base_branch: main
@@ -28,7 +28,7 @@ The lead owns configuration, runtime integration, local HTTPS startup, memory an
 
 ## Consequences
 
-Draft PR #34 is open. The email handler, viewer, configuration, API and entry checks passed locally (208). Next, verify the optimized UI through HTTPS, the mail worker and isolated PostgreSQL. No product App credentials or external delivery.
+Draft PR #34 is open. Local email handler, UI and API tests passed. Firefox completed desktop signup and narrow returning sign-in with the PostgreSQL and mail launcher in the integration checkout. Next, verify backup, startup and shutdown, and finish source checks. No product App credentials or external delivery.
 
 ## Affected files
 
