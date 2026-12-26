@@ -33,7 +33,18 @@ export async function verifyAccountBackup(directory: string, visual = false): Pr
           AND c.payload->'evidence' @> jsonb_build_array(i.evidence)
         WHERE c.repository_id = 8123 AND c.id IN ('agenda','columns') AND c.source_digest = i.evidence->>'source_digest')
       AND (SELECT count(*) = 1 AND bool_and(role = 'owner') FROM public.repository_membership
-        WHERE repository_id = 8123 AND active)` : `
+        WHERE repository_id = 8123 AND active)
+      AND (SELECT count(*) = 1 AND bool_and(role = 'owner' AND github_id = '7103') FROM public.repository_membership
+        WHERE repository_id = 8321 AND active)
+      AND (SELECT count(*) = 2 AND count(DISTINCT repository_id) = 2 FROM public.chat_room
+        WHERE repository_id IN (8123,8321) AND kind = 'board')
+      AND (SELECT count(*) = 2 AND count(DISTINCT repository_id) = 2 AND bool_and(closed)
+        FROM public.chat_room WHERE repository_id IN (8123,8321) AND kind = 'direct')
+      AND (SELECT count(*) = 1 AND bool_and(closed) FROM public.chat_room
+        WHERE repository_id = 8123 AND kind = 'group')
+      AND NOT EXISTS (SELECT FROM public.chat_participant p JOIN public.chat_room r ON r.id = p.room_id WHERE r.closed)
+      AND (SELECT count(*) = 7 AND count(m.body) = 7 FROM public.chat_message m
+        JOIN public.chat_room r ON r.id = m.room_id WHERE r.repository_id IN (8123,8321))` : `
       count(*) = 1 AND bool_and(email_verified AND email <> '')
       AND NOT EXISTS (SELECT FROM public.auth_account)
       AND NOT EXISTS (SELECT FROM public.auth_session)

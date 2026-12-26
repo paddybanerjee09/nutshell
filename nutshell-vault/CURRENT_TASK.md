@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: repository-messaging
-task_state: pr_open
-task_revision: 211
+task_state: ready_for_review
+task_revision: 212
 repository_id: 1467144605
 branch: feature/repository-messaging
 base_branch: main
@@ -28,7 +28,7 @@ Use plain text, participant-only direct messages and explicit group invitations.
 
 ## Consequences
 
-PR #42 adds the contract, membership lifecycle and one shared board per connection. The migration, contract, policy and connected access checks passed 21 tests. Integrate scoped reads and writes, then verify real browser privacy, narrow layouts, removal and recovery with controlled identities.
+PR #42 implements the board, direct conversations and private groups. Passed 22 focused service and boundary tests, 27 UI tests, lint, types, vault, optimized build and the installed CLI and three-account Firefox journey with backup restore. Only controlled GitHub identities were used. Verify the final head and trusted status, then confirm merge and guarded cleanup.
 
 ## Affected files
 
