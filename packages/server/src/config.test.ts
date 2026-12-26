@@ -79,6 +79,24 @@ describe("local runtime configuration", () => {
 });
 
 describe("configured GitHub App runtime", () => {
+  it("isolates local account review from normal GitHub mode, hosted origins and fixture data", () => {
+    const review = {
+      NUTSHELL_MODE: "live", NUTSHELL_DEPLOYMENT: "local", NUTSHELL_ORIGIN: "https://127.0.0.1:3443",
+      NUTSHELL_ACCOUNT_REVIEW: "1", DATABASE_URL: "postgresql://test@127.0.0.1:55440/nutshell_account_review",
+      BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET, NUTSHELL_REVIEW_CAPTURE_KEY: "s".repeat(43),
+    };
+    expect(() => loadConfig(review)).toThrow(/TLS certificate/u);
+    expect(() => loadConfig({ ...review, NUTSHELL_REVIEW_CAPTURE_KEY: review.BETTER_AUTH_SECRET })).toThrow(/capture key/u);
+    for (const change of [{ GITHUB_APP_ID: "123" }, { NUTSHELL_DEPLOYMENT: "hosted" },
+      { NUTSHELL_ORIGIN: "https://external.example" }, { DATABASE_URL: liveEnv.DATABASE_URL },
+      { DATABASE_URL: review.DATABASE_URL + "?host=other" }]) {
+      expect(() => loadConfig({ ...review, ...change })).toThrow(/dedicated loopback/u);
+    }
+    expect(() => loadConfig({ ...liveEnv, DATABASE_URL: review.DATABASE_URL })).toThrow(/review database/u);
+    expect(() => loadConfig({ ...env, NUTSHELL_ACCOUNT_REVIEW: "1" })).toThrow(/real-account/u);
+    expect(() => loadConfig({ ...review, DATABASE_URL: env.DATABASE_URL })).toThrow(/separate/u);
+  });
+
   it("accepts explicit HTTPS and named PostgreSQL settings without alpha-only data", () => {
     expect(loadConfig({ ...liveEnv, TEST_DATABASE_URL: env.TEST_DATABASE_URL, NUTSHELL_WEBHOOK_SECRET: "unused" })).toEqual({
       mode: "live", deployment: "hosted", origin: liveEnv.NUTSHELL_ORIGIN, databaseUrl: liveEnv.DATABASE_URL,

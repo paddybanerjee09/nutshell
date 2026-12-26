@@ -142,7 +142,7 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return outcome("unavailable", 503);
   }
-  const secret = config.mode === "live" ? config.githubApp.webhookSecret : config.webhookSecret;
+  const secret = config.mode === "live" ? config.githubApp?.webhookSecret : config.webhookSecret;
   if (!secret || (config.mode === "local-alpha" && config.deployment !== "local")) {
     return outcome("unavailable", 404);
   }

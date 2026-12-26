@@ -5,12 +5,12 @@ status: active
 tags: [control, task, pull-requests]
 task_id: rc-email-accounts
 task_state: in_progress
-task_revision: 172
+task_revision: 173
 repository_id: 1467144605
 branch: feature/rc-email-accounts
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 34
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/34
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ The lead owns configuration, runtime integration, local HTTPS startup, memory an
 
 ## Consequences
 
-Preflight passed on the clean base after PR #33. Six local viewer tests passed. Next, open the draft, integrate the email handler and UI, then exercise private HTTPS with a separate PostgreSQL cluster. Product App credentials and external delivery remain unavailable.
+Draft PR #34 is open. The email handler, viewer, configuration, API and entry checks passed locally (208). Next, verify the optimized UI through HTTPS, the mail worker and isolated PostgreSQL. No product App credentials or external delivery.
 
 ## Affected files
 

@@ -9,6 +9,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { z } from "zod";
 import { loadConfig } from "./config.ts";
+import { createEmailAuthOptions } from "./email-auth.ts";
+import { sendReviewCode } from "./review-mail.ts";
 import {
   createGitHubAppAdapter, createGitHubAppAuthOptions, createGitHubAppDrizzleTokenStore, createGitHubAppUserTokens,
 } from "./github-app.ts";
@@ -64,8 +66,11 @@ function createRuntime() {
   pool.on("error", () => console.error("An idle Nutshell database connection failed."));
   const db = drizzle(pool);
   const database = drizzleAdapter(db, { provider: "pg", schema: { user, session, account, verification } });
+  const app = config.mode === "live" ? config.githubApp : undefined;
   const auth = config.mode === "live"
-    ? betterAuth(createGitHubAppAuthOptions({ origin: config.origin, authSecret: config.authSecret, app: config.githubApp }, { database }))
+    ? betterAuth(config.reviewMail
+      ? createEmailAuthOptions(config, { database, sendCode: (email, otp) => sendReviewCode(config.reviewMail, email, otp) })
+      : createGitHubAppAuthOptions({ origin: config.origin, authSecret: config.authSecret, app: config.githubApp }, { database }))
     : betterAuth({
       database,
       baseURL: config.origin,
@@ -79,14 +84,14 @@ function createRuntime() {
       session: { cookieCache: { enabled: false } },
       plugins: [localPersonaPlugin(config.origin)],
     });
-  const githubAdapter = config.mode === "live" ? createGitHubAppAdapter(config.githubApp) : undefined;
-  const github = config.mode === "live" && githubAdapter ? {
+  const githubAdapter = app ? createGitHubAppAdapter(app) : undefined;
+  const github = app && githubAdapter ? {
     repository: githubAdapter.repository,
     setup: githubAdapter.setup,
     async getAccessToken(userId: string) {
       const { secretConfig } = await auth.$context;
       return createGitHubAppUserTokens({
-        app: config.githubApp,
+        app,
         store: createGitHubAppDrizzleTokenStore(db),
         encryptionKey: secretConfig,
       }).getAccessToken(userId);
