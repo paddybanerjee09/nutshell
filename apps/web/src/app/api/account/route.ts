@@ -2,6 +2,7 @@ import { accountCommandSchema, type AccountControls, type AccountResult } from "
 import { loadConfig } from "@nutshell/server/config";
 import { updateAccountControls } from "@nutshell/server/runtime";
 import { emailEnabled } from "../../entry-mode";
+import { privateOriginDenial } from "../visual-response";
 import { readBoundedBody } from "../request-body";
 
 export const runtime = "nodejs";
@@ -37,11 +38,7 @@ export async function POST(request: Request): Promise<Response> {
     const config = loadConfig();
     if (!emailEnabled(config)) return reply({ status: "unavailable" }, 404);
     const url = new URL(request.url);
-    const site = request.headers.get("sec-fetch-site");
-    if (request.headers.get("origin") !== config.origin ||
-        !/^[a-zA-Z0-9_-]{43}$/u.test(request.headers.get("x-nutshell-session") ?? "") ||
-        (request.headers.get("host") ?? url.host) !== new URL(config.origin).host ||
-        (site !== null && site !== "same-origin")) return reply({ status: "denied" });
+    if (privateOriginDenial(request, config.origin, true)) return reply({ status: "denied" });
     if (url.search) return reply({ status: "invalid" });
     if (request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
       return reply({ status: "invalid" }, 415);

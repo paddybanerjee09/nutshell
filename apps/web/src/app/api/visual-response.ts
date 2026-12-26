@@ -23,11 +23,15 @@ export function privateJson(value: unknown) {
 export function collaborationDenial(request: Request, repositoryId: string, write = false) {
   const origin = linkedOrigin();
   if (!origin || !workspaceRequestSchema.shape.repositoryId.safeParse(repositoryId).success) return privateFailure();
+  return privateOriginDenial(request, origin, write);
+}
+
+export function privateOriginDenial(request: Request, origin: string, write: boolean) {
   const from = request.headers.get("origin");
   const site = request.headers.get("sec-fetch-site");
   if ((request.headers.get("host") ?? new URL(request.url).host) !== new URL(origin).host ||
       ((write || from !== null) && from !== origin) ||
-      (site && site !== "same-origin" && (write || site !== "none")) ||
+      (site !== null && site !== "same-origin" && (write || site !== "none")) ||
       (write && !/^[A-Za-z0-9_-]{43}$/u.test(request.headers.get("x-nutshell-session") ?? ""))) return privateFailure(403);
   return null;
 }
