@@ -4,13 +4,13 @@ date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
 task_id: account-landing
-task_state: in_progress
-task_revision: 183
+task_state: pr_open
+task_revision: 184
 repository_id: 1467144605
 branch: feature/account-landing
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 36
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/36
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Use public product documentation for the interactive guide. Keep example project
 
 ## Consequences
 
-PR #35 and its cleanup were verified on main. The source preflight passed and the feature branch exists. Baseline HTTPS checks passed. Implement the landing page and open a draft PR after the first verified commit.
+Draft PR #36 is open. The signed-out guide, About and account actions are implemented. The focused suites passed 67 tests, with web type checking, changed-file lint and vault validation. Verify the optimized build at desktop and narrow sizes, check account links and record the tested head before review.
 
 ## Affected files
 
