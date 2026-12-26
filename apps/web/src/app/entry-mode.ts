@@ -1,4 +1,4 @@
-import { loadConfig } from "@nutshell/server/config";
+import { loadConfig, type RuntimeConfig } from "@nutshell/server/config";
 
 export function entryMode(): "local-alpha" | "live" | "unavailable" {
   try {
@@ -8,12 +8,20 @@ export function entryMode(): "local-alpha" | "live" | "unavailable" {
   }
 }
 
+export function emailEnabled(config: RuntimeConfig) {
+  return config.mode === "live" && Boolean(config.reviewMail || config.smtp);
+}
+
 export function accountEntry() {
   try {
     const config = loadConfig();
-    const email = config.mode === "live" && Boolean(config.reviewMail);
-    return { email, github: config.mode === "live" && (!email || Boolean(config.githubApp)) };
+    const email = emailEnabled(config);
+    return {
+      email,
+      externalMail: config.mode === "live" && Boolean(config.smtp),
+      github: config.mode === "live" && (!email || Boolean(config.githubApp)),
+    };
   } catch {
-    return { email: false, github: false };
+    return { email: false, externalMail: false, github: false };
   }
 }

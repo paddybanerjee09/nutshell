@@ -7,7 +7,7 @@ export const taskLabels: Record<TaskEventKind, string> = {
   "due-soon": "Task due tomorrow", overdue: "Task overdue", blocked: "Blocker updated",
   status: "Task status changed", completed: "Task completed", deleted: "Task deleted",
 };
-export const mailStates = ["queued", "captured", "failed", "cancelled", "off", "unverified"] as const;
+export const mailStates = ["queued", "captured", "accepted", "failed", "cancelled", "off", "unverified"] as const;
 export const notificationCursorSchema = z.string().regex(/^[A-Za-z0-9_-]{1,150}$/u);
 export const notificationCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("read"), id: z.uuid() }),

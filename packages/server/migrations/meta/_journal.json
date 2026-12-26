@@ -183,6 +183,13 @@
       "when": 1795651200025,
       "tag": "0025_repository_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795651200026,
+      "tag": "0026_mail_acceptance",
+      "breakpoints": true
     }
   ]
 }

@@ -22,7 +22,7 @@ export async function requestAccount(command: AccountCommand, sessionRef: string
 
 const success = {
   profile: "Profile saved.",
-  "send-code": "A new code is ready in the local mail viewer.",
+  "send-code": "Use the latest verification code.",
   "verify-email": "Email verified.",
   unlink: "GitHub unlinked.",
   "revoke-session": "Session signed out.",

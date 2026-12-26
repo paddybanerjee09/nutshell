@@ -6,7 +6,6 @@ import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const execute = promisify(execFile);
-const database = "nutshell_account_review";
 const role = "nutshell_review";
 const host = "127.0.0.1";
 const portable = resolve(".local/postgres-18.7/pgsql/bin");
@@ -41,12 +40,14 @@ async function run(tool: "initdb" | "pg_ctl" | "createdb" | "psql" | "pg_dump" |
   }
 }
 
-export async function startAccountPostgres(directory: string, port: 55440 | 55441): Promise<{
+export async function startAccountPostgres(directory: string, port: 55440 | 55441 | 55442): Promise<{
   url: string; stop: () => Promise<void>;
 }> {
   const name = basename(directory);
+  const database = port === 55442 ? "nutshell_provider_review" : "nutshell_account_review";
   if (dirname(directory) !== resolve(".local") || !lstatSync(directory).isDirectory() ||
-      !(port === 55440 && name === "account-review" || port === 55441 && /^verify-[\w-]+$/u.test(name))) {
+      !(port === 55440 && name === "account-review" || port === 55441 && /^verify-[\w-]+$/u.test(name) ||
+        port === 55442 && name === "provider-review")) {
     throw new Error("Use a dedicated account review directory and its matching port.");
   }
   const data = join(directory, "pgdata");

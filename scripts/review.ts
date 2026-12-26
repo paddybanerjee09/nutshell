@@ -2,6 +2,7 @@ import { execFileSync, fork, type ChildProcess } from "node:child_process";
 import { createPrivateKey, generateKeyPairSync, randomBytes, X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:https";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseEnv } from "node:util";
@@ -10,6 +11,8 @@ import { loadConfig } from "@nutshell/server/config";
 import { migrateLiveDatabase } from "@nutshell/server/setup";
 import { startAccountPostgres } from "./account-postgres.ts";
 import { reviewHealth, startReviewHealth } from "./review-health.ts";
+import { checkedProviders, providerDirectory } from "./provider-settings.ts";
+import { setupHandler, setupOrigin, type VerifiedProviders } from "./provider-setup.ts";
 
 const local = resolve(".local");
 const lock = join(local, "account-review.lock");
@@ -84,7 +87,7 @@ function checkBuild(build: boolean) {
   if (files.config?.env?.NUTSHELL_WEB_TARGET !== "live") throw new Error();
 }
 
-async function run() {
+async function run(providers?: VerifiedProviders, ready?: () => void) {
   const id = randomKey();
   const shutdown = new AbortController();
   const stopFile = stopPath(id);
@@ -155,16 +158,18 @@ async function run() {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     if (!lstatSync(directory).isDirectory()) throw new Error();
     const cert = certificate(directory);
-    const viewerKey = secret(directory, "viewer-key.txt");
-    const authSecret = secret(directory, "session-secret");
+    const data = providers ? providerDirectory() : directory;
+    const viewerKey = providers ? "" : secret(directory, "viewer-key.txt");
+    const authSecret = secret(data, "session-secret");
     if (viewerKey === authSecret) throw new Error();
     phase = "private provider selection";
-    const github = linkedSettings(directory);
+    const github = providers ?? linkedSettings(directory);
     phase = "dedicated PostgreSQL startup";
     console.log("Starting isolated PostgreSQL…");
-    db = await startAccountPostgres(directory, verifier ? 55441 : 55440);
+    db = await startAccountPostgres(data, providers ? 55442 : verifier ? 55441 : 55440);
     const common = {
-      ...environment, NODE_ENV: "production", NUTSHELL_REVIEW_DIRECTORY: directory, NUTSHELL_REVIEW_CAPTURE_KEY: randomKey(),
+      ...environment, NODE_ENV: "production", NUTSHELL_REVIEW_DIRECTORY: directory,
+      ...providers ? {} : { NUTSHELL_REVIEW_CAPTURE_KEY: randomKey() },
     };
     const web = {
       ...common, ...github, NEXT_TELEMETRY_DISABLED: "1", NUTSHELL_ACCOUNT_REVIEW: "1", NUTSHELL_MODE: "live",
@@ -175,10 +180,13 @@ async function run() {
     const config = loadConfig(web);
     await migrateLiveDatabase(config.databaseUrl);
     if (config.mode !== "live") throw new Error();
-    monitor = startReviewHealth(directory, id, Boolean(config.githubApp));
-    phase = "mail worker on port 3444";
-    console.log("Starting the local mail worker and HTTPS server…");
-    await launch("apps/worker/src/review.ts", [], common);
+    if (!!providers !== !!config.smtp) throw new Error();
+    monitor = startReviewHealth(directory, id, Boolean(config.githubApp), !!providers);
+    if (!providers) {
+      phase = "mail worker on port 3444";
+      console.log("Starting the local mail worker and HTTPS server…");
+      await launch("apps/worker/src/review.ts", [], common);
+    }
     let sync: ChildProcess | undefined;
     if (config.githubApp) {
       phase = "connected repository sync worker";
@@ -192,7 +200,7 @@ async function run() {
       do {
         shutdown.signal.throwIfAborted();
         const status = await reviewHealth(directory);
-        if (status.web === "ready" && status.database === "ready" && status.mail === "ready" &&
+        if (status.web === "ready" && status.database === "ready" && status.mail === (providers ? "smtp-configured" : "ready") &&
           status.worker === (sync ? "ready" : "disabled")) return;
         await delay(750, undefined, { signal: shutdown.signal });
       } while (Date.now() < deadline);
@@ -239,9 +247,11 @@ async function run() {
       console.log("Restored the account backup to a new database and checked account and repository counts.");
     } else {
       phase = "review service operation";
-      console.log("Open https://127.0.0.1:3443 and https://127.0.0.1:3444 in separate browser profiles.");
+      ready?.();
+      console.log(providers ? "Open https://127.0.0.1:3443 for GitHub and external mail. Local capture is off."
+        : "Open https://127.0.0.1:3443 and https://127.0.0.1:3444 in separate browser profiles.");
       console.log("Local certificate SHA-256 fingerprint", new X509Certificate(cert).fingerprint256);
-      console.log("Keep .local/account-review/viewer-key.txt private. Run pnpm review:stop to stop.");
+      console.log("Run pnpm review:stop to stop.");
       if (!shutdown.signal.aborted) await once(shutdown.signal, "abort");
     }
     if (failed) throw new Error();
@@ -265,10 +275,11 @@ async function run() {
   }
 }
 
-async function requestStop() {
+async function requestStop(expected?: string) {
   phase = "stopping the matching local review";
   if (!existsSync(lock)) return;
   const current = read(lock);
+  if (expected && expected !== current) throw new Error();
   const stopFile = stopPath(current);
   if (!existsSync(stopFile)) writeFileSync(stopFile, current, options);
   for (let i = 0; i < 90; i++) {
@@ -278,12 +289,47 @@ async function requestStop() {
   throw new Error();
 }
 
+async function setup() {
+  phase = "private provider setup";
+  const data = providerDirectory();
+  const directory = join(local, "account-review");
+  if (!lstatSync(directory).isDirectory()) throw new Error();
+  const cert = certificate(directory);
+  const key = readFileSync(join(directory, "key.pem"));
+  const setupKey = secret(data, "setup-key.txt");
+  const server = createServer({ cert, key, requestTimeout: 15_000, headersTimeout: 10_000 },
+    setupHandler(setupKey, async (settings, ready) => {
+      if (existsSync(lock)) {
+        const id = read(lock);
+        const current = await reviewHealth();
+        // Never interrupt a running verification, linked app or unknown process.
+        if (current.worker !== "disabled" || current.web !== "ready" || current.mail !== "ready") throw new Error();
+        await requestStop(id);
+      }
+      await run(settings, () => {
+        ready();
+        setTimeout(() => server.close(), 120_000).unref();
+      });
+      server.close();
+    }));
+  server.listen(3445, "127.0.0.1");
+  await once(server, "listening");
+  console.log("Private GitHub and email setup at " + setupOrigin + "/");
+  console.log("Unlock locally with .local/provider-review/setup-key.txt. Never share this key.");
+  await once(server, "close");
+}
+
 try {
-  if (process.argv[2] === "stop") await requestStop();
+  if (process.argv.length === 3 && process.argv[2] === "setup") await setup();
+  else if (process.argv.length === 3 && process.argv[2] === "--providers") {
+    phase = "GitHub and SMTP connection verification";
+    await run(await checkedProviders());
+  }
+  else if (process.argv[2] === "stop") await requestStop();
   else if (["", "--built", "--github", "verify", "verify --built", "verify-linked", "verify-linked --built",
     "verify-work", "verify-work --built", "verify-visual", "verify-visual --built"].includes(process.argv.slice(2).join(" "))) await run();
   else throw new Error();
-  console.log("Nutshell account review stopped.");
+  console.log(process.argv[2] === "setup" ? "Private setup closed." : "Nutshell account review stopped.");
 } catch (error) {
   const detail = error instanceof Error &&
     /^(?:Account review|Controlled revocation review) failed during [A-Za-z -]+\.$/u.test(error.message) ? error.message : "";

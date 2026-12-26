@@ -24,7 +24,7 @@ async function start() {
 
   const config = review ? loadConfig() : loadLocalConfig();
   const url = new URL(config.origin);
-  const ca = config.mode === "live" && config.reviewMail?.ca;
+  const ca = review && config.mode === "live" && (config.smtp ? process.env.NUTSHELL_REVIEW_CERT : config.reviewMail?.ca);
   const directory = process.env.NUTSHELL_REVIEW_DIRECTORY;
   if (review && (!ca || !directory || !process.connected)) throw new Error("Use the private account launcher.");
 

@@ -7,7 +7,24 @@ import { requestEmailSignIn } from "./email-sign-in-request";
 import { GitHubSignIn } from "./github-sign-in";
 import "./email-sign-in.css";
 
-export function EmailSignIn({ signup, github, initialFailure }: { signup: boolean; github: boolean; initialFailure: string | null }) {
+export function CodeHelp({ externalMail }: { externalMail: boolean }) {
+  return <details className="email-viewer-help">
+    <summary>How to find your code</summary>
+    {externalMail ? <p>Look for “Your Nutshell sign-in code” in your inbox or spam folder. If you requested more than one code,
+      use the most recent one. You can change the address below.</p> : <>
+      <p>In a separate browser profile, open the local mail viewer at
+        <code>https://127.0.0.1:3444</code></p>
+      <p>Enter the viewer key from this file in the Nutshell project folder
+        <code>.local/account-review/viewer-key.txt</code></p>
+      <p>Keep the key private. Anyone with it can read every captured code.
+        Copy your latest six-digit code, then choose <strong>Lock inbox</strong>.</p>
+    </>}
+  </details>;
+}
+
+export function EmailSignIn({ signup, github, externalMail, initialFailure }: {
+  signup: boolean; github: boolean; externalMail: boolean; initialFailure: string | null;
+}) {
   const hydrated = useHydrated();
   const hint = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -21,6 +38,8 @@ export function EmailSignIn({ signup, github, initialFailure }: { signup: boolea
   const verifyLabel = signup ? "Verify and create account" : "Sign in";
   const sendLabel = checking ? "Send a new code" : "Send code";
   const sendAction = pending === "send" ? "Sending…" : sendLabel;
+  const inbox = externalMail ? "your inbox" : "the local mail viewer";
+  const resendStatus = externalMail ? "Check your email for a new code." : "A new code is ready in the local mail viewer.";
 
   useEffect(() => {
     field.current?.focus();
@@ -57,7 +76,7 @@ export function EmailSignIn({ signup, github, initialFailure }: { signup: boolea
     <p className="lede">{github ? signup
       ? "Start with email or GitHub. You’ll choose which repositories to connect later."
       : "Use the sign-in method you set up for this account."
-      : "Use a one-time code from the local mail viewer. If the address is new, Nutshell creates your account."}</p>
+      : `Use a one-time code from ${inbox}. If the address is new, Nutshell creates your account.`}</p>
     <div className="sign-in-methods">
       <button className="setup-button email-continue" type="button" disabled={!hydrated} onClick={() => setStep("address")}>
         Continue with email <ArrowRight size={18} strokeWidth={1.5} aria-hidden />
@@ -69,20 +88,13 @@ export function EmailSignIn({ signup, github, initialFailure }: { signup: boolea
   </div>;
 
   return <div className="email-entry">
-    <h1>{checking ? "Check the local mail viewer" : "Continue with email"}</h1>
+    <h1>{checking ? `Check ${inbox}` : "Continue with email"}</h1>
     <p className="lede" id={hint}>{checking
       ? <>Enter the latest code for <bdi>{email}</bdi>. It expires in five minutes.</>
-      : <>This private review saves codes in the local mail viewer. No email leaves this machine.
+      : <>{externalMail ? "Enter an approved email address. We’ll send you a six-digit sign-in code."
+        : "This private review saves codes in the local mail viewer. No email leaves this machine."}
         {github && " If the address is new, Nutshell creates your account."}</>}</p>
-    {checking && <details className="email-viewer-help">
-      <summary>How to find your code</summary>
-      <p>In a separate browser profile, open the local mail viewer at
-        <code>https://127.0.0.1:3444</code></p>
-      <p>Enter the viewer key from this file in the Nutshell project folder
-        <code>.local/account-review/viewer-key.txt</code></p>
-      <p>Keep the key private. Anyone with it can read every captured code.
-        Copy your latest six-digit code, then choose <strong>Lock inbox</strong>.</p>
-    </details>}
+    {checking && <CodeHelp externalMail={externalMail} />}
     <form method="post" onSubmit={(event) => { event.preventDefault(); void submit(checking); }}>
       <label>{checking ? "One-time code" : "Email address"}
         {checking ? <input key="code" ref={field} type="text" autoComplete="one-time-code" inputMode="numeric"
@@ -109,7 +121,7 @@ export function EmailSignIn({ signup, github, initialFailure }: { signup: boolea
       </div>
       {error && <p role="alert">{error}</p>}
       <div role="status">{pending === "verify" ? "Verifying code…" : pending === "send" ? "Sending code…" :
-        resent ? "A new code is ready in the local mail viewer." : ""}</div>
+        resent ? resendStatus : ""}</div>
     </form>
   </div>;
 }

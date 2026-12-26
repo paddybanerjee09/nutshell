@@ -1,5 +1,6 @@
 import { loadConfig } from "@nutshell/server/config";
 import { getAuth } from "@nutshell/server/runtime";
+import { emailEnabled } from "../../../entry-mode";
 import { readBoundedBody } from "../../request-body";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ async function handle(request: Request): Promise<Response> {
     }
     url.pathname = routedUrl.pathname;
     url.search = routedUrl.search;
-    if (mode === "live" && config.reviewMail && request.method === "POST") {
+    if (emailEnabled(config) && request.method === "POST") {
       const body = await readBoundedBody(request, 8192);
       if (!body) return Response.json({ status: "too_large" }, { status: 413, headers: privateHeaders });
       const headers = new Headers(request.headers);

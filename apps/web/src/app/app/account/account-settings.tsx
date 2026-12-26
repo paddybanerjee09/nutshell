@@ -37,7 +37,7 @@ function ReviewDialog({ change, close, submit }: { change: Review; close: () => 
   </dialog>;
 }
 
-function AddEmail({ submit, reset }: { submit: Submit; reset: () => void }) {
+function AddEmail({ submit, reset, externalMail }: { submit: Submit; reset: () => void; externalMail: boolean }) {
   const field = useRef<HTMLInputElement>(null);
   const [address, setAddress] = useState("");
   const [codeSent, setCodeSent] = useState(false);
@@ -73,8 +73,9 @@ function AddEmail({ submit, reset }: { submit: Submit; reset: () => void }) {
     });
   }}>
     <p id="email-help">{codeSent
-      ? <>Enter the latest code for <bdi>{address}</bdi> from the local mail viewer. It expires in five minutes.</>
-      : "Add an address for email sign-in and notifications. During private review, codes go only to the local mail viewer."}</p>
+      ? <>Enter the latest code for <bdi>{address}</bdi> from {externalMail ? "your inbox" : "the local mail viewer"}. It expires in five minutes.</>
+      : externalMail ? "Add an approved address for sign-in and notifications. We’ll email you a verification code."
+        : "Add an address for email sign-in and notifications. During private review, codes go only to the local mail viewer."}</p>
     <div className="account-actions">
       <label>{codeSent ? "One-time code" : "Email address"}
         {codeSent ? <input key="code" ref={field} autoComplete="one-time-code" required aria-describedby="email-help"
@@ -137,8 +138,8 @@ function SessionRow({ session, review }: { session: Session; review: (change: Re
   </li>;
 }
 
-export function AccountSettings({ initial, github, timeZones }: {
-  initial: AccountControls; github: boolean; timeZones: string[];
+export function AccountSettings({ initial, github, externalMail, timeZones }: {
+  initial: AccountControls; github: boolean; externalMail: boolean; timeZones: string[];
 }) {
   const hydrated = useHydrated();
   const router = useRouter();
@@ -199,9 +200,10 @@ export function AccountSettings({ initial, github, timeZones }: {
         <h2 id="account-email">Sign-in and notification email</h2>
         {account.email ? <>
           <p><strong><bdi>{account.email}</bdi></strong> · Verified</p>
-          <p className="account-hint">Verification codes go only to the local mail viewer during private review.</p>
+          <p className="account-hint">{externalMail ? "Nutshell sends sign-in codes and task emails to this address."
+            : "Verification codes go only to the local mail viewer during private review."}</p>
         </> : account.linked && account.githubId && account.unlinkBlock !== "sign-in"
-          ? <AddEmail submit={submit} reset={() => setMessage(undefined)} />
+          ? <AddEmail submit={submit} externalMail={externalMail} reset={() => setMessage(undefined)} />
           : <p>Sign in with GitHub before adding your email address.</p>}
         {feedback("email")}
       </section>

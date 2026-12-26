@@ -15,7 +15,7 @@ function reply(status: WorkspaceResult["status"] | "invalid", code: number) {
 export async function POST(request: Request) {
   try {
     const config = loadConfig();
-    if (config.mode !== "live" || (config.reviewMail && !config.githubApp)) return reply("unavailable", 404);
+    if (config.mode !== "live" || !config.githubApp) return reply("unavailable", 404);
     if (request.headers.get("origin") !== config.origin ||
         !/^[A-Za-z0-9_-]{43}$/u.test(request.headers.get("x-nutshell-session") ?? "")) return reply("denied", 403);
     if (request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {

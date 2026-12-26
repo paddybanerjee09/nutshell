@@ -163,6 +163,18 @@ it("refuses to overwrite another run or claim readiness from the wrong directory
   }
 });
 
+it("reports SMTP configuration without probing or requiring a local inbox", async () => {
+  expect(() => startReviewHealth(directory, id, false, true)).toThrow();
+  monitor = startReviewHealth(directory, id, true, true);
+  const current = worker();
+  monitor.attach(current.child);
+  current.pulse();
+  expect(await reviewHealth(directory)).toEqual({ ...ready, mail: "smtp-configured" });
+  expect(get.mock.calls.map(call => call[0])).toEqual([webUrl]);
+  current.child.emit("exit");
+  expect(await reviewHealth(directory)).toEqual({ ...ready, mail: "smtp-configured", worker: "unavailable" });
+});
+
 it("reports a stalled or failing queue even while the other loop is progressing", () => {
   vi.useFakeTimers();
   const send = vi.fn();

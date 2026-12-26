@@ -106,6 +106,15 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("task delivery in PostgreSQ
     expect(await state()).toMatchObject({ mail: "captured", attempts: 1, readAt: null, hidden: false });
   });
 
+  it("records provider acceptance once and keeps the independent inbox unread", async () => {
+    await queue();
+    send.mockResolvedValueOnce("accepted");
+    expect(await deliverNext(db, verify, send)).toBe(true);
+    expect(await state()).toMatchObject({ mail: "accepted", attempts: 1, readAt: null, hidden: false });
+    expect(await deliverNext(db, verify, send)).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("backs off and exhausts five attempts without duplicating the unread event or storing a transport error", async () => {
     const entry = await queue();
     send.mockRejectedValue(new Error("Private failure detail"));

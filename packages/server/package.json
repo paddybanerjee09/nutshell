@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./smtp": "./src/smtp.ts",
     "./connected-editor": "./src/connected-editor.ts",
     "./messaging": "./src/messaging.ts",
     "./task-notifications": "./src/task-notifications.ts",
@@ -33,6 +34,7 @@
     "@nutshell/core": "workspace:*",
     "better-auth": "1.7.28",
     "drizzle-orm": "0.45.4",
+    "nodemailer": "11.2.0",
     "pg": "8.23.1",
     "sharp": "0.35.5",
     "zod": "4.6.7"

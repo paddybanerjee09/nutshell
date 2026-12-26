@@ -23,7 +23,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     const { intent, github } = await searchParams;
     const signup = intent === "signup";
     navigation = signup ? <a href="/login">Sign in</a> : <a href="/login?intent=signup">Create account</a>;
-    entry = <EmailSignIn signup={signup} github={account.github} initialFailure={githubFailure(github)} />;
+    entry = <EmailSignIn signup={signup} github={account.github} externalMail={account.externalMail}
+      initialFailure={githubFailure(github)} />;
   } else if (account?.github) {
     const { GitHubSignIn } = await import("./github-sign-in");
     entry = <>

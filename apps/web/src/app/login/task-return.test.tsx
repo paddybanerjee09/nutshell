@@ -41,7 +41,8 @@ describe("task sign-in prompt", () => {
     services.readGitHubWorkspace.mockResolvedValue(null);
   });
 
-  it("offers a same-tab choice without disclosing identity or fetching the requested repository", async () => {
+  it.each(["reviewMail", "smtp"])("offers a same-tab choice for %s without disclosing identity or requesting the repository", async transport => {
+    services.loadConfig.mockReturnValue({ mode: "live", [transport]: {}, githubApp: {} });
     services.getIdentityStatus.mockResolvedValueOnce(null).mockResolvedValueOnce({
       name: "Private name", email: "private@example.test", linked: true, verified: false,
     });
@@ -72,7 +73,7 @@ describe("task sign-in prompt", () => {
     for (const query of [{}, { task: [taskId, taskId] }, { task: taskId, history: "change" }, { task: taskId, next: "/other" }]) {
       await expect(page(query)).rejects.toThrow("not-found");
     }
-    for (const config of [{ mode: "live" }, { mode: "live", reviewMail: {} }, { mode: "local-alpha" }]) {
+    for (const config of [{ mode: "live" }, { mode: "live", reviewMail: {} }, { mode: "live", smtp: {} }, { mode: "local-alpha" }]) {
       services.loadConfig.mockReturnValue(config);
       await expect(page()).rejects.toThrow("not-found");
     }

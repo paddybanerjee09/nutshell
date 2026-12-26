@@ -39,7 +39,7 @@ The [private inbox](../../../packages/server/src/task-notifications.ts) verifies
 
 The [delivery worker](../../../packages/server/src/task-delivery.ts) checks the current GitHub grant outside the delivery transaction, then locks the exact local account, repository association, membership and task before a bounded send. Changed permissions, deleted tasks and stale schedules cancel pending jobs. Temporary failures retry after 5, 30, 120 and 600 seconds. A fifth failure remains visible. Only a verified address receives mail. Bind a first address in Account settings before retrying unverified mail.
 
-The [transactional adapter](../../../packages/server/src/task-mail.ts) delivers text and HTML over certificate-verified loopback HTTPS. Subjects omit task and repository details. The viewer accepts the expected template and acknowledges matching repeats using the latest 512 event IDs in memory. Reload after viewer restart or eviction can lose this deduplication window. A committed capture is never requeued on restart. Capture means local acknowledgement only. No external provider is configured.
+The [transactional adapter](../../../packages/server/src/task-mail.ts) delivers text and HTML over certificate-verified loopback HTTPS. Subjects omit task and repository details. The viewer accepts the expected template and acknowledges matching repeats using the latest 512 event IDs in memory. Reload after viewer restart or eviction can lose this deduplication window. A committed capture is never requeued on restart. Capture means local acknowledgement only. External mode uses [authenticated SMTP](../../../packages/server/src/smtp.ts) with certificate verification and a private recipient list. Both message parts use the same template as capture. The event ID fixes the Message-ID across retries. A disconnect after acceptance can still result in duplicate delivery.
 
 ## Consequences
 
@@ -54,6 +54,8 @@ A connected task mutation and its [notification events](../../../packages/server
 | Overdue | Current assignee | Once from 09:00 on the next local day, with catch-up |
 
 Both channels default on. Use the account time zone or UTC. Poll in batches of 100 and skip locked rows. Do not generate missed due-soon alerts after that day. Active contributors can receive notices. A deleted task leaves no title or link. The [acceptance ledger](../../runs/ACCEPTANCE.md) records which collaboration paths have been verified.
+
+[Migration 0026](../../../packages/server/migrations/0026_mail_acceptance.sql) distinguishes a local capture from an external server accepting a message. Both outcomes finish the delivery job without changing the inbox read position. A provider acknowledgement cannot establish delivery to the inbox.
 
 ## Affected files
 

@@ -32,7 +32,7 @@ const profile: AccountControls = {
 const linked: AccountControls = { ...profile, linked: true, githubId: "7101" };
 const mode = { mode: "live", reviewMail: {}, githubApp: {} };
 const render = (initial: AccountControls) => renderToStaticMarkup(
-  <AccountSettings initial={initial} github timeZones={["UTC", "Europe/London"]} />,
+  <AccountSettings initial={initial} github externalMail={false} timeZones={["UTC", "Europe/London"]} />,
 );
 
 beforeEach(() => {
@@ -43,7 +43,7 @@ beforeEach(() => {
 });
 
 describe("account settings", () => {
-  it("requires email review and a signed-in account even at the direct route", async () => {
+  it("requires email authentication and a signed-in account even at the direct route", async () => {
     for (const config of [{ mode: "local-alpha" }, { mode: "live" }]) {
       loadConfig.mockReturnValueOnce(config);
       await expect(AccountPage()).rejects.toThrow("not-found");
@@ -55,6 +55,17 @@ describe("account settings", () => {
     const error = renderToStaticMarkup(await AccountPage());
     expect(error).toContain("Account settings are unavailable");
     expect(error).not.toContain("private detail");
+  });
+
+  it("explains external verification for a GitHub-first account and its verified address", async () => {
+    loadConfig.mockReturnValue({ mode: "live", githubApp: {}, smtp: { password: "private-smtp" } });
+    getAccountControls.mockResolvedValueOnce({ ...linked, email: null, unlinkBlock: "email" }).mockResolvedValueOnce(linked);
+    const first = renderToStaticMarkup(await AccountPage());
+    const verified = renderToStaticMarkup(await AccountPage());
+    expect(first).toContain("We’ll email you a verification code.");
+    expect(first).toContain("Send code");
+    expect(verified).toContain("sign-in codes and task emails");
+    expect(first + verified + accountMessage("send-code", "sent")).not.toMatch(/local mail viewer|private-smtp/u);
   });
 
   it("links account settings from email-only and connected entry while excluding fixtures", async () => {

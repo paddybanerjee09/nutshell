@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "./route";
 
 const { loadConfig, handler } = vi.hoisted(() => ({
-  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; origin: string; reviewMail?: object }>(),
+  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; origin: string; reviewMail?: object; smtp?: object }>(),
   handler: vi.fn<(request: Request) => Promise<Response>>(),
 }));
 vi.mock("@nutshell/server/config", () => ({ loadConfig }));
@@ -17,8 +17,8 @@ beforeEach(() => {
 });
 
 describe("mode-specific auth routing", () => {
-  it("bounds local email requests before delegation and keeps the caller origin", async () => {
-    loadConfig.mockReturnValue({ mode: "live", origin, reviewMail: {} });
+  it.each(["reviewMail", "smtp"])("bounds %s requests before delegation and keeps the caller origin", async transport => {
+    loadConfig.mockReturnValue({ mode: "live", origin, [transport]: {} });
     const send = (body: string) => POST(new Request("http://internal/api/auth/sign-in/email-otp", {
       method: "POST", headers: { host, origin, "content-type": "application/json" }, body,
     }));

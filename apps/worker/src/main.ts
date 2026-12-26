@@ -97,7 +97,7 @@ export async function runWorker(): Promise<void> {
       process.send?.({ type: "ready" }, (error) => {
         if (error) requestShutdown();
       });
-      if (config.mode === "live" && config.reviewMail && config.githubApp) {
+      if (config.mode === "live" && (config.smtp || config.reviewMail) && config.githubApp) {
         progress = reviewProgress(ready => {
           if (signal.aborted || !process.connected) return;
           process.send?.({ type: "review-health", ready }, error => { if (error) requestShutdown(); });

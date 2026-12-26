@@ -35,9 +35,10 @@ beforeEach(() => {
   config.mockReturnValue(enabled);
 });
 
-it("disables account controls outside private account review before parsing input", async () => {
+it("disables account controls without email authentication before parsing input", async () => {
   for (const modes of [
     { mode: "local-alpha", deployment: "local", reviewMail: {} },
+    { mode: "local-alpha", deployment: "local", smtp: {} },
     { mode: "live", githubApp: {} },
     { mode: "live" },
   ]) {
@@ -49,6 +50,19 @@ it("disables account controls outside private account review before parsing inpu
   config.mockImplementationOnce(() => { throw new Error("private configuration error"); });
   await expectStatus(await POST(request()), 503, "unavailable");
   expect(update).not.toHaveBeenCalled();
+});
+
+it("accepts a session-bound verification request in external mail mode", async () => {
+  config.mockReturnValue({ mode: "live", origin, smtp: { password: "private" }, githubApp: {} });
+  const command = { action: "send-code", email: "river@example.test" };
+  const input = request(command);
+  update.mockResolvedValue({ status: "sent", provider: "private" });
+  await expectStatus(await POST(input), 200, "sent");
+  expect(update).toHaveBeenCalledWith(input.headers, command);
+  const foreign = request(command);
+  foreign.headers.set("origin", "https://unrelated.invalid");
+  await expectStatus(await POST(foreign), 403, "denied");
+  expect(update).toHaveBeenCalledOnce();
 });
 
 it("denies missing or foreign origins, different hosts and cross-site requests", async () => {
