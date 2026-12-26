@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: personal-data-downloads
 task_state: pr_open
-task_revision: 252
+task_revision: 253
 repository_id: 1467144605
 branch: feature/personal-data-downloads
 base_branch: main
@@ -28,7 +28,7 @@ Separate account and workspace authority. Recheck current sessions, GitHub acces
 
 ## Consequences
 
-Draft PR #51 defines separate personal download scopes. Contract tests and vault checks passed. Next verify exact session, creator and conversation access, then exercise the files and revocation in isolated browsers. Keep the application undeployed.
+PR #51 has verified profile, workspace and conversation services. The focused application tests passed. Finish the controlled file and access checks on both account modes, complete the suite and recheck the exact source PR. No deployment or change to data retention.
 
 ## Affected files
 

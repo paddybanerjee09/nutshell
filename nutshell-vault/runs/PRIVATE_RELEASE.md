@@ -87,6 +87,18 @@ The owner selects the test repository during installation. No live repository is
 
 ## Consequences
 
+### Download your data
+
+Use a private device. Each download is an unencrypted JSON file, created by the browser. Keep the file private even after leaving a workspace. Revocation stops future requests and cannot recall files already saved.
+
+- In **Account settings**, select **Download my account** for your display name, verified address if present, time zone, sign-in methods and up to 50 current session summaries. `sessionsTruncated` marks additional active sessions. Only a session with fresh GitHub proof includes the linked GitHub ID.
+- In a repository, find **Your contributions**. Select **Download my tasks** or **Download my notes**. These are the current versions of records you created in this connection. They can include shared edits. Assignment alone does not establish authorship.
+- In **Messages**, open a conversation and select the download icon labelled **Download my messages**. Only your own visible posts from that conversation appear. Deleted posts and other participants' text are excluded.
+
+The file format is `nutshell.personal.v1`. Each file records the export time, collection, part number and whether more parts remain. A part ends after 20 pages or after the page that reaches 8 MiB of record data. Select the next part until `hasMore` is false. Use **Start over** to restart a multipart download. Reopen the view if access changes. After rate limiting, wait one minute before retrying.
+
+Each page reflects current permissions and saved content. These copies omit private drafts, Git source, images, audit records, notification history and credentials. Use the installation backup procedure for recovery.
+
 ### Operations and recovery
 
 - Web and database readiness are available at [health](https://127.0.0.1:3443/api/health). Use the local command to include the locked viewer and worker progress. Only service states are printed. A healthy process cannot establish provider reachability, queue completion or external delivery.
@@ -94,7 +106,7 @@ The owner selects the test repository during installation. No live repository is
 - Stop and restart the matching launcher to resume queued work. An accepted push delivery ID can be replayed safely. Use manual indexing after a missed delivery. For failed task mail use **Retry email** when the address and access are current. In-app notices persist independently. Local capture does not imply provider acceptance or receipt.
 - Ordinary account data lives in `.local/account-review` on this machine. The database contains identities, sessions, memberships, snapshots, drafts, notes, tasks, inbox entries, messages, accepted changes and sanitized images. The directory also contains credentials and keys. The local viewer holds recent codes and rendered mail only in memory. Stopping it clears that display. The viewer's bounded duplicate acknowledgement cache also resets.
 - For a private installation export, stop review cleanly. Back up the complete stopped directory to encrypted storage and record the matching source revision and PostgreSQL version. Restore to a separate empty location first. Never restore over a running instance. For rollback preserve the current stopped directory, use the previous complete copy with its matching code and PostgreSQL major version, rebuild and check health and sign-in. A fresh review uses an absent account directory, after preserving the previous one.
-- No automatic purge is enabled. Owners may revoke credentials and discard pending uploads. Disconnection ends access and preserves old records under the previous connection. It does not erase a repository or unpublish files already in Git. Task and note deletion, message deletion markers and account unlinking have their own scope. There is no self-service full account erasure or per-person export in this build. Backups, test directories under `.local/verify-*`, CLI caches under the worktree's private Git directory and external Git history require separate handling. Delete nothing on a schedule without an approved retention policy.
+- No automatic purge is enabled. Owners may revoke credentials and discard pending uploads. Disconnection ends access and preserves old records under the previous connection. It does not erase a repository or unpublish files already in Git. Task and note deletion, message deletion markers and account unlinking have their own scope. Self-service full account erasure is unavailable. Personal downloads cover the categories listed above. Backups, test directories under `.local/verify-*`, CLI caches under the worktree's private Git directory and external Git history require separate handling. Delete nothing on a schedule without an approved retention policy.
 
 ### Confirmed journeys
 

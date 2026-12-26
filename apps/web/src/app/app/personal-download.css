@@ -1,0 +1,27 @@
+.personal-downloads, .personal-download {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.personal-download { min-inline-size: 0; }
+.personal-download button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-inline-size: 100%;
+}
+
+.personal-download svg { flex: none; color: var(--ns-icon); }
+.personal-download button:is(:hover, :focus-visible) svg { color: var(--ns-icon-hover-active); }
+.personal-download :is([role="status"], [role="alert"]) {
+  max-inline-size: 36ch;
+  font-size: var(--ns-font-size-ui-dense);
+  overflow-wrap: anywhere;
+}
+.personal-download [role="status"] { color: var(--ns-muted); }
+
+@media (pointer: coarse) {
+  .personal-download button { min-inline-size: 44px; min-block-size: 44px; justify-content: center; }
+}
