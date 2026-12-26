@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { loadConfig, loadLocalConfig, requireLiveDatabaseUrl } from "./config.ts";
 
 const env = {
@@ -26,6 +26,19 @@ const liveEnv = {
 };
 
 describe("local runtime configuration", () => {
+  it("refuses to switch an optimized web build between fixture and account modes", () => {
+    try {
+      vi.stubEnv("NUTSHELL_WEB_TARGET", "live");
+      expect(() => loadConfig(env)).toThrow(/Rebuild/u);
+      expect(loadConfig(liveEnv).mode).toBe("live");
+      vi.stubEnv("NUTSHELL_WEB_TARGET", "local-alpha");
+      expect(() => loadConfig(liveEnv)).toThrow(/Rebuild/u);
+      expect(loadConfig(env).mode).toBe("local-alpha");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("accepts the dedicated local database for an optimized alpha", () => {
     expect(loadConfig({ ...env, NODE_ENV: "production" })).toMatchObject({
       mode: "local-alpha",

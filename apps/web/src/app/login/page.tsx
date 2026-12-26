@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ github?: string | string[] }> }) {
   const mode = entryMode();
   let entry: ReactNode;
-  if (mode === "local-alpha") {
+  if (process.env.NUTSHELL_WEB_TARGET !== "live" && mode === "local-alpha") {
     const { LocalPersonas } = await import("./personas");
     entry = <>
       <p className="lede">Choose a local fixture identity to open its repositories.</p>

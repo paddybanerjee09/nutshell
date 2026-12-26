@@ -6,7 +6,11 @@ A web app for individuals or teams to visualize, understand, and collaborate on 
 
 Nutshell's local alpha includes fixture sign-in and repository setup, signed synchronization and a persistent worker, an indexed repository workspace, and the vault validation CLI. It uses real PostgreSQL for sessions, drafts, collaboration, and jobs.
 
-## Start locally
+## Real accounts and local testing
+
+The ordinary web build excludes the synthetic preview, persona chooser and simulated merge buttons. Use the [separate GitHub App setup](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) for real accounts. GitHub sign-in is implemented. Independent email signup and the rest of the release candidate are still in development. No deployment is required.
+
+### Run the isolated alpha for tests or design review
 
 Use Node 24.18.0 and pnpm 11.25.0 from the workspace root. For this Windows checkout, the provisioned PostgreSQL instance listens on port `55432`.
 

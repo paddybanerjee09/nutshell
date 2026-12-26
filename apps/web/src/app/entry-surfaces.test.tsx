@@ -4,6 +4,7 @@ import RepositorySelection from "./app/page";
 import RepositoryPage from "./app/repos/[repositoryId]/page";
 import WorkspacePage from "./app/repos/[repositoryId]/workspace/page";
 import LoginPage from "./login/page";
+import HomePage from "./page";
 
 type Repository = { id: string; name: string; description: string; role?: string };
 const { loadConfig, listRepositories, readRepository, readGitHubWorkspace, fixtureOnboarding, fixtureSnapshot, session } = vi.hoisted(() => ({
@@ -27,6 +28,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("./brand", () => ({ BrandArtwork: () => null, SiteHeader: () => null }));
+vi.mock("./marketing-preview", () => ({ MarketingPreview: () => <span>Fixture preview</span> }));
 vi.mock("./app/repos/[repositoryId]/workspace/workspace-shell", () => ({ WorkspaceShell: ({ data }: {
   data: { provider: string; canEdit: boolean; status: string; revision: string };
 }) => <div data-provider={data.provider} data-edit={data.canEdit} data-status={data.status}>{data.revision}</div> }));
@@ -41,6 +43,25 @@ beforeEach(() => {
 });
 
 describe("mode-specific entry surfaces", () => {
+  it("limits the interactive demo and its navigation to local review", async () => {
+    const account = renderToStaticMarkup(await HomePage());
+    expect(account).toContain("Your codebase.");
+    expect(account).toContain("In a Nutshell.");
+    expect(account).toContain('href="/login">Get started');
+    expect(account).not.toMatch(/Fixture preview|Open local alpha|#product|#how-it-works/u);
+
+    loadConfig.mockReturnValue({ mode: "local-alpha" });
+    const local = renderToStaticMarkup(await HomePage());
+    expect(local).toContain("Open local alpha");
+    expect(local).toContain("Fixture preview");
+    expect(local).toContain('href="#product"');
+
+    loadConfig.mockImplementation(() => { throw new Error("private configuration error"); });
+    const unavailable = renderToStaticMarkup(await HomePage());
+    expect(unavailable).toContain("Sign-in is unavailable.");
+    expect(unavailable).not.toMatch(/private configuration error|Fixture preview|#product|href="\/login"|Open local alpha/u);
+  });
+
   it("renders live sign-in or local personas only for the configured mode", async () => {
     const live = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ github: "unavailable" }) }));
     expect(live).toContain("Continue with GitHub");

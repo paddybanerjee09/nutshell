@@ -132,7 +132,7 @@ export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, ind
         </button>}
       </div>
     </div>}
-    {proposalEntry && (proposal || proposalEntry.error || proposalEntry.phase === "proposing") && (
+    {process.env.NUTSHELL_WEB_TARGET !== "live" && proposalEntry && (proposal || proposalEntry.error || proposalEntry.phase === "proposing") && (
       <div className="workspace-change-proposal" role="group" aria-label="Change proposal">
         <div className="workspace-proposal-summary">
           <span role="status">{proposalEntry.phase === "proposing" ? "Opening simulated PR…"

@@ -105,6 +105,10 @@ Stop the interactive web and worker before taking a matched database and media b
 
 ### Configure the product runtime separately
 
+The [private review decision](../decisions/2026-12-25-private-integration-review.md) defines the planned loopback callback and local mail viewer. The following describes the existing GitHub-only adapter. Do not expose a public webhook URL for private review.
+
+The ordinary web build targets real accounts. The explicit alpha harness supplies both `NUTSHELL_MODE=local-alpha` and `NUTSHELL_DEPLOYMENT=local` for a fixture build. Do not mix these outputs. Rebuild after switching modes, including after `alpha:verify`. The web build inlines only its target, never an App credential. Configuration errors or a mismatched target deny access. A production build alone cannot validate actual GitHub consent.
+
 [.env.example](../../.env.example) records local mode, deployment, origin, dedicated database URLs, session secrets, and the GitHub App credential names.
 
 Local-alpha product operation requires real PostgreSQL, sessions, authorization, and durable jobs, but no product GitHub App or cloud storage account. The development source PR gate remains mandatory. Optimized local builds may use synthetic providers; hosted mode rejects them, and missing live configuration fails closed.

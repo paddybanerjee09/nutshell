@@ -147,6 +147,8 @@ Test keyboard navigation, labels, focus visibility, zoom, and reduced-motion beh
 
 ## 6. R-03: marketing and entry routes
 
+For the private release candidate, the approved home shows the brand, slogan, **Get started** and **Sign in**. Keep the interactive preview and its section navigation below exclusive to the isolated alpha. Verify that an account build contains no persona choices, demo dataset or simulated merge controls, and invalid configuration never enables them.
+
 Build `/` as a functional marketing entry page. Use the exact slogan as the main headline, with the required 48–64px size, tight tracking, one primary violet CTA, concise muted supporting copy, and the supplied logo. Preserve that size range and allow wrapping at narrow widths as the UI guide specifies. Suggested supporting copy: “Shared project memory, connected features, and clear change history for teams building with AI.”
 
 The single-row translucent navigation can include Product, How it works, and Sign in. Links must reach real sections or routes. The primary CTA opens the local alpha entry flow in local mode and the real sign-in flow in live mode. Do not add invented customer logos, testimonials, usage figures, pricing, or unimplemented buttons.
@@ -313,6 +315,8 @@ One change record represents one semantic event. Preserve accepted payloads and 
 Agent-authored explanations are declarations. Keep declared, inferred, observed, agent-reviewed, human-reviewed, and stale evidence distinct. Test fixtures are visibly synthetic. Schema validity alone does not establish truth, correctness, or human review.
 
 ## 11. R-08: accounts, access, and GitHub integration
+
+**Private release candidate.** Support independent email signup and GitHub sign-in. Users may link GitHub after creating an account. Every workspace participant must have current GitHub read access and independent Nutshell authorization. The [approved account boundary](nutshell-vault/decisions/2026-12-25-account-and-workspace-access.md) applies to every channel, including conversations and notifications. Keep the persona adapter, demo and simulated merges confined to explicit local test and design review sessions. The original alpha access table below documents the fixture baseline.
 
 Use Better Auth database sessions and its GitHub provider with a GitHub App configuration. Configure trusted origins, state/PKCE behavior, secure deployed cookies, and encrypted OAuth token storage through supported APIs. Validate the chosen version's actual App token expiry/refresh behavior; an encrypted server token-lifecycle service may be needed. Do not rely on generic OAuth-App assumptions for GitHub App user tokens.
 

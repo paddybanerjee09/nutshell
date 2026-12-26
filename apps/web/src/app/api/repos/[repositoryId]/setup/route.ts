@@ -2,6 +2,7 @@ import { loadConfig } from "@nutshell/server/config";
 import { openFixtureSetup, readFixtureOnboarding, simulateFixtureSetupMerge } from "@nutshell/server/fixture-onboarding";
 import { sendFixturePush } from "../../../fixture-push";
 import { readBoundedBody } from "../../../request-body";
+import { fixtureReadDenial } from "../../../fixture-read";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +28,8 @@ function readAction(value: unknown): SetupAction | null {
 }
 
 export async function GET(request: Request, { params }: RouteContext): Promise<Response> {
+  const denial = fixtureReadDenial();
+  if (denial) return denial;
   try {
     const { repositoryId } = await params;
     const state = await readFixtureOnboarding(request.headers, repositoryId);

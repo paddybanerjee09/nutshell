@@ -1,14 +1,14 @@
 import { BrandArtwork } from "./brand";
 import { entryMode } from "./entry-mode";
 import { MarketingSectionLinks } from "./marketing-navigation";
-import { MarketingPreview } from "./marketing-preview";
 import "./marketing.css";
 
 export const dynamic = "force-dynamic";
 
-export default function HomePage() {
+export default async function HomePage() {
   const mode = entryMode();
-  const signIn = mode === "local-alpha" ? "Open local alpha" : mode === "live" ? "Sign in with GitHub" : "Sign in";
+  const Preview = process.env.NUTSHELL_WEB_TARGET !== "live" && mode === "local-alpha"
+    ? (await import("./marketing-preview")).MarketingPreview : null;
   return (
     <>
       <header className="marketing-header">
@@ -17,18 +17,22 @@ export default function HomePage() {
             <BrandArtwork className="marketing-brand-artwork" />
             <span>Nutshell</span>
           </a>
-          <MarketingSectionLinks />
-          <a className="marketing-sign-in" href="/login">Sign in</a>
+          {Preview && <MarketingSectionLinks />}
+          {mode !== "unavailable" && <a className="marketing-sign-in" href="/login">Sign in</a>}
         </nav>
       </header>
-      <main className="marketing-page" id="content" tabIndex={-1}>
+      <main className={Preview ? "marketing-page" : "account-entry"} id="content" tabIndex={-1}>
         <div className="marketing-intro">
           <h1><span>Your codebase.</span>{" "}<span>In a Nutshell.</span></h1>
-          <p>Shared project memory, connected features, and clear change history for teams building with AI.</p>
-          <a className="primary-cta" href="/login">{signIn}</a>
+          {mode === "unavailable" ? <p role="alert">Sign-in is unavailable. Check the server configuration and try again.</p> : <>
+            <p>{Preview ? "Shared project memory, connected features, and clear change history for teams building with AI."
+              : "Explore your repository’s notes and follow connections between features on the Product Map."}</p>
+            <a className="primary-cta" href="/login">{Preview ? "Open local alpha" : "Get started"}</a>
+          </>}
         </div>
+        {Preview && <>
         <section className="marketing-showcase" id="product" aria-label="Workspace preview" tabIndex={-1}>
-          <MarketingPreview />
+          <Preview />
         </section>
         <section className="marketing-how" id="how-it-works" aria-labelledby="how-it-works-title" tabIndex={-1}>
           <h2 id="how-it-works-title">How it works</h2>
@@ -38,6 +42,7 @@ export default function HomePage() {
             <div><dt>Work with your team</dt><dd>Keep tasks and team notes in the repository workspace. Propose Markdown changes for review.</dd></div>
           </dl>
         </section>
+        </>}
       </main>
     </>
   );
