@@ -4,6 +4,7 @@ import { processNextFixtureDelivery } from "@nutshell/server/fixture-sync";
 import { processNextLivePullCheck } from "@nutshell/server/github-live-checks";
 import { checkLiveSyncDatabase, processNextLivePush } from "@nutshell/server/github-live-sync";
 import { closeRuntime } from "@nutshell/server/runtime";
+import { createTaskProcessor } from "@nutshell/server/task-delivery";
 import { PgBoss } from "pg-boss";
 import { workerProbeQueue, type WorkerProbe } from "./probe.ts";
 
@@ -75,11 +76,12 @@ export async function runWorker(): Promise<void> {
         if (error) requestShutdown();
       });
     }
-    await pollReceipts(signal, config.mode === "live" ? async (signal) => {
+    const receipts = pollReceipts(signal, config.mode === "live" ? async (signal) => {
       const indexed = await processNextLivePush(signal);
       const checked = await processNextLivePullCheck(signal);
       return indexed || checked;
     } : processNextFixtureDelivery);
+    await Promise.all([receipts, config.mode === "live" && pollReceipts(signal, createTaskProcessor())]);
   } finally {
     try {
       try {

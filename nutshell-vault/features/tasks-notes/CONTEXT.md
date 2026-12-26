@@ -31,6 +31,12 @@ An omitted assignee defaults to the creator. Explicit null leaves a connected ta
 
 The [request guard](../../../apps/web/src/app/api/team-request.ts) accepts private same-origin JSON mutations up to 64 KiB. An optional single `?task=<UUID>` on the collection includes the specified task in the 200-row list even when it is older. Foreign, inaccessible and deleted tasks never resolve as another record. Stale versions return HTTP 409.
 
+The [private inbox](../../../packages/server/src/task-notifications.ts) verifies GitHub and the active session on every read, count and command. Pages contain 30 events. Cursors must be in the same account and connection. Only this recipient can mark a notice read, update repository preferences or retry a failed or previously unverified delivery. Email opt-out preserves the inbox. Reminder opt-out prevents new scheduled alerts in both channels.
+
+The [delivery worker](../../../packages/server/src/task-delivery.ts) checks the current GitHub grant outside the delivery transaction, then locks the exact local account, repository association, membership and task before a bounded send. Changed permissions, deleted tasks and stale schedules cancel pending jobs. Temporary failures retry after 5, 30, 120 and 600 seconds. A fifth failure remains visible. Only a verified address receives mail. Bind a first address in Account settings before retrying unverified mail.
+
+The [transactional adapter](../../../packages/server/src/task-mail.ts) delivers text and HTML over certificate-verified loopback HTTPS. Subjects omit task and repository details. The viewer accepts the expected template and acknowledges matching repeats using the latest 512 event IDs in memory. Reload after viewer restart or eviction can lose this deduplication window. A committed capture is never requeued on restart. Capture means local acknowledgement only. No external provider is configured.
+
 ## Consequences
 
 A connected task mutation and its [notification events](../../../packages/server/src/task-events.ts) commit together. No event grants access. Fixture assignments do not notify. Links do not synchronize records or send agents database notes.

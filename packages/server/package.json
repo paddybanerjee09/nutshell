@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./task-notifications": "./src/task-notifications.ts",
+    "./task-delivery": "./src/task-delivery.ts",
     "./visual-history": "./src/visual-history.ts",
     "./config": "./src/config.ts",
     "./fixture-draft-proposals": "./src/fixture-draft-proposals.ts",

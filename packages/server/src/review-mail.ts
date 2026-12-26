@@ -1,49 +1,20 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
-import { request } from "node:https";
 import { z } from "zod";
+import { endpoint, keyPattern, maxBytes, postReviewCapture, taskCapture, timeout, type MailEndpoint } from "./task-mail.ts";
 
-type MailEndpoint = { origin: string; captureKey: string };
 const message = z.strictObject({
   email: z.email().max(254), otp: z.string().regex(/^\d{6}$/u), purpose: z.literal("verify-email").optional(),
 });
 type Message = z.infer<typeof message>;
-const keyPattern = /^[A-Za-z0-9_-]{32,128}$/u;
-const maxBytes = 2048;
-const timeout = 5000;
-
-function endpoint({ origin, captureKey }: MailEndpoint) {
-  if (/^https:\/\/127\.0\.0\.1:\d{1,5}$/u.test(origin) && keyPattern.test(captureKey)) {
-    const url = URL.parse(origin);
-    if (url && url.origin === origin && url.port !== "0") return url;
-  }
-  throw new Error("Invalid local mail configuration.");
-}
+const captureMessage = z.union([message, taskCapture]);
 
 export async function sendReviewCode(
   config: MailEndpoint & { ca: string }, email: string, otp: string, purpose?: "verify-email",
 ): Promise<void> {
-  const url = endpoint(config);
   const payload = message.safeParse({ email, otp, purpose });
-  if (!payload.success || !config.ca?.includes("-----BEGIN CERTIFICATE-----")) throw new Error("Invalid local mail request.");
-  const body = JSON.stringify(payload.data);
-  const failure = new Error("Local mail capture failed.");
-  await new Promise<void>((resolve, reject) => {
-    const req = request(new URL("/capture", url), {
-      method: "POST", agent: false, ca: config.ca, rejectUnauthorized: true, signal: AbortSignal.timeout(timeout),
-      headers: {
-        Authorization: "Bearer " + config.captureKey,
-        "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body),
-      },
-    }, (response) => {
-      // Only our empty acknowledgement counts. Never forward a code to a redirect.
-      if (response.statusCode === 204) resolve();
-      else reject(failure);
-      response.destroy();
-    });
-    req.on("error", () => reject(failure));
-    req.end(body);
-  }).catch(() => { throw failure; });
+  if (!payload.success) throw new Error("Invalid local mail request.");
+  await postReviewCapture(config, JSON.stringify(payload.data));
 }
 
 function matches(input: string | undefined, expected: string) {
@@ -69,7 +40,7 @@ function escapeHtml(text: string) {
     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
-function renderMail({ email, otp, purpose }: Message, received: Date) {
+function renderCode({ otp, purpose }: Message) {
   const verify = purpose === "verify-email";
   const subject = verify ? "Verify your email for Nutshell" : "Your Nutshell sign-in code";
   const intro = verify
@@ -78,12 +49,16 @@ function renderMail({ email, otp, purpose }: Message, received: Date) {
   const expiry = "Your code expires in 5 minutes. Keep it private.";
   const advice = "If you didn’t request this code, you can ignore this email.";
   const text = [intro, otp, expiry, advice].join("\n\n");
-  return `<article data-message>
-    <h2>${subject}</h2>
-    <div class="meta">To ${escapeHtml(email)} · <time datetime="${received.toISOString()}">${received.toUTCString()}</time></div>
-    <section aria-label="HTML email">
-      <p>${intro}</p><code data-otp>${otp}</code><p>${expiry}</p><p>${advice}</p>
-    </section>
+  return { subject, text, html: `<p>${intro}</p><code data-otp>${otp}</code><p>${expiry}</p><p>${advice}</p>` };
+}
+
+function renderMail(mail: z.infer<typeof captureMessage>, received: Date) {
+  const tag = mail.purpose === "task" ? `data-task-mail="${mail.kind}"` : "data-message";
+  const { subject, html, text } = mail.purpose === "task" ? mail : renderCode(mail);
+  return `<article ${tag}>
+    <h2>${escapeHtml(subject)}</h2>
+    <div class="meta">To ${escapeHtml(mail.email)} · <time datetime="${received.toISOString()}">${received.toUTCString()}</time></div>
+    <section aria-label="HTML email">${html}</section>
     <details><summary>Plain text</summary><pre>${escapeHtml(text)}</pre></details>
   </article>`;
 }
@@ -103,6 +78,7 @@ function page(content: string) {
     h1{font-size:26px;letter-spacing:-.03em;margin:0}
     h2{font-size:18px;margin:0 0 2px}
     a{color:inherit}
+    article a{display:inline-block;min-height:44px;font-size:16px;padding:9px 0}
     .meta,header span{color:#999999}
     form,article{margin-top:24px;padding-top:22px;border-top:1px solid #333333}
     input,button,code,pre{background:#181818;border:1px solid #333333;color:inherit;border-radius:4px;padding:10px 14px}
@@ -129,10 +105,7 @@ function unlock(error = false) {
   </form>`);
 }
 
-export function createReviewMailHandler(config: MailEndpoint & { viewerKey: string }): RequestListener {
-  const { origin, host } = endpoint(config);
-  const { viewerKey, captureKey } = config;
-  if (!keyPattern.test(viewerKey) || viewerKey === captureKey) throw new Error("A separate local mail viewer key is required.");
+function recentMail() {
   const inbox = new Map<string, { html: string; timer: NodeJS.Timeout }>();
 
   function remove(key: string) {
@@ -140,12 +113,36 @@ export function createReviewMailHandler(config: MailEndpoint & { viewerKey: stri
     inbox.delete(key);
   }
 
-  function capture(mail: Message) {
-    const key = (mail.purpose ?? "sign-in") + ":" + mail.email;
+  function put(key: string, html: string) {
     remove(key);
     if (inbox.size >= 50) remove(inbox.keys().next().value!);
     const timer = setTimeout(() => remove(key), 5 * 60_000).unref();
-    inbox.set(key, { html: renderMail(mail, new Date()), timer });
+    inbox.set(key, { html, timer });
+  }
+  return { put, render: () => Array.from(inbox.values(), ({ html }) => html).reverse().join("") };
+}
+
+export function createReviewMailHandler(config: MailEndpoint & { viewerKey: string }): RequestListener {
+  const { origin, host } = endpoint(config);
+  const { viewerKey, captureKey } = config;
+  if (!keyPattern.test(viewerKey) || viewerKey === captureKey) throw new Error("A separate local mail viewer key is required.");
+  const codes = recentMail();
+  const tasks = recentMail();
+  // A retry after a lost acknowledgement must not resurface a message or extend
+  // its lifetime. Keep only a bounded fingerprint history beyond the viewer TTL.
+  const receipts = new Map<string, string>();
+  function capture(mail: z.infer<typeof captureMessage>) {
+    if (mail.purpose !== "task") {
+      codes.put((mail.purpose ?? "sign-in") + ":" + mail.email, renderMail(mail, new Date()));
+      return 204;
+    }
+    const fingerprint = createHash("sha256").update(JSON.stringify(mail)).digest("base64url");
+    const saved = receipts.get(mail.id);
+    if (saved) return saved === fingerprint ? 204 : 409;
+    tasks.put(mail.id, renderMail(mail, new Date()));
+    if (receipts.size >= 512) receipts.delete(receipts.keys().next().value!);
+    receipts.set(mail.id, fingerprint);
+    return 204;
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -168,10 +165,9 @@ export function createReviewMailHandler(config: MailEndpoint & { viewerKey: stri
       if (type !== "application/json") return send(415);
       const body = await readBody(req);
       if (body === null) return send(413);
-      const payload = message.safeParse(JSON.parse(body));
+      const payload = captureMessage.safeParse(JSON.parse(body));
       if (!payload.success) return send(400);
-      capture(payload.data);
-      return send(204);
+      return send(capture(payload.data));
     }
     if (req.headers.origin !== origin) return send(403);
     if (type !== "application/x-www-form-urlencoded") return send(415);
@@ -179,8 +175,8 @@ export function createReviewMailHandler(config: MailEndpoint & { viewerKey: stri
     if (body === null) return send(413);
     const form = new URLSearchParams(body);
     if (form.size !== 1 || !matches(form.get("key") ?? undefined, viewerKey)) return send(403, unlock(true));
-    const messages = Array.from(inbox.values(), ({ html }) => html).reverse().join("");
-    return send(200, page(`<p>Each address shows its latest sign-in and verification codes for five minutes.</p>
+    const messages = codes.render() + tasks.render();
+    return send(200, page(`<p>Recent task emails and each address’s latest sign-in and verification codes appear here for five minutes.</p>
       <a href="/">Lock inbox</a>${messages || '<p role="status">No recent messages.</p>'}`));
   }
 
