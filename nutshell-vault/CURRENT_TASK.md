@@ -1,36 +1,36 @@
 ---
 id: control-current-task
-date: "2026-12-26"
+date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
-task_id: connected-editing
-task_state: ready_for_review
-task_revision: 216
-repository_id: 1467144605
-branch: feature/connected-editing
-base_branch: main
-pr_number: 43
-pr_url: https://github.com/paddybanerjee09/nutshell/pull/43
+task_id: null
+task_state: idle
+task_revision: 217
+repository_id: null
+branch: null
+base_branch: null
+pr_number: null
+pr_url: null
 last_verified_head: null
-lead_agent: Codex
-integration_checkout: 'C:\Users\paddy\dev\nutshell'
+lead_agent: null
+integration_checkout: null
 cleanup_pr_url: null
 ---
 # Current task
 
 ## Context
 
-Bring private Markdown drafts, review and revision-bound pull request proposals to connected workspaces. Preserve canonical history and the separate fixture workflow.
+No feature is currently active. Every agent reads [_INDEX.md](_INDEX.md) first, then this file, before selecting relevant context.
 
 ## Decision
 
-Require a current contributor grant and GitHub write access. Enforce exact draft, source, base and branch versions. Keep real product writes deferred. Use controlled provider tests and the existing private app. The lead owns the runtime boundary, schema, integration and sole task record.
+The lead starts the next feature only after verifying the canonical idle task and confirming the source preflight remains valid.
 
 ## Consequences
 
-PR #43 implements connected author drafts, explicit comparisons and review, revision-bound GitHub draft proposals and status. Passed PostgreSQL, contract, provider, workspace and route tests, lint, types, vault and production Firefox with two controlled proposal versions. Real GitHub App writes remain unverified. Check the final head, merge gates and guarded cleanup.
+See [ACCEPTANCE.md](runs/ACCEPTANCE.md) for observed verification and [GIT_WORKFLOW.md](workflows/GIT_WORKFLOW.md) for the feature and cleanup procedure.
 
 ## Affected files
 
-- [Editor](features/workspace-editor/CONTEXT.md) and [GitHub contract](architecture/GITHUB_CONTRACT.md)
-- [Server runtime](../packages/server/src/runtime.ts) and [acceptance ledger](runs/ACCEPTANCE.md)
+- [Task template](templates/TASK.md)
+- [Vault index](_INDEX.md)
