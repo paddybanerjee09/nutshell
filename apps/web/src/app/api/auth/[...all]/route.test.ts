@@ -19,14 +19,14 @@ beforeEach(() => {
 describe("mode-specific auth routing", () => {
   it.each(["reviewMail", "smtp"])("bounds %s requests before delegation and keeps the caller origin", async transport => {
     loadConfig.mockReturnValue({ mode: "live", origin, [transport]: {} });
-    const send = (body: string) => POST(new Request("http://internal/api/auth/sign-in/email-otp", {
+    const send = (body: string) => POST(new Request("http://internal/api/auth/sign-in/email", {
       method: "POST", headers: { host, origin, "content-type": "application/json" }, body,
     }));
     const oversized = await send("a".repeat(8193));
     expect(oversized.status).toBe(413);
     expect(oversized.headers.get("cache-control")).toContain("no-store");
     expect(handler).not.toHaveBeenCalled();
-    const body = JSON.stringify({ email: "reader@example.test", otp: "012345" });
+    const body = JSON.stringify({ email: "reader@example.test", password: "testing-private-sign-in" });
     expect((await send(body)).status).toBe(200);
     const [request] = handler.mock.calls[0]!;
     expect(request.headers.get("origin")).toBe(origin);

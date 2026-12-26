@@ -1,37 +1,45 @@
 import { describe, expect, it, vi } from "vitest";
-import { requestEmailSignIn } from "./email-sign-in-request";
+import { requestAccount, requestGoogleSignIn, type AccountRequest } from "./email-sign-in-request";
 
 const email = "reader@example.test";
-const otp = "031248";
+const password = "paper . radio";
+const origin = "https://nutshell.example.test";
 
-describe("email account requests", () => {
-  it("sends only the expected fields to fixed same-origin endpoints and preserves leading zeros", async () => {
+describe("password and verification requests", () => {
+  it.each([
+    ["sign-up/email", { action: "signup", name: "Reader", email, password }],
+    ["sign-in/email", { action: "signin", email, password }],
+    ["send-verification-email", { action: "resend", email }],
+    ["request-password-reset", { action: "forgot", email }],
+    ["reset-password", { action: "reset", newPassword: password, token: "test-link" }],
+  ] satisfies [string, AccountRequest][])("sends only the required fields to %s without secrets in URLs", async (endpoint, input) => {
     const send = vi.fn<typeof fetch>(async () => Response.json({ success: true }));
-    await expect(requestEmailSignIn({ email }, send)).resolves.toBeNull();
-    await expect(requestEmailSignIn({ email, otp }, send)).resolves.toBeNull();
-    expect(send.mock.calls.map(([path]) => path)).toEqual(["/api/auth/email-otp/send-verification-otp", "/api/auth/sign-in/email-otp"]);
-    expect(send.mock.calls.map(([, request]) => JSON.parse(String(request?.body)))).toEqual([{ email, type: "sign-in" }, { email, otp }]);
-    for (const [, request] of send.mock.calls) {
-      expect(request).toMatchObject({
-        method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store", headers: { "Content-Type": "application/json" },
-      });
-    }
+    await expect(requestAccount(input, send)).resolves.toBeNull();
+    const [path, request] = send.mock.calls[0]!;
+    expect(path).toBe("/api/auth/" + endpoint);
+    expect(request).toMatchObject({
+      method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store", referrerPolicy: "strict-origin",
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(JSON.parse(String(request?.body))).toEqual({ ...input, action: undefined });
   });
 
   it.each([
-    ["UNAVAILABLE", 400, "valid email"],
-    ["INVALID_OTP", 400, "didn’t work"],
-    ["OTP_EXPIRED", 400, "expired"],
-    ["TOO_MANY_ATTEMPTS", 403, "Too many attempts"],
-    ["LIMIT", 429, "Too many requests"],
-  ] as const)("provides safe recovery guidance for %s", async (code, status, expected) => {
-    const input = code === "UNAVAILABLE" ? { email: "invalid" } : { email, otp };
-    const result = await requestEmailSignIn(input, async () => Response.json({ code, message: "private details" }, { status }));
-    expect(result).toContain(expected);
-    expect(result).not.toContain("private details");
+    ["INVALID_EMAIL_OR_PASSWORD", 401, "credentials"],
+    ["EMAIL_NOT_VERIFIED", 403, "unverified"],
+    ["LIMIT", 429, "limited"],
+    ["PRIVATE_DETAILS", 500, "unavailable"],
+  ] as const)("maps %s without reflecting the server message", async (code, status, expected) => {
+    expect(await requestAccount({ action: "signin", email, password },
+      async () => Response.json({ code, message: "private details" }, { status }))).toBe(expected);
   });
 
-  it("rejects redirects, provider errors, malformed success and network failures without reflecting private text", async () => {
+  it("offers another reset link for expired tokens", async () => {
+    expect(await requestAccount({ action: "reset", token: "expired", newPassword: password },
+      async () => Response.json({ code: "INVALID_TOKEN" }, { status: 400 }))).toBe("expired");
+  });
+
+  it("rejects redirects, malformed responses and network failures", async () => {
     for (const send of [
       async () => Response.redirect("https://example.test"),
       async () => new Response("private details", { status: 503 }),
@@ -39,7 +47,46 @@ describe("email account requests", () => {
       async () => Response.json({ success: false }),
       async () => { throw new Error("private details"); },
     ]) {
-      await expect(requestEmailSignIn({ email }, send)).resolves.toBe("Couldn’t send a code. Try again later.");
+      await expect(requestAccount({ action: "forgot", email }, send)).resolves.toBe("unavailable");
+    }
+  });
+});
+
+describe("Google identity requests", () => {
+  const destination = () => {
+    const target = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    target.search = new URLSearchParams({
+      client_id: "fixture-client", state: "fixture-state", redirect_uri: origin + "/api/auth/callback/google",
+      code_challenge: "a".repeat(43), code_challenge_method: "S256", response_type: "code",
+    }).toString();
+    return target;
+  };
+
+  it("separates sign in from session-bound linking", async () => {
+    const remote = destination().href;
+    const send = vi.fn<typeof fetch>(async () => Response.json({ url: remote }));
+    const session = "s".repeat(43);
+    await expect(requestGoogleSignIn(origin, undefined, send)).resolves.toBe(remote);
+    await expect(requestGoogleSignIn(origin, session, send)).resolves.toBe(remote);
+    expect(send.mock.calls.map(([path]) => path)).toEqual(["/api/auth/sign-in/social", "/api/auth/link-social"]);
+    for (const [index, [, init]] of send.mock.calls.entries()) {
+      expect(JSON.parse(String(init?.body))).toEqual({ provider: "google" });
+      expect(new Headers(init?.headers).get("x-nutshell-session")).toBe(index === 0 ? null : session);
+    }
+    await expect(requestGoogleSignIn(origin, "", send)).rejects.toThrow("Couldn’t connect");
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects malformed or untrusted provider replies", async () => {
+    const good = destination();
+    const duplicate = destination();
+    duplicate.searchParams.append("state", "another");
+    for (const url of [
+      good.href.replace("accounts.google.com", "accounts.google.com.example.com"),
+      good.href.replace("S256", "plain"), good.href.replace("callback%2Fgoogle", "callback%2Fgithub"),
+      good.href.replace("response_type=code", "response_type=token"), duplicate.href,
+    ]) {
+      await expect(requestGoogleSignIn(origin, undefined, async () => Response.json({ url }))).rejects.toThrow("Couldn’t connect");
     }
   });
 });

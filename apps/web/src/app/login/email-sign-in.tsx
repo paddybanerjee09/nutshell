@@ -1,127 +1,217 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { ArrowRight, ArrowUpRight, Check, CircleAlert, Eye, EyeOff, MailCheck } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useHydrated } from "../use-hydrated";
-import { requestEmailSignIn } from "./email-sign-in-request";
-import { GitHubSignIn } from "./github-sign-in";
-import "./email-sign-in.css";
+import { accountError, requestAccount, requestGoogleSignIn, type AccountRequest } from "./email-sign-in-request";
+import { requestGitHubSignIn } from "./github-sign-in-request";
+import { clearTaskReturn } from "./task-return";
+import { ClearTaskReturn } from "./task-return-link";
 
-export function CodeHelp({ externalMail }: { externalMail: boolean }) {
-  return <details className="email-viewer-help">
-    <summary>How to find your code</summary>
-    {externalMail ? <p>Look for “Your Nutshell sign-in code” in your inbox or spam folder. If you requested more than one code,
-      use the most recent one. You can change the address below.</p> : <>
-      <p>In a separate browser profile, open the local mail viewer at
-        <code>https://127.0.0.1:3444</code></p>
-      <p>Enter the viewer key from this file in the Nutshell project folder
-        <code>.local/account-review/viewer-key.txt</code></p>
-      <p>Keep the key private. Anyone with it can read every captured code.
-        Copy your latest six-digit code, then choose <strong>Lock inbox</strong>.</p>
+type Intent = AccountRequest["action"];
+type Provider = "github" | "google";
+type Step = Intent | "verifySent" | "resetSent";
+type Props = {
+  intent: Intent;
+  github: boolean;
+  google: boolean;
+  email: boolean;
+  externalMail: boolean;
+  invalidLink: boolean;
+  failure: string | null;
+  notice: string | null;
+};
+
+const heading = {
+  signup: "Create your account", signin: "Sign in to Nutshell", forgot: "Forgot your password?",
+  reset: "Choose a new password", resend: "Verify your email",
+  verifySent: "Check your email", resetSent: "Check your email",
+};
+const actionLabel = {
+  signup: "Create account", signin: "Sign in", forgot: "Send reset link",
+  reset: "Reset password", resend: "Resend verification link",
+};
+const pendingLabel = {
+  signup: "Creating account…", signin: "Signing in…", forgot: "Sending reset link…",
+  reset: "Resetting password…", resend: "Sending verification link…",
+  github: "Connecting to GitHub…", google: "Connecting to Google…",
+};
+const providerName = { google: "Google", github: "GitHub" };
+
+export function LinkHelp({ externalMail }: { externalMail: boolean }) {
+  return <details className="access-help">
+    <summary>Where is my email?</summary>
+    {externalMail ? <p>Check your inbox or spam folder for a message from Nutshell.
+      If you requested more than one link, use the latest one.</p> : <>
+      <p>This installation keeps email on this computer. Open the local mail viewer in a separate browser profile.</p>
+      <code>https://127.0.0.1:3444</code>
+      <p>Use the private viewer key in your Nutshell project folder.</p>
+      <code>.local/account-review/viewer-key.txt</code>
+      <p>Copy the latest link into this browser, then lock the inbox. Anyone with the key can read captured mail.</p>
     </>}
   </details>;
 }
 
-export function EmailSignIn({ signup, github, externalMail, initialFailure }: {
-  signup: boolean; github: boolean; externalMail: boolean; initialFailure: string | null;
-}) {
+function Password({ step, busy }: { step: "signin" | "signup" | "reset"; busy: boolean }) {
+  const [visible, setVisible] = useState(false);
+  const Toggle = visible ? EyeOff : Eye;
+  const creating = step !== "signin";
+  return <div className="access-field">
+    <div className="access-label">
+      <label htmlFor="access-password">{step === "reset" ? "New password" : "Password"}</label>
+      {!creating && <a href="/login?intent=forgot">Forgot password?</a>}
+    </div>
+    <div className="access-secret">
+      <input id="access-password" name="password" type={visible ? "text" : "password"} readOnly={busy}
+        required minLength={creating ? 12 : undefined} maxLength={128} spellCheck={false}
+        autoComplete={creating ? "new-password" : "current-password"}
+        aria-describedby={creating ? "password-hint" : undefined} />
+      <button type="button" aria-label={visible ? "Hide password" : "Show password"}
+        onClick={() => setVisible(value => !value)}>
+        <Toggle size={18} strokeWidth={1.5} aria-hidden />
+      </button>
+    </div>
+    {creating && <span id="password-hint">Use 12 to 128 characters.</span>}
+  </div>;
+}
+
+function inputFor(action: Intent, fields: FormData, token: string): AccountRequest {
+  const email = String(fields.get("email") ?? "").trim();
+  const password = String(fields.get("password") ?? "");
+  if (action === "signup") return { action, email, password, name: String(fields.get("name") ?? "").trim() };
+  if (action === "signin") return { action, email, password };
+  if (action === "reset") return { action, token, newPassword: password };
+  return { action, email };
+}
+
+export function EmailSignIn({ intent, github, google, email, externalMail, failure, notice, invalidLink }: Props) {
   const hydrated = useHydrated();
-  const hint = useId();
-  const field = useRef<HTMLInputElement>(null);
   const running = useRef(false);
-  const [step, setStep] = useState<"intro" | "address" | "code">("intro");
-  const [email, setEmail] = useState("");
-  const [pending, setPending] = useState<"send" | "verify" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [resent, setResent] = useState(false);
-  const checking = step === "code";
-  const verifyLabel = signup ? "Verify and create account" : "Sign in";
-  const sendLabel = checking ? "Send a new code" : "Send code";
-  const sendAction = pending === "send" ? "Sending…" : sendLabel;
-  const inbox = externalMail ? "your inbox" : "the local mail viewer";
-  const resendStatus = externalMail ? "Check your email for a new code." : "A new code is ready in the local mail viewer.";
+  const resetToken = useRef("");
+  const title = useRef<HTMLHeadingElement>(null);
+  const [step, setStep] = useState<Step>(intent);
+  const [address, setAddress] = useState("");
+  const [pending, setPending] = useState<Intent | Provider | null>(null);
+  const [error, setError] = useState(failure);
+  const [status, setStatus] = useState(notice);
+  const [recovery, setRecovery] = useState<"resend" | "forgot" | null>(invalidLink ? "resend" : null);
+  const busy = pending !== null;
+  const entry = step === "signin" || step === "signup";
+  const sent = step === "verifySent" || step === "resetSent";
+  const providers = (["google", "github"] as const).filter(name => name === "google" ? google : github);
 
-  useEffect(() => {
-    field.current?.focus();
-  }, [step]);
+  useLayoutEffect(() => {
+    // Keep reset secrets out of rendered markup, browser history and persistent storage.
+    if (intent !== "reset" || resetToken.current) return;
+    const tokens = new URLSearchParams(window.location.search).getAll("token");
+    window.history.replaceState(window.history.state, "", "/login?intent=reset");
+    if (tokens.length === 1 && /^[a-zA-Z0-9_-]{16,512}$/u.test(tokens[0]!)) resetToken.current = tokens[0]!;
+    else {
+      setStep("forgot");
+      setError(accountError.expired);
+    }
+  }, [intent]);
 
-  async function submit(verify: boolean) {
-    const input = field.current;
-    if (running.current || !input) return;
+  useLayoutEffect(() => {
+    if (step !== intent) title.current?.focus();
+  }, [step, intent]);
+
+  async function run(action: AccountRequest | Provider) {
+    if (running.current) return;
     running.current = true;
-    setPending(verify ? "verify" : "send");
+    setPending(typeof action === "string" ? action : action.action);
     setError(null);
-    setResent(false);
-    const address = checking ? email : input.value.trim();
-    const otp = verify ? input.value : undefined;
-    if (checking) input.value = "";
-    const failure = await requestEmailSignIn({ email: address, otp });
-    if (!failure && verify) {
-      window.location.replace("/app");
-      return;
+    setStatus(null);
+    setRecovery(null);
+    try {
+      if (typeof action === "string") {
+        const start = action === "google" ? requestGoogleSignIn : requestGitHubSignIn;
+        const target = await start(window.location.origin);
+        if (title.current?.isConnected) window.location.assign(target);
+        return;
+      }
+      const problem = await requestAccount(action);
+      if (problem) {
+        setError(accountError[problem]);
+        if (problem === "unverified") setRecovery("resend");
+        if (problem === "expired") setRecovery("forgot");
+      } else if (action.action === "signin") {
+        window.location.replace("/app");
+        return;
+      } else if (action.action === "reset") {
+        resetToken.current = "";
+        window.location.replace("/login?password=changed");
+        return;
+      } else {
+        setAddress(action.email);
+        if (sent) setStatus("Check your email for a new link.");
+        setStep(action.action === "forgot" ? "resetSent" : "verifySent");
+      }
+    } catch {
+      if (typeof action === "string") {
+        clearTaskReturn();
+        setError("Couldn’t connect to " + providerName[action] + ". Try again.");
+      } else setError(accountError.unavailable);
     }
     running.current = false;
     setPending(null);
-    if (failure) setError(failure);
-    else {
-      setEmail(address);
-      setResent(checking);
-      setStep("code");
-    }
-    if (checking || failure) input.focus();
   }
 
-  if (step === "intro") return <div className="email-entry">
-    <h1>{signup ? "Create your account" : "Sign in to Nutshell"}</h1>
-    <p className="lede">{github ? signup
-      ? "Start with email or GitHub. You’ll choose which repositories to connect later."
-      : "Use the sign-in method you set up for this account."
-      : `Use a one-time code from ${inbox}. If the address is new, Nutshell creates your account.`}</p>
-    <div className="sign-in-methods">
-      <button className="setup-button email-continue" type="button" disabled={!hydrated} onClick={() => setStep("address")}>
-        Continue with email <ArrowRight size={18} strokeWidth={1.5} aria-hidden />
+  return <div className="access-form">
+    {failure && <ClearTaskReturn />}
+    {sent && <MailCheck className="access-mail" size={28} strokeWidth={1.5} aria-hidden />}
+    <h1 ref={title} tabIndex={-1}>{heading[step]}</h1>
+    {step === "signup" && <p>After signup, link GitHub to access a repository.
+      {!github && " GitHub connections are off on this installation."}</p>}
+    {step === "forgot" && <p>Enter your account email to request a password reset link.</p>}
+    {step === "reset" && <p>Updating your password signs you out on every device.</p>}
+    {step === "resend" && <p>Enter your account email to request a fresh verification link.</p>}
+    {sent && <>
+      <p>If <bdi>{address}</bdi> {step === "resetSent" ? "has an account, use the link within 30 minutes to choose a new password."
+        : "needs verification, open the link within one hour to confirm your address. Then sign in with your password."}</p>
+      {!externalMail && <p>Open the local mail viewer to find your link.</p>}
+      <LinkHelp externalMail={externalMail} />
+    </>}
+    {entry && providers.length > 0 && <div className="access-social">
+      {providers.map(provider => <button type="button" key={provider} disabled={!hydrated || busy}
+        onClick={() => void run(provider)}>
+        {pending === provider ? pendingLabel[provider] : "Continue with " + providerName[provider]}
+        <ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
+      </button>)}
+      {email && <span>or use email</span>}
+    </div>}
+    {email && !sent && <form method="post" key={step} onSubmit={event => {
+      event.preventDefault();
+      void run(inputFor(step, new FormData(event.currentTarget), resetToken.current));
+    }}>
+      {step === "signup" && <label className="access-field">Name
+        <input name="name" autoComplete="name" maxLength={80} required pattern=".*\S.*" title="Enter a name." readOnly={busy} />
+      </label>}
+      {step !== "reset" && <label className="access-field">Email address
+        <input name="email" autoComplete="username" type="email" autoCapitalize="none" spellCheck={false}
+          maxLength={254} required readOnly={busy} />
+      </label>}
+      {(step === "signin" || step === "signup" || step === "reset") && <Password step={step} busy={busy} />}
+      <button type="submit" className="access-primary" disabled={!hydrated || busy}>
+        {pending === step ? pendingLabel[step] : actionLabel[step]}
+        <ArrowRight size={17} strokeWidth={1.5} aria-hidden />
       </button>
-      {github && <GitHubSignIn variant="choice" initialFailure={initialFailure} />}
-    </div>
-    <p className="email-note">{github && !signup ? "If you signed up with email, sign in with email first. You can then link GitHub."
-      : "Repository access requires a linked GitHub account with read access and a Nutshell membership."}</p>
-  </div>;
-
-  return <div className="email-entry">
-    <h1>{checking ? `Check ${inbox}` : "Continue with email"}</h1>
-    <p className="lede" id={hint}>{checking
-      ? <>Enter the latest code for <bdi>{email}</bdi>. It expires in five minutes.</>
-      : <>{externalMail ? "Enter an approved email address. We’ll send you a six-digit sign-in code."
-        : "This private review saves codes in the local mail viewer. No email leaves this machine."}
-        {github && " If the address is new, Nutshell creates your account."}</>}</p>
-    {checking && <CodeHelp externalMail={externalMail} />}
-    <form method="post" onSubmit={(event) => { event.preventDefault(); void submit(checking); }}>
-      <label>{checking ? "One-time code" : "Email address"}
-        {checking ? <input key="code" ref={field} type="text" autoComplete="one-time-code" inputMode="numeric"
-          pattern="[0-9]{6}" title="Enter the six digits from your message." required aria-describedby={hint} readOnly={!!pending} />
-          : <input key="address" ref={field} type="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
-            defaultValue={email} maxLength={254} required aria-describedby={hint} readOnly={!!pending} />}
-      </label>
-      <div className="email-actions">
-        <button className="setup-button" type="submit" aria-disabled={!!pending}>
-          {checking ? pending === "verify" ? "Verifying…" : verifyLabel : sendAction}
-        </button>
-        {!checking && github && <button type="button" className="quiet-button" disabled={!!pending}
-          onClick={() => { setError(null); setStep("intro"); }}>Choose another method</button>}
-        {checking && <>
-          <button className="quiet-button" type="button" aria-disabled={!!pending} onClick={() => void submit(false)}>
-            {sendAction}
-          </button>
-          <button className="quiet-button" type="button" disabled={!!pending} onClick={() => {
-            setError(null);
-            setResent(false);
-            setStep("address");
-          }}>Change email</button>
-        </>}
-      </div>
-      {error && <p role="alert">{error}</p>}
-      <div role="status">{pending === "verify" ? "Verifying code…" : pending === "send" ? "Sending code…" :
-        resent ? resendStatus : ""}</div>
-    </form>
+    </form>}
+    {sent && <button type="button" className="access-primary" disabled={busy}
+      onClick={() => void run({ action: step === "resetSent" ? "forgot" : "resend", email: address })}>
+      {pending ? pendingLabel[pending] : step === "resetSent" ? "Resend reset link" : actionLabel.resend}
+    </button>}
+    {error && <div role="alert">
+      <CircleAlert size={17} strokeWidth={1.5} aria-hidden />
+      <span>{error} {recovery && <a href={"/login?intent=" + recovery}>{recovery === "forgot" ? "Request reset link" : actionLabel.resend}</a>}
+      </span>
+    </div>}
+    {status && <div role="status"><Check size={17} strokeWidth={1.5} aria-hidden /> {status}</div>}
+    {pending && <span role="status" className="sr-only">{pendingLabel[pending]}</span>}
+    {email && <div className="access-switch">
+      {step === "signin" ? <>New to Nutshell? <a href="/login?intent=signup">Create account</a></>
+        : step === "signup" ? <>Already have an account? <a href="/login">Sign in</a></>
+        : <a href="/login">Back to sign in</a>}
+    </div>}
   </div>;
 }

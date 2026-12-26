@@ -14,21 +14,24 @@ import { bindGitHubProof, hasGitHubProof } from "./github-session-proof.ts";
 import { account, accountEmailChallenge as challenge, githubSessionProof, session, user, verification } from "./schema.ts";
 
 const secret = randomBytes(32).toString("base64url");
-const send = (email: string) => ({ action: "send-code", email } as const);
-const verify = (email: string, code: string) => ({ action: "verify-email", email, code } as const);
+const send = (email: string) => ({ action: "send-link", email } as const);
+const verify = (token: string) => ({ action: "verify-email", token } as const);
+const origin = "https://127.0.0.1:3443";
+const prefix = origin + "/app/account#verify-address=";
 type Actor = { userId: string; sessionId: string };
 
-it("rejects reserved addresses, malformed codes and absent authentication before issuing a challenge", async () => {
+it("rejects reserved addresses, malformed links and absent authentication before issuing a challenge", async () => {
   const db = drizzle.mock();
   const transaction = vi.spyOn(db, "transaction");
   const deliver = vi.fn();
   const actor = { userId: randomUUID(), sessionId: randomUUID() };
   const email = "reader@example.test";
-  for (const command of [send("invalid"), send("github-42@GITHUB.NUTSHELL.INVALID"), verify(email, "12345")]) {
-    expect(await accountEmail(db, actor, command, secret, deliver)).toBe("invalid");
+  for (const command of [send("invalid"), send("github-42@GITHUB.NUTSHELL.INVALID"), verify("bad-token")]) {
+    expect(await accountEmail(db, actor, command, secret, origin, deliver)).toBe("invalid");
   }
-  expect(await accountEmail(db, { ...actor, sessionId: "" }, send(email), secret, deliver)).toBe("denied");
-  expect(await accountEmail(db, actor, send(email), "weak", deliver)).toBe("unavailable");
+  expect(await accountEmail(db, { ...actor, sessionId: "" }, send(email), secret, origin, deliver)).toBe("denied");
+  expect(await accountEmail(db, actor, send(email), "weak", origin, deliver)).toBe("unavailable");
+  expect(await accountEmail(db, actor, send(email), secret, "http://localhost", deliver)).toBe("unavailable");
   expect(transaction).not.toHaveBeenCalled();
   expect(deliver).not.toHaveBeenCalled();
 });
@@ -76,77 +79,84 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("first email verification i
   }
 
   async function issue(actor: Actor, email: string) {
-    let code = "";
-    const delivered = vi.fn(async (_address: string, value: string) => { code = value; });
-    expect(await accountEmail(db, actor, send(email), secret, delivered)).toBe("sent");
-    expect(delivered).toHaveBeenCalledWith(email.toLowerCase(), expect.stringMatching(/^\d{6}$/u));
-    return code;
+    const delivered = vi.fn<(email: string, purpose: "address", link: string) => Promise<void>>().mockResolvedValue(undefined);
+    expect(await accountEmail(db, actor, send(email), secret, origin, delivered)).toBe("sent");
+    const link = delivered.mock.calls[0]![2];
+    expect(delivered).toHaveBeenCalledWith(email.toLowerCase(), "address", expect.stringContaining(prefix));
+    const token = link.slice(prefix.length);
+    expect(token).toMatch(/^[a-zA-Z0-9_-]{43}$/u);
+    return token;
   }
 
-  function check(actor: Actor, email: string, code: string) {
-    return accountEmail(db, actor, verify(email, code), secret, vi.fn());
+  function check(actor: Actor, token: string) {
+    return accountEmail(db, actor, verify(token), secret, origin, vi.fn());
   }
 
   it("keeps sign-in separate and adds a first address once, without granting GitHub proof to email sessions", async () => {
     const { actor } = await member();
     const email = "owner@example.test";
-    const origin = "https://127.0.0.1:3443";
-    let otp = "";
+    let recovery = "";
     const auth = betterAuth(createEmailAuthOptions({ origin, authSecret: secret }, {
       database: drizzleAdapter(db, { provider: "pg", schema: { user, session, account, verification } }),
-      async sendCode(_email, code) { otp = code; },
+      async sendLink(_email, purpose, url) { if (purpose === "reset") recovery = url; },
     }));
     function post(path: string, body: object) {
       return auth.handler(new Request(origin + "/api/auth/" + path, {
         method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body),
       }));
     }
-    const code = await issue(actor, email.toUpperCase());
+    const token = await issue(actor, email.toUpperCase());
     const mine = eq(challenge.userId, actor.userId);
     const [record] = await db.select().from(challenge).where(mine);
     expect(record?.digest).toMatch(/^[A-Za-z0-9_-]{43}$/u);
     expect(record!.expiresAt.valueOf() - record!.createdAt.valueOf()).toBe(300_000);
-    expect((await post("sign-in/email-otp", { email, otp: code })).ok).toBe(false);
-    expect(await check(actor, "other@example.test", code)).toBe("invalid");
-    const results = await Promise.all([check(actor, email, code), check(actor, email, code)]);
+    expect(record!.digest).not.toEqual(token);
+    expect(await check(actor, randomBytes(32).toString("base64url"))).toBe("invalid");
+    const results = await Promise.all([check(actor, token), check(actor, token)]);
     expect(results.sort()).toEqual(["denied", "ok"]);
     expect(await db.select().from(challenge).where(mine)).toHaveLength(0);
-    expect(await accountEmail(db, actor, send("change@example.test"), secret, vi.fn())).toBe("denied");
-    expect((await post("email-otp/send-verification-otp", { email, type: "sign-in" })).ok).toBe(true);
-    expect((await post("sign-in/email-otp", { email, otp })).ok).toBe(true);
-    const sessions = await db.select().from(session).where(eq(session.userId, actor.userId));
-    expect(sessions).toHaveLength(2);
-    const current = sessions.find(row => row.id !== actor.sessionId)!;
-    expect(await hasGitHubProof(db, { userId: actor.userId, sessionId: current.id })).toBe(false);
+    expect(await accountEmail(db, actor, send("change@example.test"), secret, origin, vi.fn())).toBe("denied");
     expect(await hasGitHubProof(db, actor)).toBe(true);
-  });
+    const password = randomBytes(28).toString("base64url");
+    expect((await post("sign-in/email", { email, password })).ok).toBe(false);
+    expect((await post("request-password-reset", { email })).ok).toBe(true);
+    const reset = new URL(recovery).pathname.split("/").at(-1);
+    expect((await post("reset-password", { token: reset, newPassword: password })).ok).toBe(true);
+    expect(await hasGitHubProof(db, actor)).toBe(false);
+    expect((await post("sign-in/email", { email, password })).ok).toBe(true);
+    const sessions = await db.select().from(session).where(eq(session.userId, actor.userId));
+    expect(sessions).toHaveLength(1);
+    const current = sessions[0]!;
+    expect(current.id).not.toEqual(actor.sessionId);
+    expect(await hasGitHubProof(db, { userId: actor.userId, sessionId: current.id })).toBe(false);
+  }, 30_000);
 
-  it("binds the code to its original proven session and loses it on logout", async () => {
+  it("binds the link to its original proven session and loses it on logout", async () => {
     const { actor, githubId } = await member();
     const other = await login(actor.userId, githubId);
     const email = "session@example.test";
-    const code = await issue(actor, email);
-    expect(await check(other, email, code)).toBe("invalid");
+    const token = await issue(actor, email);
+    expect(await check(other, token)).toBe("invalid");
     await db.delete(githubSessionProof).where(eq(githubSessionProof.sessionId, actor.sessionId));
-    expect(await check(actor, email, code)).toBe("denied");
-    expect(await accountEmail(db, actor, send(email), secret, vi.fn())).toBe("denied");
+    expect(await check(actor, token)).toBe("denied");
+    expect(await accountEmail(db, actor, send(email), secret, origin, vi.fn())).toBe("denied");
     expect(await bindGitHubProof(db, actor, githubId)).toBe(true);
     await db.update(session).set({ expiresAt: new Date(0) }).where(eq(session.id, actor.sessionId));
-    expect(await check(actor, email, code)).toBe("denied");
+    expect(await check(actor, token)).toBe("denied");
     await db.delete(session).where(eq(session.id, actor.sessionId));
     expect(await db.select().from(challenge).where(eq(challenge.userId, actor.userId))).toHaveLength(0);
   });
 
-  it("throttles competing sends, rotates and expires challenges, and caps concurrent guesses", async () => {
+  it("throttles competing sends, rotates and expires links without accepting superseded requests", async () => {
     const { actor } = await member();
     const email = "rotate@example.test";
     const mine = eq(challenge.userId, actor.userId);
-    const delivered = vi.fn<(address: string, code: string) => Promise<void>>().mockResolvedValue(undefined);
+    const delivered = vi.fn<(address: string, purpose: "address", link: string) => Promise<void>>().mockResolvedValue(undefined);
     const sends = await Promise.all([email, "other@example.test"].map(address =>
-      accountEmail(db, actor, send(address), secret, delivered)));
+      accountEmail(db, actor, send(address), secret, origin, delivered)));
     expect(sends.sort()).toEqual(["limited", "sent"]);
     expect(delivered).toHaveBeenCalledTimes(1);
-    const [target, original] = delivered.mock.calls[0]!;
+    const [target, , original] = delivered.mock.calls[0]!;
     async function age(minutes: number) {
       await db.update(challenge).set({
         createdAt: sql`${challenge.createdAt} - ${minutes} * interval '1 minute'`,
@@ -154,43 +164,38 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("first email verification i
       }).where(mine);
     }
     await age(2);
-    const code = await issue(actor, target);
-    expect(await check(actor, target, original)).toBe("invalid");
-    expect((await Promise.all([check(actor, target, original), check(actor, target, original)])).sort())
-      .toEqual(["invalid", "limited"]);
-    expect(await check(actor, target, code)).toBe("limited");
-    await age(2);
-    const expiring = await issue(actor, target);
+    const current = await issue(actor, target);
+    expect(await check(actor, original.slice(prefix.length))).toBe("invalid");
     await age(6);
-    expect(await check(actor, target, expiring)).toBe("invalid");
+    expect(await check(actor, current)).toBe("invalid");
   });
 
   it("consumes conflicts without replacing users even when two accounts race to confirm one address", async () => {
     const members = await Promise.all([member(), member()]);
     const email = "competing@example.test";
-    const codes = await Promise.all(members.map(({ actor }) => issue(actor, email)));
-    const results = await Promise.all(members.map(({ actor }, i) => check(actor, email, codes[i]!)));
+    const tokens = await Promise.all(members.map(({ actor }) => issue(actor, email)));
+    const results = await Promise.all(members.map(({ actor }, i) => check(actor, tokens[i]!)));
     expect([...results].sort()).toEqual(["conflict", "ok"]);
     const loser = results.indexOf("conflict");
     const { actor, alias } = members[loser]!;
-    expect(await check(actor, email, codes[loser]!)).toBe("limited");
+    expect(await check(actor, tokens[loser]!)).toBe("invalid");
     expect(await db.select().from(user).where(eq(user.id, actor.userId))).toMatchObject([{ email: alias, emailVerified: false }]);
     expect(await db.select().from(user).where(eq(user.email, email))).toHaveLength(1);
     expect(await hasGitHubProof(db, actor)).toBe(true);
   });
 
-  it("invalidates a code even if delivery fails after capture and refuses unverified real-address changes", async () => {
+  it("invalidates a link even if delivery fails after capture and refuses unverified real-address changes", async () => {
     const { actor } = await member();
     const email = "capture@example.test";
     let captured = "";
-    expect(await accountEmail(db, actor, send(email), secret, async (_address, code) => {
-      captured = code;
+    expect(await accountEmail(db, actor, send(email), secret, origin, async (_address, _purpose, link) => {
+      captured = link.slice(prefix.length);
       throw new Error("Acknowledgement lost");
     })).toBe("unavailable");
-    expect(captured).toMatch(/^\d{6}$/u);
-    expect(await check(actor, email, captured)).toBe("limited");
-    expect(await accountEmail(db, actor, send(email), secret, vi.fn())).toBe("limited");
+    expect(captured).toHaveLength(43);
+    expect(await check(actor, captured)).toBe("invalid");
+    expect(await accountEmail(db, actor, send(email), secret, origin, vi.fn())).toBe("limited");
     await db.update(user).set({ email: "existing@example.test" }).where(eq(user.id, actor.userId));
-    expect(await accountEmail(db, actor, send(email), secret, vi.fn())).toBe("denied");
+    expect(await accountEmail(db, actor, send(email), secret, origin, vi.fn())).toBe("denied");
   });
 });

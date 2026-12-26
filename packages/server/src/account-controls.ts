@@ -9,7 +9,7 @@ import { account, accountPreferences, githubRepositoryAssociation, membership, r
 
 type Actor = { userId: string; sessionId: string };
 type Transaction = Parameters<Parameters<NodePgDatabase["transaction"]>[0]>[0];
-type SettingsAction = Exclude<AccountCommand, { action: "send-code" | "verify-email" }>;
+type SettingsAction = Exclude<AccountCommand, { action: "send-link" | "verify-email" }>;
 const limit = 50;
 
 export function sessionReference(secret: string, actor: Actor, id: string) {
@@ -81,16 +81,28 @@ function loginSummary(row: LoginRow, actor: Actor) {
     expiresAt: row.expiresAt.toISOString(), browser: browser(row.agent) };
 }
 
-export async function readControls(db: NodePgDatabase, actor: Actor, secret: string, githubEnabled: boolean) {
+// Test for an alternate sign-in method without reading the password hash or provider tokens.
+async function otherMethods(tx: Transaction, actor: Actor, googleEnabled: boolean) {
+  const rows = await tx.select({ provider: account.providerId,
+    hasPassword: sql<boolean>`coalesce(${account.password} <> '', false)` })
+    .from(account).where(and(eq(account.userId, actor.userId), inArray(account.providerId, ["credential", "google"])))
+    .for("share");
+  const passwordSet = rows.some(row => row.provider === "credential" && row.hasPassword);
+  const googleLinked = rows.some(row => row.provider === "google");
+  return { passwordSet, googleLinked, canSignIn: passwordSet || (googleEnabled && googleLinked) };
+}
+
+export async function readControls(db: NodePgDatabase, actor: Actor, secret: string, githubEnabled: boolean, googleEnabled = false) {
   return db.transaction<AccountControls | null>(async tx => {
     const profile = await readProfile(tx, actor, githubEnabled);
     if (!profile) return null;
     const { person, timeZone, githubLinked, githubId, rows } = profile;
+    const { passwordSet, googleLinked, canSignIn } = await otherMethods(tx, actor, googleEnabled);
     const active = githubId ? await teams(tx, actor, githubId) : [];
     return {
-      name: person.name, email: person.email, timeZone, linked: githubLinked, githubId, leaveCount: active.length,
+      name: person.name, email: person.email, timeZone, passwordSet, googleLinked, linked: githubLinked, githubId, leaveCount: active.length,
       unlinkBlock: !githubLinked ? null : !githubId ? "sign-in" : !person.email ? "email"
-        : active.some(team => team.role === "owner") ? "owner" : null,
+        : active.some(team => team.role === "owner") ? "owner" : !canSignIn ? "method" : null,
       sessions: rows.slice(0, limit).map(row => ({
         ...loginSummary(row, actor), ref: sessionReference(secret, actor, row.id),
       })), truncated: rows.length > limit,
@@ -111,7 +123,7 @@ export async function readAccountDownload(db: NodePgDatabase, actor: Actor, gith
   });
 }
 
-export async function changeControls(db: NodePgDatabase, actor: Actor, secret: string, command: SettingsAction) {
+export async function changeControls(db: NodePgDatabase, actor: Actor, secret: string, command: SettingsAction, googleEnabled = false) {
   return db.transaction<AccountStatus>(async tx => {
     const person = await readActor(tx, actor, true);
     if (!person) return "denied";
@@ -133,7 +145,7 @@ export async function changeControls(db: NodePgDatabase, actor: Actor, secret: s
       if (!person.email || !await hasGitHubProof(tx, actor, true)) return "denied";
       const [link] = await tx.select({ id: account.id }).from(account).where(and(eq(account.userId, actor.userId),
         eq(account.providerId, "github"), eq(account.accountId, command.githubId))).for("update");
-      if (!link) return "denied";
+      if (!link || !(await otherMethods(tx, actor, googleEnabled)).canSignIn) return "denied";
       const active = await teams(tx, actor, command.githubId).for("update", { of: [membership, repository] });
       if (active.length !== command.leaveCount || active.some(row => row.role === "owner")) return "denied";
       if (active.length) {

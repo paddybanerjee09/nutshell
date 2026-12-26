@@ -6,14 +6,14 @@ import RepositoryPage from "./app/repos/[repositoryId]/page";
 import WorkspacePage from "./app/repos/[repositoryId]/workspace/page";
 import { accountEntry } from "./entry-mode";
 import ConfirmPage from "./login/confirm/page";
-import { CodeHelp } from "./login/email-sign-in";
+import { LinkHelp } from "./login/email-sign-in";
 import LoginPage from "./login/page";
 import HomePage from "./page";
 
 type Repository = { id: string; name: string; description: string; role?: string };
 const { loadConfig, listRepositories, readRepository, readGitHubWorkspace, fixtureOnboarding, fixtureSnapshot, session,
   getIdentityPreview, getIdentityStatus, listWorkspaceInvites, getWorkspaceAccess } = vi.hoisted(() => ({
-  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; reviewMail?: object; smtp?: object; githubApp?: object }>(),
+  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; reviewMail?: object; smtp?: object; githubApp?: object; google?: object }>(),
   listRepositories: vi.fn<() => Promise<Repository[] | null>>(),
   readRepository: vi.fn<() => Promise<Repository | null>>(),
   readGitHubWorkspace: vi.fn(),
@@ -116,7 +116,7 @@ describe("mode-specific entry surfaces", () => {
     const live = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ github: "unavailable" }) }));
     expect(live).toContain("Continue with GitHub");
     expect(live).toContain("Couldn’t sign in with GitHub");
-    expect(live).not.toContain("Continue with email");
+    expect(live).not.toMatch(/name="password"|Continue with Google/u);
     expect(live).not.toMatch(/Local fixture identities|Coordinator|Other repository user/u);
 
     loadConfig.mockReturnValue({ mode: "local-alpha" });
@@ -139,13 +139,20 @@ describe("mode-specific entry surfaces", () => {
     const login = renderToStaticMarkup(await LoginPage({ searchParams }));
     expect(signup).toContain("Create your account");
     expect(signup).toContain('href="/login">Sign in');
+    expect(signup).toContain('autoComplete="new-password"');
+    expect(signup).toContain('name="name"');
+    expect(signup).toContain('minLength="12"');
+    expect(signup).toContain("link GitHub");
     expect(login).toContain("Sign in to Nutshell");
     expect(login).toContain('href="/login?intent=signup">Create account');
+    expect(login).toContain('autoComplete="current-password"');
+    expect(login).toContain('href="/login?intent=forgot"');
+    expect(login).not.toContain('name="name"');
     for (const view of [signup, login]) {
-      expect(view).toContain("Continue with email");
-      expect(view).toContain("If the address is new, Nutshell creates your account.");
-      expect(view).toContain("one-time code from the local mail viewer");
-      expect(view).not.toMatch(/Continue with GitHub|Local fixture identities|Coordinator/u);
+      expect(view).toContain('name="email"');
+      expect(view).toContain('type="password"');
+      expect(view).toContain('aria-label="Show password"');
+      expect(view).not.toMatch(/Continue with GitHub|Continue with Google|Local fixture identities|Coordinator/u);
     }
     expect(home).not.toMatch(/Fixture preview|Open local alpha/u);
   });
@@ -158,7 +165,7 @@ describe("mode-specific entry surfaces", () => {
     const account = renderToStaticMarkup(await RepositorySelection({}));
     expect(account).toContain("owner@example.test");
     expect(account).toContain("Sign out");
-    expect(account).toContain("No repositories yet");
+    expect(account).toContain("Connect GitHub to continue");
     expect(account).toContain("GitHub is not configured");
     expect(account).not.toMatch(/Find GitHub repositories|Connect GitHub repository|Reconnect GitHub|Available repositories/u);
     expect(listRepositories).not.toHaveBeenCalled();
@@ -167,7 +174,7 @@ describe("mode-specific entry surfaces", () => {
 
   it("guides email users to their own inbox without exposing the viewer or provider configuration", async () => {
     loadConfig.mockReturnValue(external);
-    expect(accountEntry()).toEqual({ email: true, externalMail: true, github: false });
+    expect(accountEntry()).toEqual({ email: true, externalMail: true, github: false, google: false });
     session.mockResolvedValueOnce({ user: { email: "owner@example.test" } });
     const home = renderToStaticMarkup(await HomePage());
     expect(home).toContain('href="/login?intent=signup">Get started');
@@ -175,11 +182,11 @@ describe("mode-specific entry surfaces", () => {
     expect(account).toContain("GitHub is not configured");
     const signup = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ intent: "signup" }) }));
     const login = renderToStaticMarkup(await LoginPage({ searchParams }));
-    const help = renderToStaticMarkup(<CodeHelp externalMail />);
+    const help = renderToStaticMarkup(<LinkHelp externalMail />);
     expect(help).toContain("inbox or spam folder");
-    for (const html of [signup, login]) expect(html).toContain("one-time code from your inbox");
+    for (const html of [signup, login]) expect(html).toContain('type="password"');
     expect(home + account + signup + login + help).not.toMatch(/private-smtp|allow@example|viewer-key|local mail viewer|3444|Continue with GitHub/u);
-    expect(renderToStaticMarkup(<CodeHelp externalMail={false} />)).toContain("viewer-key.txt");
+    expect(renderToStaticMarkup(<LinkHelp externalMail={false} />)).toContain("viewer-key.txt");
   });
 
   it.each([combined, linkedExternal])("offers both methods on signup and return and distinguishes declined consent", async config => {
@@ -189,13 +196,42 @@ describe("mode-specific entry surfaces", () => {
       const github = signup ? "denied" : "unavailable";
       const html = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ github, intent }) }));
       expect(html).toContain(signup ? "Create your account" : "Sign in to Nutshell");
-      expect(html).toContain("Continue with email");
+      expect(html).toContain('type="password"');
       expect(html).toContain("Continue with GitHub");
       expect(html).toContain(signup ? "GitHub authorization cancelled" : "Couldn’t sign in with GitHub");
       expect(html).not.toMatch(/Local fixture identities|Connect GitHub repository/u);
     }
     const unknown = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ github: "untrusted" }) }));
     expect(unknown).not.toMatch(/untrusted|role="alert"/u);
+  });
+
+  it("offers Google only when configured and never reflects provider credentials or callback errors", async () => {
+    loadConfig.mockReturnValue({ ...combined, google: { clientSecret: "private-google" } });
+    for (const intent of ["signup", "signin"]) {
+      const html = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ intent, error: "google" }) }));
+      expect(html).toContain("Continue with GitHub");
+      expect(html).toContain("Continue with Google");
+      expect(html).toContain("original method");
+      expect(html).not.toContain("private-google");
+    }
+  });
+
+  it("renders reset, verification and recovery pages without exposing a reset token", async () => {
+    loadConfig.mockReturnValue(combined);
+    const page = async (params: Record<string, string>) =>
+      renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve(params) }));
+    const reset = await page({ intent: "reset", token: "private-reset-link-credential" });
+    expect(reset).toContain("Reset password");
+    expect(reset).toContain('autoComplete="new-password"');
+    expect(reset).not.toMatch(/private-reset-link-credential|name="email"|Continue with GitHub/u);
+    const request = await page({ intent: "forgot" });
+    expect(request).toContain("Send reset link");
+    expect(request).not.toContain('name="password"');
+    expect(await page({ intent: "resend" })).toContain("Resend verification link");
+    expect(await page({ verified: "1" })).toContain("Email verified");
+    expect(await page({ password: "changed" })).toContain("Password updated");
+    expect(await page({ error: "invalid-link" })).toContain("no longer valid");
+    expect(await page({ error: "secret-provider-message" })).not.toContain("secret-provider-message");
   });
 
   it.each([combined, linkedExternal])("requires provider proof for this session before discovery or repository reads", async config => {

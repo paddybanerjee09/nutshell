@@ -30,12 +30,20 @@ function sessionHeaders(response: Response) {
   return new Headers({ cookie: cookie(response, "__Secure-nutshell-email.session_token") });
 }
 
+const testPassword = secret();
+const verified = new Set<string>();
 async function emailLogin(email: string) {
-  const issued = await post("/email-otp/send-verification-otp", { type: "sign-in", email });
-  expect(issued.status).toBe(200);
-  const call = vi.mocked(mail.sendReviewCode).mock.lastCall;
-  if (!call || call[1] !== email) throw new Error("Missing controlled email capture.");
-  const login = await post("/sign-in/email-otp", { email, otp: call[2] });
+  if (!verified.has(email)) {
+    const issued = await post("/sign-up/email", { name: "Test owner", email, password: testPassword });
+    expect(issued.status).toBe(200);
+    const call = vi.mocked(mail.sendAccountLink).mock.lastCall;
+    if (!call || call[1] !== email || call[2] !== "verify") throw new Error("Missing verification link.");
+    const result = await getAuth().handler(new Request(call[3]));
+    expect([302, 303]).toContain(result.status);
+    expect(result.headers.getSetCookie().some(value => value.includes(".session_token="))).toBe(false);
+    verified.add(email);
+  }
+  const login = await post("/sign-in/email", { email, password: testPassword });
   expect(login.status).toBe(200);
   const browser = sessionHeaders(login);
   expect(await resolveRepositoryActor(browser)).toBeNull();
@@ -95,7 +103,7 @@ test.skipIf(process.env.NUTSHELL_VERIFY !== "1")("requires confirmation and fres
         privateKey: generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" },
           publicKeyEncoding: { type: "spki", format: "pem" } }).privateKey },
     });
-    vi.spyOn(mail, "sendReviewCode").mockResolvedValue(undefined);
+    vi.spyOn(mail, "sendAccountLink").mockResolvedValue(undefined);
     let profile = { id: 7101, login: "sample-owner", email: owner };
     const unexpected = vi.fn();
     vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {

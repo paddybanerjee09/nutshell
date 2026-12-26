@@ -1,4 +1,4 @@
-.account-navigation, .account-title, .account-actions, .account-settings li {
+.account-navigation, .account-actions, .account-settings li {
   display: flex;
   align-items: center;
   gap: 8px 16px;
@@ -7,20 +7,65 @@
 .account-navigation { gap: clamp(6px, 2vw, 16px); }
 .account-navigation a, .account-settings a { text-underline-offset: 3px; }
 .account-navigation a { display: inline-flex; align-items: center; min-height: 44px; }
-.account-settings { overflow-wrap: anywhere; padding-block: clamp(28px, 5vw, 52px); }
-.account-title { margin-block-end: 24px; }
-.account-title .account-artwork { width: 54px; flex: none; }
+.content-shell.account-settings {
+  display: grid;
+  grid-template-columns: 226px minmax(0, var(--ns-readable-width));
+  gap: clamp(28px, 6vw, 88px);
+  max-width: 1094px;
+  overflow-wrap: anywhere;
+  padding-block: clamp(28px, 5vw, 64px);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.account-index { align-self: start; }
+.account-index h1 { font-size: 26px; }
+.account-index nav { display: grid; gap: 2px; margin-block-start: 20px; }
+.account-index a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  min-height: 44px;
+  border-radius: var(--ns-radius-button);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+}
+.account-index a svg { flex: none; color: var(--ns-icon); }
+.account-index a:is(:hover, :focus-visible) { background: var(--ns-hover); }
+.account-index a:is(:hover, :focus-visible) svg { color: var(--ns-text); }
+.account-settings:has(#account-profile:target) [href="#account-profile"],
+.account-settings:has(#account-email:target) [href="#account-email"],
+.account-settings:has(#account-sessions:target) [href="#account-sessions"],
+.account-settings:has(#account-download:target) [href="#account-download"] {
+  background: var(--ns-accent-tint);
+  text-decoration: underline;
+}
 .account-settings fieldset { min-inline-size: 0; border: none; margin: 0; padding: 0; }
 .account-settings section {
-  padding-block: 22px;
+  padding-block: 30px;
   border-block-start: var(--ns-border-width) solid var(--ns-border-alt);
 }
-.account-settings h2 { margin: 0 0 12px; font-size: 17px; line-height: 1.35; }
+.account-settings section:first-of-type { border-block-start: none; padding-block-start: 0; }
+.account-settings h2 {
+  scroll-margin-block-start: 28px;
+  margin: 0 0 18px;
+  font-size: 21px;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  color: var(--ns-headline);
+}
+.account-settings h3 { font-weight: 600; font-size: 16px; margin: 0 0 5px; }
+.account-method + .account-method { margin-block-start: 22px; }
+.account-method > :last-child { margin-block-end: 0; }
+.account-method > p { max-inline-size: 68ch; }
+.account-settings button { font-size: 14px; font-weight: 550; }
+.account-actions label { font-size: 14px; font-weight: 500; }
 .account-settings p { margin: 0 0 12px; }
 .account-settings section > :last-child { margin-block-end: 0; }
 .account-settings .account-hint, .account-settings small {
   color: var(--ns-muted);
-  font-size: var(--ns-font-size-ui-dense);
+  font-size: 13px;
 }
 .account-settings :is([role="status"], [role="alert"]) { margin-block-start: 12px; }
 .account-settings [role="alert"] { font-weight: 600; }
@@ -39,7 +84,6 @@
   border-radius: var(--ns-radius-input);
   font: inherit;
 }
-.account-settings input[inputmode="numeric"] { font-family: var(--ns-font-mono); letter-spacing: 0.26em; }
 .account-settings button { min-height: 44px; }
 .account-settings button:disabled { cursor: default; color: var(--ns-muted); }
 .account-settings ul { list-style: none; padding: 0; margin: 0; }
@@ -58,6 +102,20 @@
 .account-settings dialog::backdrop { background: rgb(22 22 22 / 80%); }
 .account-settings dialog .account-actions { justify-content: end; margin-block-start: 20px; }
 
+@media (min-width: 801px) and (min-height: 380px) {
+  .account-index { position: sticky; top: 36px; }
+}
+
+@media (max-width: 800px) {
+  .content-shell.account-settings { display: block; max-width: 780px; }
+  .account-index { margin-block-end: 22px; border-bottom: 1px solid var(--ns-border-alt); padding-block-end: 16px; }
+  .account-index nav { grid-template-columns: repeat(4, minmax(0, auto)); margin-block-start: 12px; }
+}
+
+@media (max-width: 610px) {
+  .account-index nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-index a { gap: 7px; padding-inline: 4px; }
+}
 @media (max-width: 580px) {
   .account-settings label { flex-basis: 100%; }
   .account-settings :is(input, select) { font-size: var(--ns-font-size-body); }

@@ -5,17 +5,26 @@ import { sendSmtp, type SmtpSettings } from "./smtp.ts";
 import { endpoint, keyPattern, maxBytes, postReviewCapture, taskCapture, timeout, type MailEndpoint } from "./task-mail.ts";
 
 const message = z.strictObject({
-  email: z.email().max(254), otp: z.string().regex(/^\d{6}$/u), purpose: z.literal("verify-email").optional(),
+  email: z.email().max(254), purpose: z.enum(["verify", "reset", "address"]),
+  url: z.url().max(4096).refine(value => {
+    const url = URL.parse(value);
+    return !!url && url.protocol === "https:" && !url.username && !url.password && !/[\p{Cc}]/u.test(value);
+  }),
+}).refine(({ purpose, url }) => {
+  const target = new URL(url);
+  if (purpose === "address") return target.pathname === "/app/account" && /^#verify-address=[A-Za-z0-9_-]{43}$/u.test(target.hash);
+  if (purpose === "verify") return target.pathname === "/api/auth/verify-email" && !!target.searchParams.get("token");
+  return /^\/api\/auth\/reset-password\/[^/]+$/u.test(target.pathname);
 });
 type Message = z.infer<typeof message>;
-const captureMessage = z.union([message, taskCapture]);
+const captureMessage = z.union([message.refine(value => new URL(value.url).origin === "https://127.0.0.1:3443"), taskCapture]);
 
-export async function sendReviewCode(
-  config: (MailEndpoint & { ca: string }) | SmtpSettings, email: string, otp: string, purpose?: "verify-email",
+export async function sendAccountLink(
+  config: (MailEndpoint & { ca: string }) | SmtpSettings, email: string, purpose: Message["purpose"], url: string, origin: string,
 ): Promise<void> {
-  const payload = message.safeParse({ email, otp, purpose });
-  if (!payload.success) throw new Error("Invalid local mail request.");
-  if ("recipients" in config) return sendSmtp(config, { email, ...renderCode(payload.data) });
+  const payload = message.safeParse({ email, purpose, url });
+  if (!payload.success || new URL(url).origin !== origin) throw new Error("Invalid account link.");
+  if ("recipients" in config) return sendSmtp(config, { email, ...renderLink(payload.data) });
   await postReviewCapture(config, JSON.stringify(payload.data));
 }
 
@@ -42,21 +51,22 @@ function escapeHtml(text: string) {
     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
-function renderCode({ otp, purpose }: Message) {
-  const verify = purpose === "verify-email";
-  const subject = verify ? "Verify your email for Nutshell" : "Your Nutshell sign-in code";
-  const intro = verify
-    ? "Enter this code in account settings to add this email address to your Nutshell account."
-    : "Use this one-time code to sign in to Nutshell.";
-  const expiry = "Your code expires in 5 minutes. Keep it private.";
-  const advice = "If you didn’t request this code, you can ignore this email.";
-  const text = [intro, otp, expiry, advice].join("\n\n");
-  return { subject, text, html: `<p>${intro}</p><code data-otp>${otp}</code><p>${expiry}</p><p>${advice}</p>` };
+const linkCopy = {
+  verify: ["Verify your Nutshell email", "Confirm your address, then sign in with your password.", "Verify email"],
+  reset: ["Set your Nutshell password", "Use this private link to choose a new password.", "Set password"],
+  address: ["Confirm your email for Nutshell", "Open this link in the browser where you requested it in account settings.", "Confirm email address"],
+} as const;
+
+function renderLink({ url, purpose }: Message) {
+  const [subject, intro, label] = linkCopy[purpose];
+  const advice = "Keep this link private. If you didn’t request it, ignore this email.";
+  const text = [intro, url, advice].join("\n\n");
+  return { subject, text, html: `<p>${intro}</p><a href="${escapeHtml(url)}" rel="noreferrer">${label}</a><p>${advice}</p>` };
 }
 
 function renderMail(mail: z.infer<typeof captureMessage>, received: Date) {
-  const tag = mail.purpose === "task" ? `data-task-mail="${mail.kind}"` : "data-message";
-  const { subject, html, text } = mail.purpose === "task" ? mail : renderCode(mail);
+  const tag = mail.purpose === "task" ? `data-task-mail="${mail.kind}"` : `data-message="${mail.purpose}"`;
+  const { subject, html, text } = mail.purpose === "task" ? mail : renderLink(mail);
   return `<article ${tag}>
     <h2>${escapeHtml(subject)}</h2>
     <div class="meta">To ${escapeHtml(mail.email)} · <time datetime="${received.toISOString()}">${received.toUTCString()}</time></div>
@@ -83,15 +93,14 @@ function page(content: string) {
     article a{display:inline-block;min-height:44px;font-size:16px;padding:9px 0}
     .meta,header span{color:#999999}
     form,article{margin-top:24px;padding-top:22px;border-top:1px solid #333333}
-    input,button,code,pre{background:#181818;border:1px solid #333333;color:inherit;border-radius:4px;padding:10px 14px}
+    input,button,pre{background:#181818;border:1px solid #333333;color:inherit;border-radius:4px;padding:10px 14px}
     input{display:block;background:#363636;caret-color:#7f6df2;width:min(100%,380px);font-size:16px;margin:6px 0 14px}
     button,summary{cursor:pointer;min-height:42px}
     button{font-weight:600;border-color:#999999}
     summary{padding:10px 0;text-decoration:underline}
     button:hover,summary:hover{background:#262626}
     :focus-visible{outline:2px solid #7f6df2;outline-offset:3px}
-    code,pre{font-family:"JetBrains Mono","Fira Code",monospace}
-    code{display:inline-block;letter-spacing:.16em;font-size:24px}
+    pre{font-family:"JetBrains Mono","Fira Code",monospace}
     pre{white-space:pre-wrap;font-size:14px}
   </style></head><body><header><div><strong>Nutshell</strong><span>Local review only</span></div></header>
   <main><h1>Local mail</h1><div class="meta">Messages stay on this machine. No email is sent.</div>
@@ -128,14 +137,14 @@ export function createReviewMailHandler(config: MailEndpoint & { viewerKey: stri
   const { origin, host } = endpoint(config);
   const { viewerKey, captureKey } = config;
   if (!keyPattern.test(viewerKey) || viewerKey === captureKey) throw new Error("A separate local mail viewer key is required.");
-  const codes = recentMail();
+  const links = recentMail();
   const tasks = recentMail();
   // A retry after a lost acknowledgement must not resurface a message or extend
   // its lifetime. Keep only a bounded fingerprint history beyond the viewer TTL.
   const receipts = new Map<string, string>();
   function capture(mail: z.infer<typeof captureMessage>) {
     if (mail.purpose !== "task") {
-      codes.put((mail.purpose ?? "sign-in") + ":" + mail.email, renderMail(mail, new Date()));
+      links.put(mail.purpose + ":" + mail.email, renderMail(mail, new Date()));
       return 204;
     }
     const fingerprint = createHash("sha256").update(JSON.stringify(mail)).digest("base64url");
@@ -177,8 +186,8 @@ export function createReviewMailHandler(config: MailEndpoint & { viewerKey: stri
     if (body === null) return send(413);
     const form = new URLSearchParams(body);
     if (form.size !== 1 || !matches(form.get("key") ?? undefined, viewerKey)) return send(403, unlock(true));
-    const messages = codes.render() + tasks.render();
-    return send(200, page(`<p>Recent task emails and each address’s latest sign-in and verification codes appear here for five minutes.</p>
+    const messages = links.render() + tasks.render();
+    return send(200, page(`<p>Recent task emails and each address’s latest account links appear here for five minutes.</p>
       <a href="/">Lock inbox</a>${messages || '<p role="status">No recent messages.</p>'}`));
   }
 

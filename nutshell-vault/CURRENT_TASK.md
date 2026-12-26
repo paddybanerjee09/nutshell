@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: account-sign-in
-task_state: in_progress
-task_revision: 258
+task_state: pr_open
+task_revision: 259
 repository_id: 1467144605
 branch: feature/account-sign-in
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 52
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/52
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ The lead integrates configuration, sessions, mail, browser tests and shared deci
 
 ## Consequences
 
-Source access and branch preflight passed. Open the feature PR, verify changes locally and record the tested head. Keep the app undeployed.
+Source access and branch preflight passed. PR #52 is open. Verify changes locally and record the tested head. Keep the app undeployed.
 
 ## Affected files
 

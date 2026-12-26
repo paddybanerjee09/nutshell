@@ -38,11 +38,11 @@ export default async function RepositorySelection({ searchParams }: { searchPara
         <>
           {navigation}
           <main className="content-shell" id="content" tabIndex={-1}>
-            <h1>{linked ? "Confirm your GitHub identity" : "No repositories yet"}</h1>
+            <h1>{linked ? "Confirm your GitHub identity" : "Connect GitHub to continue"}</h1>
             <p className="lede" style={{ overflowWrap: "anywhere" }}>Signed in as <bdi>{identity.email ?? identity.name}</bdi>.</p>
             {account.github ? <>
               <p>{linked ? "Sign in with your linked GitHub account to access repositories in this session."
-                : "Link GitHub to check which repositories you can access. You’ll review both identities before linking."}</p>
+                : "GitHub is required to complete setup. Review both identities before linking. You choose a repository separately."}</p>
               <GitHubSignIn variant="setup" label={linked ? "Sign in with GitHub" : "Link GitHub"} initialFailure={failure} />
             </> : <section className="repository-setup">
               <h2>GitHub setup</h2>

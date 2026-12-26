@@ -3,6 +3,7 @@
 import type { AccountCommand, AccountControls } from "@nutshell/core/account-controls";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { accountError, requestAccount as requestPasswordLink, requestGoogleSignIn } from "../../login/email-sign-in-request";
 import { GitHubSignIn } from "../../login/github-sign-in";
 import { useHydrated } from "../../use-hydrated";
 import { PersonalDownload } from "../personal-download";
@@ -18,7 +19,7 @@ type Review = {
 };
 type Submit = (command: AccountCommand) => Promise<boolean>;
 const area = {
-  profile: "profile", "send-code": "email", "verify-email": "email", unlink: "github",
+  profile: "profile", "send-link": "email", "verify-email": "email", unlink: "github",
   "revoke-session": "sessions", "revoke-others": "sessions",
 } satisfies Record<AccountCommand["action"], Area>;
 
@@ -26,7 +27,7 @@ function ReviewDialog({ change, close, submit }: { change: Review; close: () => 
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   return <dialog ref={dialog} aria-labelledby="account-confirm" aria-describedby="account-summary" onClose={close}>
-    <h2 id="account-confirm">{change.title}</h2>
+    <h2 id="account-confirm" tabIndex={-1}>{change.title}</h2>
     <p id="account-summary">{change.summary}</p>
     <div className="account-actions">
       <button type="button" className="quiet-button" onClick={() => dialog.current?.close()}>Go back</button>
@@ -38,60 +39,108 @@ function ReviewDialog({ change, close, submit }: { change: Review; close: () => 
   </dialog>;
 }
 
-function AddEmail({ submit, reset, externalMail }: { submit: Submit; reset: () => void; externalMail: boolean }) {
-  const field = useRef<HTMLInputElement>(null);
-  const [address, setAddress] = useState("");
-  const [codeSent, setCodeSent] = useState(false);
+function AddEmail({ submit, externalMail, name }: { submit: Submit; externalMail: boolean; name: string }) {
+  const [token, setToken] = useState("");
   const [cooldown, setCooldown] = useState(false);
+  const confirm = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // Fragments never reach the web server. Remove the link from history
+    // before asking the signed-in person to confirm this address.
+    function openLink() {
+      const hash = window.location.hash;
+      if (!hash.startsWith("#verify-address=")) return;
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+      setToken(hash.slice("#verify-address=".length));
+    }
+    openLink();
+    window.addEventListener("hashchange", openLink);
+    return () => window.removeEventListener("hashchange", openLink);
+  }, []);
+  useEffect(() => { if (token) confirm.current?.focus(); }, [token]);
   useEffect(() => {
     if (!cooldown) return;
     const timer = window.setTimeout(() => setCooldown(false), 60_000);
     return () => window.clearTimeout(timer);
   }, [cooldown]);
-  useEffect(() => {
-    if (address) field.current?.focus();
-  }, [address, codeSent]);
 
-  async function sendCode() {
-    const email = codeSent ? address : field.current?.value.trim();
-    if (!email) return;
-    if (codeSent && field.current) field.current.value = "";
-    if (await submit({ action: "send-code", email })) {
-      setAddress(email);
-      setCodeSent(true);
-      setCooldown(true);
+  if (token) return <>
+    <p>Confirm the address that received this link for <strong><bdi>{name}</bdi></strong>.
+      Only continue if you requested this change.</p>
+    <div className="account-actions">
+      <button type="button" ref={confirm} className="setup-button" onClick={async () => {
+        await submit({ action: "verify-email", token });
+        setToken("");
+      }}>Confirm email address</button>
+      <button type="button" className="quiet-button" onClick={() => setToken("")}>Cancel</button>
+    </div>
+  </>;
+
+  return <form method="post" aria-label="Add email" onSubmit={async event => {
+    event.preventDefault();
+    const email = String(new FormData(event.currentTarget).get("email")).trim();
+    if (await submit({ action: "send-link", email })) setCooldown(true);
+  }}>
+    <p id="email-help">{externalMail ? "We’ll email you a verification link."
+      : "Verification links go to the local mail viewer."} Open it in this browser to add an address for notifications and recovery.</p>
+    <div className="account-actions">
+      <label>Email address<input name="email" type="email" autoComplete="email" autoCapitalize="none"
+        spellCheck={false} maxLength={254} required aria-describedby="email-help" /></label>
+      <button className="setup-button" type="submit" disabled={cooldown}>Send verification link</button>
+    </div>
+    {cooldown && <small>You can send another link after one minute.</small>}
+  </form>;
+}
+
+function PasswordAccess({ email, passwordSet, externalMail }: { email: string; passwordSet: boolean; externalMail: boolean }) {
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState<{ error: boolean; text: string }>();
+  async function send() {
+    setPending(true);
+    setMessage(undefined);
+    const error = await requestPasswordLink({ action: "forgot", email });
+    setPending(false);
+    setMessage(error ? { error: true, text: accountError[error] } : { error: false,
+      text: "Open the password link in " + (externalMail ? "your inbox" : "the local mail viewer") + " to continue." });
+  }
+  return <div className="account-method">
+    <h3>Password</h3>
+    <p>{passwordSet ? "Request a link to change your password." : "Request a link to set up password sign-in."}
+      {" "}Saving a password signs you out on every device.</p>
+    <button type="button" className="setup-button" onClick={() => void send()} disabled={pending}>
+      {pending ? "Sending link…" : passwordSet ? "Change password" : "Set a password"}
+    </button>
+    {message && <p role={message.error ? "alert" : "status"}>{message.text}</p>}
+  </div>;
+}
+
+function GoogleAccess({ account, sessionRef, result }: {
+  account: AccountControls; sessionRef: string; result?: "linked" | "error";
+}) {
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(Boolean(result));
+  const button = useRef<HTMLButtonElement>(null);
+  async function connect() {
+    setFailed(false);
+    setPending(true);
+    try {
+      const url = await requestGoogleSignIn(window.location.origin, sessionRef);
+      if (button.current?.isConnected) window.location.assign(url);
+    } catch {
+      setPending(false);
+      setFailed(true);
     }
   }
-
-  return <form method="post" aria-label="Add email" onSubmit={event => {
-    event.preventDefault();
-    if (!codeSent) return void sendCode();
-    if (!field.current) return;
-    const code = field.current.value;
-    field.current.value = "";
-    void submit({ action: "verify-email", email: address, code }).then(ok => {
-      if (!ok) requestAnimationFrame(() => field.current?.focus());
-    });
-  }}>
-    <p id="email-help">{codeSent
-      ? <>Enter the latest code for <bdi>{address}</bdi> from {externalMail ? "your inbox" : "the local mail viewer"}. It expires in five minutes.</>
-      : externalMail ? "Add an approved address for sign-in and notifications. We’ll email you a verification code."
-        : "Add an address for email sign-in and notifications. During private review, codes go only to the local mail viewer."}</p>
-    <div className="account-actions">
-      <label>{codeSent ? "One-time code" : "Email address"}
-        {codeSent ? <input key="code" ref={field} autoComplete="one-time-code" required aria-describedby="email-help"
-          inputMode="numeric" pattern="[0-9]{6}" title="Enter the six digits from the latest message." />
-          : <input key="address" ref={field} type="email" autoComplete="email" defaultValue={address}
-            autoCapitalize="none" spellCheck={false} maxLength={254} required aria-describedby="email-help" />}
-      </label>
-      <button className="setup-button" type="submit">{codeSent ? "Verify email" : "Send code"}</button>
-    </div>
-    {codeSent && <div className="account-actions">
-      <button className="quiet-button" type="button" disabled={cooldown} onClick={() => void sendCode()}>Send a new code</button>
-      <button className="quiet-button" type="button" onClick={() => { reset(); setCodeSent(false); }}>Change email</button>
-      {cooldown && <small>You can request another code after one minute.</small>}
-    </div>}
-  </form>;
+  return <div className="account-method">
+    <h3>Google</h3>
+    {account.googleLinked ? <p role="status">Google is linked. You can sign in with Google.</p>
+      : account.email ? <>
+        <p>Continue with the Google account for <strong><bdi>{account.email}</bdi></strong> to add it as a sign-in method.</p>
+        <button type="button" className="setup-button" disabled={pending} ref={button} onClick={() => void connect()}>
+          {pending ? "Opening Google…" : "Link Google"}
+        </button>
+        {failed && <p role="alert">Google couldn’t be linked. Check that the verified addresses match and try again.</p>}
+      </> : <p>Verify your email before linking Google.</p>}
+  </div>;
 }
 
 function GitHubAccount({ account, enabled, review }: {
@@ -110,6 +159,7 @@ function GitHubAccount({ account, enabled, review }: {
   return <>
     <p>GitHub user ID · <strong>{githubId}</strong></p>
     {!email || unlinkBlock === "email" ? <p>Verify an email address before unlinking GitHub so you can still sign in.</p>
+      : unlinkBlock === "method" ? <p>Set a password or link an available sign-in method before unlinking GitHub.</p>
       : unlinkBlock === "owner" ? <p>Transfer ownership of each workspace you own before unlinking GitHub.{" "}
         <a href="/app">Review repositories</a></p>
         : unlinkBlock === null && <button type="button" className="setup-button" onClick={() => review({
@@ -117,7 +167,8 @@ function GitHubAccount({ account, enabled, review }: {
           summary: (leaveCount
             ? `You’ll leave ${leaveCount} ${leaveCount === 1 ? "workspace" : "workspaces"} and need a new invitation to rejoin. `
             : "You won’t have repository access until you link GitHub again. ") +
-            "Nutshell will clear pending invitations and saved GitHub credentials, invalidate your agent credentials and sign out your other sessions. The GitHub App stays installed. You can still sign in with email.",
+            "Nutshell will clear pending invitations and saved GitHub credentials, invalidate your agent credentials and sign out your other sessions. The GitHub App stays installed. You can still sign in with " +
+            (account.passwordSet ? "your password." : "Google."),
           confirm: "Confirm unlink",
         })}>Unlink GitHub</button>}
   </>;
@@ -139,7 +190,8 @@ function SessionRow({ session, review }: { session: Session; review: (change: Re
   </li>;
 }
 
-export function AccountSettings({ initial, github, externalMail, timeZones }: {
+export function AccountSettings({ initial, github, google, googleResult, externalMail, timeZones }: {
+  google?: boolean; googleResult?: "linked" | "error";
   initial: AccountControls; github: boolean; externalMail: boolean; timeZones: string[];
 }) {
   const hydrated = useHydrated();
@@ -153,8 +205,8 @@ export function AccountSettings({ initial, github, externalMail, timeZones }: {
   const account = update?.base === initial ? update.value : initial;
   const result = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (!pending && message && (message.area !== "email" || account.email)) result.current?.focus();
-  }, [pending, message, account.email]);
+    if (!pending && message) result.current?.focus();
+  }, [pending, message]);
 
   async function submit(command: AccountCommand) {
     if (running.current) return false;
@@ -183,7 +235,7 @@ export function AccountSettings({ initial, github, externalMail, timeZones }: {
     <fieldset disabled={!hydrated || Boolean(pending)}>
       <legend className="sr-only">Account controls</legend>
       <section aria-labelledby="account-profile">
-        <h2 id="account-profile">Profile</h2>
+        <h2 id="account-profile" tabIndex={-1}>Profile</h2>
         <form method="post" key={JSON.stringify([account.name, account.timeZone])} className="account-actions" onSubmit={event => {
           event.preventDefault();
           const fields = new FormData(event.currentTarget);
@@ -198,23 +250,28 @@ export function AccountSettings({ initial, github, externalMail, timeZones }: {
         {feedback("profile")}
       </section>
       <section aria-labelledby="account-email">
-        <h2 id="account-email">Sign-in and notification email</h2>
-        {account.email ? <>
-          <p><strong><bdi>{account.email}</bdi></strong> · Verified</p>
-          <p className="account-hint">{externalMail ? "Nutshell sends sign-in codes and task emails to this address."
-            : "Verification codes go only to the local mail viewer during private review."}</p>
-        </> : account.linked && account.githubId && account.unlinkBlock !== "sign-in"
-          ? <AddEmail submit={submit} externalMail={externalMail} reset={() => setMessage(undefined)} />
-          : <p>Sign in with GitHub before adding your email address.</p>}
-        {feedback("email")}
-      </section>
-      <section aria-labelledby="account-github">
-        <h2 id="account-github">GitHub connection</h2>
-        <GitHubAccount account={account} enabled={github} review={review} />
-        {feedback("github")}
+        <h2 id="account-email" tabIndex={-1}>Sign-in methods</h2>
+        <div className="account-method">
+          <h3>Email</h3>
+          {account.email ? <>
+            <p><strong><bdi>{account.email}</bdi></strong> · Verified</p>
+            <p className="account-hint">{externalMail ? "Nutshell sends password links and task emails to this address."
+              : "Password links and notifications go to the local mail viewer."}</p>
+          </> : account.linked && account.githubId && account.unlinkBlock !== "sign-in"
+            ? <AddEmail submit={submit} externalMail={externalMail} name={account.name} />
+            : <p>Sign in with GitHub before adding your email address.</p>}
+          {feedback("email")}
+        </div>
+        {account.email && <PasswordAccess email={account.email} passwordSet={account.passwordSet} externalMail={externalMail} />}
+        {google && <GoogleAccess account={account} sessionRef={sessionRef} result={googleResult} />}
+        <div className="account-method">
+          <h3>GitHub connection</h3>
+          <GitHubAccount account={account} enabled={github} review={review} />
+          {feedback("github")}
+        </div>
       </section>
       <section aria-labelledby="account-sessions">
-        <h2 id="account-sessions">Active sessions</h2>
+        <h2 id="account-sessions" tabIndex={-1}>Active sessions</h2>
         {account.truncated && <p>Only recent sessions are shown. Signing out all other sessions includes those omitted here.</p>}
         <ul>{account.sessions.map(session => <SessionRow key={session.ref} session={session} review={review} />)}</ul>
         {(account.truncated || account.sessions.some(session => !session.current)) &&
@@ -226,8 +283,8 @@ export function AccountSettings({ initial, github, externalMail, timeZones }: {
         {feedback("sessions")}
       </section>
       <section aria-labelledby="account-download">
-        <h2 id="account-download">Your account data</h2>
-        <p>Save a private JSON copy of your profile, sign-in methods and up to 50 active session summaries.</p>
+        <h2 id="account-download" tabIndex={-1}>Your account data</h2>
+        <p>Save a private JSON copy of your profile, GitHub connection status and up to 50 active session summaries.</p>
         <p className="account-hint">For tasks and team notes, open the repository. Download your own messages from each conversation.</p>
         <PersonalDownload source={{ kind: "account" }} sessionRef={sessionRef} />
       </section>
