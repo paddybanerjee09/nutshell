@@ -5,15 +5,14 @@
 }
 
 .landing-header .marketing-nav { min-block-size: 72px; }
-.landing-header .marketing-sign-in {
+.landing-header .marketing-nav .marketing-sign-in {
   border: 1px solid var(--ns-border-alt);
-  min-block-size: 36px;
+  min-block-size: 40px;
   padding-inline: 16px;
   font-weight: 600;
 }
 .landing-header .marketing-sign-in:hover { background: var(--ns-hover); }
 .landing-header .marketing-section-links { margin-inline-start: auto; }
-.landing-header .marketing-section-links a { color: var(--ns-text); }
 
 .landing-hero {
   display: grid;
@@ -131,7 +130,7 @@
 
 @media (max-width: 600px) {
   .landing-header .marketing-nav { padding-inline: 12px; min-block-size: 60px; }
-  .landing-header .marketing-sign-in { padding-inline: 10px; }
+  .landing-header .marketing-nav .marketing-sign-in { padding-inline: 10px; }
   .landing-section dl > div { grid-template-columns: 1fr; gap: 6px; padding-block: 18px; }
   .feature-map a { width: 40px; height: 40px; }
   .feature-map a[href="#guide-product-map"] { width: 48px; height: 48px; }

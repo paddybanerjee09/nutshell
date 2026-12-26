@@ -4,8 +4,8 @@ date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
 task_id: account-landing
-task_state: pr_open
-task_revision: 184
+task_state: ready_for_review
+task_revision: 185
 repository_id: 1467144605
 branch: feature/account-landing
 base_branch: main
@@ -28,7 +28,7 @@ Use public product documentation for the interactive guide. Keep example project
 
 ## Consequences
 
-Draft PR #36 is open. The signed-out guide, About and account actions are implemented. The focused suites passed 67 tests, with web type checking, changed-file lint and vault validation. Verify the optimized build at desktop and narrow sizes, check account links and record the tested head before review.
+PR #36 contains the account landing page and verified account destinations. The production build, focused lint, web types, 67 tests, Edge and Chrome checks passed. Review the exact final head and trusted source check before any authorized merge. Keep the task active until GitHub confirms a matching merge and guarded cleanup.
 
 ## Affected files
 
