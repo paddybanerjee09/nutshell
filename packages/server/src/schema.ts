@@ -29,6 +29,21 @@ export const session = pgTable("auth_session", {
   updatedAt: time("updated_at").notNull().defaultNow(),
 }, (table) => [index("auth_session_user_id_idx").on(table.userId)]);
 
+export const accountPreferences = pgTable("account_preferences", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  timeZone: text("time_zone").notNull().default("UTC"),
+});
+
+export const accountEmailChallenge = pgTable("account_email_challenge", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  sessionId: text("session_id").notNull().unique().references(() => session.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  digest: text("digest").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  createdAt: time("created_at").notNull().default(sql`clock_timestamp()`),
+  expiresAt: time("expires_at").notNull(),
+});
+
 export const account = pgTable("auth_account", {
   id: text("id").primaryKey(),
   accountId: text("account_id").notNull(),

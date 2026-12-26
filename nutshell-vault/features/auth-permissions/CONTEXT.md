@@ -11,6 +11,8 @@ The local login creates standard Better Auth database sessions for three fixture
 
 ## Decision
 
+[Account controls](../../../packages/core/src/account-controls.ts) separate profile edits, session revocation, email enrollment and unlinking. [Migration 0019](../../../packages/server/migrations/0019_account_controls.sql) stores a time zone preference and one verification challenge per account. The challenge is tied to its requesting session and expires within five minutes. Removing the session removes its challenge. Internal GitHub addresses cannot receive a code.
+
 The [session proof](../../../packages/server/src/github-session-proof.ts) ties a new session to an exact GitHub account row and numeric ID. A second session of the same user does not inherit proof. The [migration](../../../packages/server/migrations/0015_github_session_proof.sql) enforces one GitHub identity per user and one owner per identity. Resolve pre-existing duplicates with the owner before migration. Never silently delete or transfer a binding. GitHub-first internal identifiers under `github.nutshell.invalid` are ineligible for OTP.
 
 The [pending GitHub identity](../../../packages/server/src/github-identity-flow.ts) uses one-use database records, PKCE and a separate browser cookie. Requests expire after ten minutes and previews after five. Confirmation re-reads the numeric ID and handle with the same grant. [Account binding](../../../packages/server/src/linked-account.ts) serializes competing claims and checks the initiating session again. Provider tokens remain encrypted in pending and confirmed records.

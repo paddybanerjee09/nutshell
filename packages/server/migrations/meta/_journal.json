@@ -134,6 +134,13 @@
       "when": 1795651200018,
       "tag": "0018_connected_work",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795651200019,
+      "tag": "0019_account_controls",
+      "breakpoints": true
     }
   ]
 }
