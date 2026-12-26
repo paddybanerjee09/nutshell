@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import type { BoardCommand } from "@nutshell/core/messaging";
+import { downloadPageSchema } from "@nutshell/core/personal-download";
 import type { WorkspaceRole } from "@nutshell/core/workspace-access";
 import { and, eq, sql } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -11,6 +12,7 @@ import { workspaceReference } from "./account-controls.ts";
 import { requireLocalDatabaseUrl } from "./config.ts";
 import { changeBoard, getBoard } from "./messaging.ts";
 import { withLiveWorkspace } from "./runtime.ts";
+import { readWorkspaceDownload } from "./workspace-download.ts";
 import {
   account, chatParticipant, chatRoom, githubRepositoryAssociation, installation, membership, repository, user,
 } from "./schema.ts";
@@ -30,6 +32,12 @@ it("rejects invalid pages, identity injection and cross-origin commands before a
   expect(await changeBoard(new Headers({ origin: "https://other.example.test" }), "123", command)).toEqual({ status: "denied" });
   expect(await changeBoard(new Headers({ origin }), "123", { ...command, authorId: "other" } as BoardCommand))
     .toEqual({ status: "denied" });
+  const headers = new Headers({ origin, "x-nutshell-session": "a".repeat(43) });
+  expect(await readWorkspaceDownload(headers, "123", { kind: "tasks", creatorId: "other" })).toBeNull();
+  expect(await readWorkspaceDownload(headers, "123", { kind: "messages", roomId: "not-an-id" })).toBeNull();
+  expect(await readWorkspaceDownload(new Headers({ origin }), "123", { kind: "notes" })).toBeNull();
+  headers.set("origin", "https://other.example.test");
+  expect(await readWorkspaceDownload(headers, "123", { kind: "tasks" })).toBeNull();
   expect(withLiveWorkspace).not.toHaveBeenCalled();
 });
 
@@ -140,6 +148,85 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
     if (!participationId) throw new Error("Missing group participation.");
     return { ...send(roomId, body), participationId };
   }
+
+  it("pages only work created by the requester in this connection, even for an Owner", async () => {
+    const id = Number(repo);
+    const other = await connect();
+    const ids = Array.from({ length: 103 }, () => randomUUID()).sort().reverse();
+    await pool.query(`INSERT INTO team_task (id, repository_id, connection_epoch, creator_id, assignee_id, title, created_at)
+      SELECT id, $1, 1, $2, CASE WHEN n = 1 THEN $2 ELSE $3 END, 'Task ' || n,
+        CASE WHEN n <= 101 THEN '2030-03-01 12:00:00.000008+00'::timestamptz ELSE '2030-03-01 12:00:00.000007+00'::timestamptz END
+      FROM unnest($4::uuid[]) WITH ORDINALITY AS seed(id, n)`, [id, owner.userId, member.userId, ids]);
+    await db.execute(sql`INSERT INTO team_task (id, repository_id, connection_epoch, creator_id, assignee_id, title) VALUES
+      (gen_random_uuid(), ${id}, 1, ${member.userId}, ${owner.userId}, 'Assigned, not mine'),
+      (gen_random_uuid(), ${id}, 2, ${owner.userId}, NULL, 'Different connection'),
+      (gen_random_uuid(), ${Number(other)}, 1, ${owner.userId}, NULL, 'Different repository')`);
+    await db.execute(sql`INSERT INTO team_note (id, repository_id, connection_epoch, creator_id, title, content)
+      SELECT gen_random_uuid(), ${id}, CASE WHEN n = 43 THEN 2 ELSE 1 END,
+        CASE WHEN n = 42 THEN ${member.userId} ELSE ${owner.userId} END, 'Note ' || n,
+        '{"schemaVersion":1,"doc":{"type":"doc","content":[{"type":"paragraph"}]}}'::jsonb
+      FROM generate_series(1,43) n`);
+    const first = downloadPageSchema.parse(await readWorkspaceDownload(owner.headers, repo, { kind: "tasks" }));
+    if (first.kind !== "tasks" || !first.nextCursor) throw new Error("Expected a task cursor");
+    expect(first.records).toHaveLength(100);
+    expect(first.records[0]?.assignedToMe).toBe(true);
+    expect(first.records[1]?.assignedToMe).toBe(false);
+    const cursor = first.nextCursor;
+    const more = { kind: "tasks", cursor };
+    const second = downloadPageSchema.parse(await readWorkspaceDownload(owner.headers, repo, more));
+    if (second.kind !== "tasks") throw new Error("Expected tasks");
+    expect(second.nextCursor).toBeUndefined();
+    expect([...first.records, ...second.records].map(row => row.title)).toEqual(ids.map((_, i) => "Task " + (i + 1)));
+    const notes = downloadPageSchema.parse(await readWorkspaceDownload(owner.headers, repo, { kind: "notes" }));
+    if (notes.kind !== "notes" || !notes.nextCursor) throw new Error("Expected a note cursor");
+    const rest = downloadPageSchema.parse(await readWorkspaceDownload(owner.headers, repo, { kind: "notes", cursor: notes.nextCursor }));
+    if (rest.kind !== "notes") throw new Error("Expected notes");
+    expect(notes.records).toHaveLength(40);
+    expect(rest.records).toHaveLength(1);
+    expect(new Set([...notes.records, ...rest.records].map(row => row.title))).toEqual(
+      new Set(Array.from({ length: 41 }, (_, i) => "Note " + (i + 1))));
+
+    expect(await readWorkspaceDownload(owner.headers, repo, { kind: "notes", cursor })).toBeNull();
+    expect(await readWorkspaceDownload(owner.headers, repo, { kind: "tasks", cursor: cursor.slice(1) })).toBeNull();
+    expect(await readWorkspaceDownload(member.headers, repo, more)).toBeNull();
+    expect(await readWorkspaceDownload(owner.headers, other, { kind: "tasks" })).toBeNull();
+    selectWorkspace(owner, other);
+    expect(await readWorkspaceDownload(owner.headers, other, more)).toBeNull();
+    selectWorkspace(owner, repo);
+    owner.sessionId = randomUUID();
+    expect(await readWorkspaceDownload(owner.headers, repo, { kind: "tasks" })).toBeNull();
+    selectWorkspace(owner, repo);
+    expect(await readWorkspaceDownload(owner.headers, repo, more)).toBeNull();
+    unavailable = owner.userId;
+    expect(await readWorkspaceDownload(owner.headers, repo, { kind: "notes" })).toBeNull();
+  });
+
+  it("downloads only the author's visible messages without advancing the read marker", async () => {
+    await db.execute(sql`INSERT INTO chat_message(room_id, sequence, author_id, github_id, nonce, body, created_at)
+      SELECT ${board}, n, ${member.userId}, ${member.githubId}, gen_random_uuid(), 'Post ' || n, now() - interval '1 hour'
+      FROM generate_series(1,102) n`);
+    await db.update(chatRoom).set({ lastSequence: 102 }).where(eq(chatRoom.id, board));
+    expect(await run(member, { action: "delete", roomId: board, sequence: 1, version: 1 })).toEqual(ok);
+    expect(await run(artist, send(board, "Peer"))).toEqual(ok);
+    const request = { kind: "messages", roomId: board };
+    const first = downloadPageSchema.parse(await readWorkspaceDownload(member.headers, repo, request));
+    if (first.kind !== "messages" || !first.nextCursor) throw new Error("Expected a message cursor");
+    expect(first.records.map(row => row.body)).toEqual(Array.from({ length: 100 }, (_, i) => "Post " + (102 - i)));
+    expect(await run(member, send(board, "Newer"))).toEqual(ok);
+    const more = { ...request, cursor: first.nextCursor };
+    expect(await readWorkspaceDownload(member.headers, repo, more)).toMatchObject({ conversation: "board", records: [{ body: "Post 2" }] });
+    expect((await view(member))?.room.unread).toBe(1);
+    const roomId = await open(member, { action: "direct", userId: artist.userId });
+    expect(await run(artist, send(roomId, "From someone else", member.userId))).toEqual(ok);
+    expect(await run(member, send(roomId, "My reply", artist.userId))).toEqual(ok);
+    const dm = { kind: "messages", roomId };
+    expect(await readWorkspaceDownload(member.headers, repo, dm)).toMatchObject({ conversation: "direct", records: [{ body: "My reply" }] });
+    expect(await readWorkspaceDownload(member.headers, repo, { ...more, roomId })).toBeNull();
+    expect(await readWorkspaceDownload(owner.headers, repo, dm)).toBeNull();
+    await db.update(membership).set({ active: false }).where(and(eq(membership.repositoryId, Number(repo)), eq(membership.userId, member.userId)));
+    expect(await readWorkspaceDownload(member.headers, repo, more)).toBeNull();
+    expect(await readWorkspaceDownload(artist.headers, repo, dm)).toBeNull();
+  });
 
   it("provisions one board, restricts Viewers to reading, and prevents stale-session or revoked writes", async () => {
     const shared = await view(viewer);
@@ -287,6 +374,9 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
     expect(await run(member, { action: "rename", roomId, name: "Review" })).toEqual(ok);
     expect(await run(artist, await groupSend(artist, roomId, "New"))).toEqual(ok);
     const unsent = await groupSend(artist, roomId, "Old draft");
+    const download = { kind: "messages", roomId, participationId: unsent.participationId };
+    expect(await readWorkspaceDownload(artist.headers, repo, { kind: "messages", roomId })).toBeNull();
+    expect(await readWorkspaceDownload(artist.headers, repo, download)).toMatchObject({ conversation: "group", records: [{ body: "New" }] });
     const remove = { action: "remove", roomId, userId: artist.userId, expectedState: "joined" } as const;
     expect(await run(member, { ...remove, expectedState: "invited" })).toEqual(conflict);
     expect(await view(artist, roomId)).not.toBeNull();
@@ -296,6 +386,10 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("repository conversations i
     expect(await run(member, remove)).toEqual(conflict);
     expect(await run(artist, { action: "accept", roomId })).toMatchObject(ok);
     expect((await view(artist, roomId))?.participationId).not.toBe(unsent.participationId);
+    expect(await readWorkspaceDownload(artist.headers, repo, download)).toBeNull();
+    expect(await readWorkspaceDownload(artist.headers, repo, {
+      ...download, participationId: (await view(artist, roomId))?.participationId,
+    })).toMatchObject({ conversation: "group", records: [] });
     expect(await run(artist, unsent)).toEqual(conflict);
     expect(await run(artist, { action: "delete", roomId, sequence: 2, version: 1 })).toEqual(denied);
     expect((await view(artist, roomId))?.messages).toHaveLength(0);

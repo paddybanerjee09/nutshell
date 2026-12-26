@@ -460,7 +460,10 @@ export const teamTask = pgTable("team_task", {
   version: integer("version").notNull().default(1),
   createdAt: time("created_at").notNull().defaultNow(),
   updatedAt: time("updated_at").notNull().defaultNow(),
-}, (table) => [index("team_task_scope_idx").on(table.repositoryId, table.connectionEpoch, table.updatedAt.desc(), table.id)]);
+}, (table) => [
+  index("team_task_scope_idx").on(table.repositoryId, table.connectionEpoch, table.updatedAt.desc(), table.id),
+  index("team_task_creator_page_idx").on(table.repositoryId, table.connectionEpoch, table.creatorId, table.createdAt.desc(), table.id.desc()),
+]);
 
 function recipientScope() {
   return {
@@ -542,6 +545,7 @@ export const chatMessage = pgTable("chat_message", {
   primaryKey({ columns: [t.roomId, t.sequence] }),
   uniqueIndex("chat_send").on(t.roomId, t.authorId, t.nonce),
   index("chat_author_recent").on(t.authorId, t.createdAt),
+  index("chat_message_author_page_idx").on(t.roomId, t.authorId, t.sequence.desc()),
 ]);
 
 export const teamNote = pgTable("team_note", {
@@ -554,7 +558,10 @@ export const teamNote = pgTable("team_note", {
   version: integer("version").notNull().default(1),
   createdAt: time("created_at").notNull().defaultNow(),
   updatedAt: time("updated_at").notNull().defaultNow(),
-}, (table) => [index("team_note_scope_idx").on(table.repositoryId, table.connectionEpoch, table.updatedAt.desc(), table.id)]);
+}, (table) => [
+  index("team_note_scope_idx").on(table.repositoryId, table.connectionEpoch, table.updatedAt.desc(), table.id),
+  index("team_note_creator_page_idx").on(table.repositoryId, table.connectionEpoch, table.creatorId, table.createdAt.desc(), table.id.desc()),
+]);
 
 export const screenshotAsset = pgTable("screenshot_asset", {
   id: text("id").primaryKey(),
