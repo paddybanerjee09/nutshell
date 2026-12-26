@@ -1,0 +1,27 @@
+---
+id: feature-repository-messaging
+date: "2026-12-26"
+status: active
+tags: [feature, messaging, access, collaboration]
+---
+
+## Context
+
+Every connected repository needs a shared conversation, direct messages and invitation-only groups. The [workspace policy](../../decisions/2026-12-25-account-and-workspace-access.md) requires an active membership and current GitHub read access, including for messages and counts.
+
+## Decision
+
+Use chronological plain-text conversations. Shared board history is available to current readers. Viewers can read the board. Contributors can post and contact active contributors. An Owner or Manager can remove a board post. Private conversations require participation regardless of role.
+
+[Migration 0021](../../../packages/server/migrations/0021_repository_messaging.sql) provisions one board per connected repository epoch, including existing connections. A pair can have only one open direct conversation in that scope. Each room has a sequence counter, author-scoped send IDs for retries and versioned messages. Keep read progress separate from message edits.
+
+A group invitation requires acceptance. The group shares subsequent messages with that participant. A departing lead passes leadership to the earliest remaining member and pending invitations expire. An empty group closes. A downgrade to Viewer or removal withdraws private participation. Closing either side of a direct conversation retires that conversation for both people. A new direct chat starts fresh.
+
+## Consequences
+
+No external delivery, cross-repository chat, attachments or automated deletion. Local database backups may contain previous message contents. Only isolated synthetic accounts are used in verification. See the [acceptance ledger](../../runs/ACCEPTANCE.md).
+
+## Affected files
+
+- [Command and view contracts](../../../packages/core/src/messaging.ts) and [role checks](../../../packages/core/src/workspace-access.ts).
+- [Storage](../../../packages/server/src/schema.ts) and [verified workspace targets](../../../packages/server/src/runtime.ts).

@@ -1,6 +1,7 @@
 import type { AgentEvidence, RepositoryChange, RepositoryProjection } from "@nutshell/core/snapshot";
 import type { TeamNoteContent } from "@nutshell/core/team-note-content";
 import { mailStates, taskEventKinds } from "@nutshell/core/task-notifications";
+import { roomKinds } from "@nutshell/core/messaging";
 import type { WorkspaceRole } from "@nutshell/core/workspace-access";
 import { sql } from "drizzle-orm";
 import { bigint, boolean, customType, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
@@ -450,6 +451,53 @@ export const taskNotification = pgTable("task_notification", {
   uniqueIndex("task_notification_event").on(t.repositoryId, t.connectionEpoch, t.userId, t.taskId, t.taskVersion, t.kind),
   index("task_notification_inbox").on(t.repositoryId, t.connectionEpoch, t.userId, t.createdAt, t.id),
   index("task_notification_send").on(t.nextAttemptAt, t.id).where(sql`mail = 'queued'`),
+]);
+
+export const chatRoom = pgTable("chat_room", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  repositoryId: numericId("repository_id").notNull().references(() => repository.id, { onDelete: "cascade" }),
+  connectionEpoch: integer("connection_epoch").notNull(),
+  kind: text("kind", { enum: roomKinds }).notNull(),
+  name: text("name"),
+  creatorId: text("creator_id").references(() => user.id),
+  nonce: uuid("nonce"),
+  pairKey: text("pair_key"),
+  lastSequence: integer("last_sequence").notNull().default(0),
+  closed: boolean("closed").notNull().default(false),
+  createdAt: time("created_at").notNull().defaultNow(),
+}, t => [
+  uniqueIndex("chat_board").on(t.repositoryId, t.connectionEpoch).where(sql`kind = 'board'`),
+  uniqueIndex("chat_direct").on(t.repositoryId, t.connectionEpoch, t.pairKey).where(sql`kind = 'direct' AND NOT closed`),
+  uniqueIndex("chat_group_create").on(t.repositoryId, t.connectionEpoch, t.creatorId, t.nonce),
+]);
+
+export const chatParticipant = pgTable("chat_participant", {
+  roomId: uuid("room_id").notNull().references(() => chatRoom.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  state: text("state", { enum: ["joined", "invited"] }).notNull().default("joined"),
+  lead: boolean("lead").notNull().default(false),
+  joinedAfter: integer("joined_after").notNull().default(0),
+  readThrough: integer("read_through").notNull().default(0),
+  joinedAt: time("joined_at").notNull().defaultNow(),
+}, t => [
+  primaryKey({ columns: [t.roomId, t.userId] }),
+  index("chat_participant_user").on(t.userId, t.roomId),
+  uniqueIndex("chat_lead").on(t.roomId).where(sql`lead`),
+]);
+
+export const chatMessage = pgTable("chat_message", {
+  roomId: uuid("room_id").notNull().references(() => chatRoom.id, { onDelete: "cascade" }),
+  sequence: integer("sequence").notNull(),
+  authorId: text("author_id").notNull().references(() => user.id),
+  githubId: text("github_id").notNull(),
+  nonce: uuid("nonce").notNull(),
+  body: text("body"),
+  version: integer("version").notNull().default(1),
+  createdAt: time("created_at").notNull().defaultNow(),
+  editedAt: time("edited_at"),
+}, t => [
+  primaryKey({ columns: [t.roomId, t.sequence] }),
+  uniqueIndex("chat_send").on(t.roomId, t.authorId, t.nonce),
 ]);
 
 export const teamNote = pgTable("team_note", {

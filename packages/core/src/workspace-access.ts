@@ -37,7 +37,7 @@ export type WorkspaceAction =
   | "read-shared" | "manage-access" | "manage-agents" | "manage-settings" | "disconnect"
   | "create-task" | "edit-task" | "assign-task" | "reassign-task" | "update-status" | "delete-task"
   | "create-note" | "edit-note" | "delete-note" | "post" | "moderate" | "message" | "create-group"
-  | "participate-group" | "manage-group" | "submit-evidence" | "propose-change";
+  | "contact" | "participate-group" | "manage-group" | "submit-evidence" | "propose-change";
 
 export function canInWorkspace(actor: WorkspaceRole, action: WorkspaceAction, facts: {
   own?: boolean;
@@ -55,7 +55,7 @@ export function canInWorkspace(actor: WorkspaceRole, action: WorkspaceAction, fa
     case "read-shared": return contributes || actor === "viewer";
     case "manage-access": case "manage-agents": case "manage-settings": case "disconnect":
       return actor === "owner";
-    case "create-task": case "create-note": case "post": case "create-group": return contributes;
+    case "create-task": case "create-note": case "post": case "create-group": case "contact": return contributes;
     case "edit-task": case "edit-note": case "delete-note":
       return manages || (contributes && facts.own === true);
     case "assign-task": case "reassign-task": {
