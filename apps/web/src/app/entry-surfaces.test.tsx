@@ -133,7 +133,7 @@ describe("mode-specific entry surfaces", () => {
     expect(login).toContain('href="/login?intent=signup">Create account');
     for (const view of [signup, login]) {
       expect(view).toContain("Continue with email");
-      expect(view).toContain("If the address is new, Nutshell creates a review account.");
+      expect(view).toContain("If the address is new, Nutshell creates your account.");
       expect(view).toContain("one-time code from the local mail viewer");
       expect(view).not.toMatch(/Continue with GitHub|Local fixture identities|Coordinator/u);
     }

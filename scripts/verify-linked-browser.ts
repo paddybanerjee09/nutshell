@@ -5,6 +5,7 @@ import type { Browser, Page } from "playwright";
 import { checkWidth, isolatedPage, readCode } from "./verify-account-review.ts";
 import { verifyAccountControls } from "./verify-account-controls.ts";
 import { verifyTaskNotifications } from "./verify-task-notifications.ts";
+import type { VisualOptions } from "./verify-recovery.ts";
 
 const app = "https://127.0.0.1:3443";
 const viewer = "https://127.0.0.1:3444";
@@ -20,6 +21,7 @@ async function controlledAuthorization(page: Page, code: "controlled" | "control
     const state = url.searchParams.get("state");
     visits++;
     if (!request.isNavigationRequest() || request.method() !== "GET" || url.username || url.password ||
+        url.searchParams.get("client_id") !== "Iv1.controlled" ||
         url.searchParams.get("redirect_uri") !== callback || url.searchParams.get("code_challenge_method") !== "S256" ||
         url.searchParams.getAll("state").length !== 1 || !state || !/^[A-Za-z0-9_-]{43}$/u.test(state) || visits !== 1) {
       return route.abort();
@@ -73,7 +75,6 @@ async function teammate(browser: Browser, identity: "reader" | "artist") {
   return page;
 }
 
-type VisualOptions = { directory: string; webhookKey: string; workOnly: boolean };
 async function verifyMembership(browser: Browser, owner: Page, stage: (name: string) => void,
   inbox: Page, viewerKey: string, email: string, visual?: VisualOptions) {
   stage("GitHub first reader signup");
@@ -248,6 +249,33 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   await button(reader, "Sign out").click();
   await reader.waitForURL(app + "/login");
   await reader.context().close();
+}
+
+// Run only after the isolated backup assertions. No browser credentials survive
+// the earlier linked journey, so the Owner must establish a fresh session here.
+export async function verifyRevokedInstallation(webhookKey: string) {
+  const { firefox } = await import("playwright");
+  const { verifyRevocation } = await import("./verify-recovery.ts");
+  let stage = "fresh controlled Owner sign-in";
+  const browser = await firefox.launch({ headless: true, timeout: 30_000 });
+  try {
+    const owner = await isolatedPage(browser, app);
+    const approved = await controlledAuthorization(owner);
+    await owner.goto("/login");
+    await button(owner, "Continue with GitHub").press("Enter");
+    await owner.waitForURL(app + "/login/confirm");
+    approved();
+    await owner.getByText("7101", { exact: true }).waitFor();
+    await button(owner, "Confirm sign-in").press("Enter");
+    await owner.waitForURL(app + "/app");
+    await verifyRevocation(owner, webhookKey, name => { stage = name; });
+    await owner.context().close();
+    console.log("Verified signed installation suspension, private image denial and revoked Owner authorization.");
+  } catch {
+    throw new Error("Controlled revocation review failed during " + stage + ".");
+  } finally {
+    await browser.close();
+  }
 }
 
 export async function verifyLinkedBrowser(viewerKey: string, visual?: VisualOptions): Promise<void> {

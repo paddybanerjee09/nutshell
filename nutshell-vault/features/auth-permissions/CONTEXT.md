@@ -65,7 +65,7 @@ An Owner can invite a linked GitHub ID after a current read check. A recipient s
 
 In the real-account [settings page](../../../apps/web/src/app/app/account/page.tsx), set a display name and IANA time zone, review session creation and expiry in UTC, verify an address or review GitHub unlinking. A new email session requires fresh GitHub sign-in to see the connection or use a workspace. Confirming a destructive action always shows its impact first.
 
-In email review, Get started and Sign in both request codes. A new address creates an account on successful verification. The repository page shows the session address and an empty state with sign-out. Requesting another code replaces the previous message. GitHub-only configurations keep the existing OAuth flow.
+In email review, Get started and Sign in both request codes. A new address creates an account on successful verification. The repository page shows the session address and an empty state with sign-out. The keyboard-accessible code help shows the local viewer address as text, asks for a separate browser profile and identifies the private key file without displaying its contents. Requesting another code replaces the previous message. GitHub-only configurations keep the existing OAuth flow.
 
 Dedicated PostgreSQL tests covered cookie flags, session persistence, cross-repository denial, access revocation, and setup preservation of revoked grants. The live adapter and authorization on later product surfaces are tracked in [the acceptance ledger](../../runs/ACCEPTANCE.md).
 

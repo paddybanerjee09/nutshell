@@ -8,11 +8,15 @@ import { createTaskProcessor } from "@nutshell/server/task-delivery";
 import { PgBoss } from "pg-boss";
 import { workerProbeQueue, type WorkerProbe } from "./probe.ts";
 
-async function pollReceipts(signal: AbortSignal, processNext: (signal: AbortSignal) => Promise<boolean>): Promise<void> {
+async function pollReceipts(signal: AbortSignal, processNext: (signal: AbortSignal) => Promise<boolean>,
+  report?: (success: boolean) => void): Promise<void> {
   while (!signal.aborted) {
     try {
-      if (await processNext(signal)) continue;
+      const worked = await processNext(signal);
+      report?.(true);
+      if (worked) continue;
     } catch {
+      report?.(false);
       console.error("Nutshell sync database operation failed.");
     }
     try {
@@ -21,6 +25,23 @@ async function pollReceipts(signal: AbortSignal, processNext: (signal: AbortSign
       if (!signal.aborted) throw error;
     }
   }
+}
+
+// A live event loop alone does not prove the queues are moving. One repository
+// iteration can spend 45s indexing and 65s on a Check, plus database locks.
+export function reviewProgress(notify: (ready: boolean) => void) {
+  const progress = { sync: Date.now(), tasks: Date.now() };
+  function pulse() {
+    const last = Math.min(progress.sync, progress.tasks);
+    notify(last > 0 && last >= Date.now() - 135_000);
+  }
+  const timer = setInterval(pulse, 5_000);
+  timer.unref();
+  return {
+    sync: (ok: boolean) => { progress.sync = ok ? Date.now() : 0; },
+    tasks: (ok: boolean) => { progress.tasks = ok ? Date.now() : 0; },
+    close: () => clearInterval(timer),
+  };
 }
 
 export async function runWorker(): Promise<void> {
@@ -48,6 +69,7 @@ export async function runWorker(): Promise<void> {
   process.on("SIGINT", requestShutdown);
   process.on("SIGTERM", requestShutdown);
 
+  let progress: ReturnType<typeof reviewProgress> | undefined;
   try {
     if (process.send && !process.connected) return;
     if (boss) {
@@ -75,14 +97,21 @@ export async function runWorker(): Promise<void> {
       process.send?.({ type: "ready" }, (error) => {
         if (error) requestShutdown();
       });
+      if (config.mode === "live" && config.reviewMail && config.githubApp) {
+        progress = reviewProgress(ready => {
+          if (signal.aborted || !process.connected) return;
+          process.send?.({ type: "review-health", ready }, error => { if (error) requestShutdown(); });
+        });
+      }
     }
     const receipts = pollReceipts(signal, config.mode === "live" ? async (signal) => {
       const indexed = await processNextLivePush(signal);
       const checked = await processNextLivePullCheck(signal);
       return indexed || checked;
-    } : processNextFixtureDelivery);
-    await Promise.all([receipts, config.mode === "live" && pollReceipts(signal, createTaskProcessor())]);
+    } : processNextFixtureDelivery, progress?.sync);
+    await Promise.all([receipts, config.mode === "live" && pollReceipts(signal, createTaskProcessor(), progress?.tasks)]);
   } finally {
+    progress?.close();
     try {
       try {
         await boss?.stop({ graceful: true, timeout: 5_000 });

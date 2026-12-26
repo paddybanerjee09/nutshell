@@ -7,7 +7,7 @@ const source = "nutshell_account_review";
 const port = "55441";
 const client = ["-w", "-h", "127.0.0.1", "-p", port, "-U", "nutshell_review"];
 
-export async function verifyAccountBackup(directory: string, visual = false): Promise<void> {
+function verificationCluster(directory: string) {
   const local = resolve(".local");
   const data = join(directory, "pgdata");
   const secret = join(directory, "postgres-password");
@@ -23,11 +23,37 @@ export async function verifyAccountBackup(directory: string, visual = false): Pr
   }
 
   // Return only a boolean. The account identity and session data must stay in the private cluster.
-  async function check(database: string) {
-    const expected = visual ? `
+  async function check(database: string, expected: string) {
+    const query = `SELECT current_setting('cluster_name') = '${instance}'
+      AND inet_server_addr() = '127.0.0.1'::inet AND inet_server_port() = 55441
+      AND ${expected}`;
+    const result = await runAccountPostgresTool("psql", [...client, "-XAt", "-d", database, "-c", query], password);
+    if (result !== "t") throw new Error("Unexpected account verification database state.");
+  }
+  return { check, password };
+}
+
+export async function verifyPushReceipt(directory: string, id: string, revision: string, status: "queued" | "published") {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id) || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(revision)) {
+    throw new Error("Expected the controlled push delivery and revision.");
+  }
+  const progress = status === "queued" ? "status = 'queued' AND attempts = 0 AND processed_at IS NULL"
+    : "status = 'published' AND attempts = 1 AND processed_at IS NOT NULL";
+  const { check } = verificationCluster(directory);
+  await check(source, `(SELECT count(*) = 1 AND bool_and(id = '${id}' AND source = 'webhook'
+    AND installation_id = 8484 AND ref = 'refs/heads/main' AND failure_code IS NULL AND ${progress})
+    FROM public.github_push_delivery WHERE repository_id = 8123 AND revision = '${revision}')`);
+}
+
+export async function verifyAccountBackup(directory: string, visual = false): Promise<void> {
+  const { check, password } = verificationCluster(directory);
+  const expected = visual ? `
       (SELECT count(*) = 2 AND bool_and(encode(sha256(bytes), 'hex') = evidence->>'sha256')
         FROM public.agent_image WHERE repository_id = 8123)
       AND (SELECT count(*) = 4 FROM public.github_accepted_change WHERE repository_id = 8123)
+      AND (SELECT count(*) = 3 AND count(DISTINCT revision) = 3 AND count(*) FILTER (WHERE source = 'webhook') = 2
+        AND bool_and(status = 'published' AND processed_at IS NOT NULL)
+        FROM public.github_push_delivery WHERE repository_id = 8123)
       AND (SELECT count(DISTINCT c.id) = 2 FROM public.github_accepted_change c
         JOIN public.agent_image i ON c.repository_id = i.repository_id AND c.connection_epoch = i.connection_epoch
           AND c.payload->'evidence' @> jsonb_build_array(i.evidence)
@@ -65,19 +91,12 @@ export async function verifyAccountBackup(directory: string, visual = false): Pr
       AND NOT EXISTS (SELECT FROM public.repository)
       AND NOT EXISTS (SELECT FROM public.repository_membership)
       FROM public.auth_user`;
-    const query = `SELECT current_setting('cluster_name') = '${instance}'
-      AND inet_server_addr() = '127.0.0.1'::inet AND inet_server_port() = 55441
-      AND ${expected}`;
-    const result = await runAccountPostgresTool("psql", [...client, "-XAt", "-d", database, "-c", query], password);
-    if (result !== "t") throw new Error("Unexpected account verification database state.");
-  }
-
-  await check(source);
+  await check(source, expected);
   const archive = join(mkdtempSync(join(directory, "backup-")), "account.dump");
   const restored = "nutshell_verify_restore_" + randomBytes(12).toString("hex");
   await runAccountPostgresTool("pg_dump", [...client, "-Fc", "-f", archive, "-d", source], password);
   await runAccountPostgresTool("createdb", [...client, "-T", "template0", restored], password);
   await runAccountPostgresTool("pg_restore", [...client, "--single-transaction", "--exit-on-error", "--no-owner",
     "--no-privileges", "-d", restored, archive], password);
-  await check(restored);
+  await check(restored, expected);
 }

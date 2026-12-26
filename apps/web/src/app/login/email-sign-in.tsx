@@ -57,7 +57,7 @@ export function EmailSignIn({ signup, github, initialFailure }: { signup: boolea
     <p className="lede">{github ? signup
       ? "Start with email or GitHub. You’ll choose which repositories to connect later."
       : "Use the sign-in method you set up for this account."
-      : "Use a one-time code from the local mail viewer. If the address is new, Nutshell creates a review account."}</p>
+      : "Use a one-time code from the local mail viewer. If the address is new, Nutshell creates your account."}</p>
     <div className="sign-in-methods">
       <button className="setup-button email-continue" type="button" disabled={!hydrated} onClick={() => setStep("address")}>
         Continue with email <ArrowRight size={18} strokeWidth={1.5} aria-hidden />
@@ -73,7 +73,16 @@ export function EmailSignIn({ signup, github, initialFailure }: { signup: boolea
     <p className="lede" id={hint}>{checking
       ? <>Enter the latest code for <bdi>{email}</bdi>. It expires in five minutes.</>
       : <>This private review saves codes in the local mail viewer. No email leaves this machine.
-        {github && " If the address is new, Nutshell creates a review account."}</>}</p>
+        {github && " If the address is new, Nutshell creates your account."}</>}</p>
+    {checking && <details className="email-viewer-help">
+      <summary>How to find your code</summary>
+      <p>In a separate browser profile, open the local mail viewer at
+        <code>https://127.0.0.1:3444</code></p>
+      <p>Enter the viewer key from this file in the Nutshell project folder
+        <code>.local/account-review/viewer-key.txt</code></p>
+      <p>Keep the key private. Anyone with it can read every captured code.
+        Copy your latest six-digit code, then choose <strong>Lock inbox</strong>.</p>
+    </details>}
     <form method="post" onSubmit={(event) => { event.preventDefault(); void submit(checking); }}>
       <label>{checking ? "One-time code" : "Email address"}
         {checking ? <input key="code" ref={field} type="text" autoComplete="one-time-code" inputMode="numeric"

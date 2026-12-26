@@ -7,6 +7,7 @@
   "scripts": {
     "review": "node scripts/review.ts",
     "review:stop": "node scripts/review.ts stop",
+    "review:health": "node scripts/review-health.ts",
     "review:verify": "node scripts/review.ts verify",
     "alpha:setup": "node scripts/alpha.ts setup",
     "alpha:dev": "node scripts/alpha.ts dev",
