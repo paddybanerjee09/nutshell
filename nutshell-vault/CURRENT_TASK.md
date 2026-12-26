@@ -3,34 +3,34 @@ id: control-current-task
 date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
-task_id: account-landing
-task_state: ready_for_review
-task_revision: 185
-repository_id: 1467144605
-branch: feature/account-landing
-base_branch: main
-pr_number: 36
-pr_url: https://github.com/paddybanerjee09/nutshell/pull/36
+task_id: null
+task_state: idle
+task_revision: 186
+repository_id: null
+branch: null
+base_branch: null
+pr_number: null
+pr_url: null
 last_verified_head: null
-lead_agent: Codex
-integration_checkout: 'C:\Users\paddy\dev\nutshell'
+lead_agent: null
+integration_checkout: null
 cleanup_pr_url: null
 ---
 # Current task
 
 ## Context
 
-Extend the signed-out Nutshell homepage with product information, an About section and direct account actions. Keep the existing signup and sign-in flows, original branding and private repository boundaries.
+No feature is currently active. Every agent reads [_INDEX.md](_INDEX.md) first, then this file, before selecting relevant context.
 
 ## Decision
 
-Use public product documentation for the interactive guide. Keep example projects exclusive to the local alpha build. The lead owns the application integration, memory, tests and Git. Review desktop and mobile navigation on the real HTTPS service.
+The lead starts the next feature only after verifying the canonical idle task and confirming the source preflight remains valid.
 
 ## Consequences
 
-PR #36 contains the account landing page and verified account destinations. The production build, focused lint, web types, 67 tests, Edge and Chrome checks passed. Review the exact final head and trusted source check before any authorized merge. Keep the task active until GitHub confirms a matching merge and guarded cleanup.
+See [ACCEPTANCE.md](runs/ACCEPTANCE.md) for observed verification and [GIT_WORKFLOW.md](workflows/GIT_WORKFLOW.md) for the feature and cleanup procedure.
 
 ## Affected files
 
-- [Homepage](../apps/web/src/app/page.tsx) and [entry tests](../apps/web/src/app/entry-surfaces.test.tsx)
-- [Product overview](product/OVERVIEW.md), [UI guide](design/UI_GUIDE.md) and [acceptance evidence](runs/ACCEPTANCE.md)
+- [Task template](templates/TASK.md)
+- [Vault index](_INDEX.md)
