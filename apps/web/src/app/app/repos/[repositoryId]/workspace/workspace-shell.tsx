@@ -120,7 +120,7 @@ function ExplorerItem({ item, active, open }: { item: WorkspaceItem; active: boo
   );
 }
 
-type WorkspaceShellProps = { data: WorkspaceData; initialHistory?: HistoryFocus; initialTask?: string | null };
+type WorkspaceShellProps = { data: WorkspaceData; initialHistory?: HistoryFocus; initialTask?: string | null; editorSession?: string };
 
 export function WorkspaceShell(props: WorkspaceShellProps) {
   const { data } = props;
@@ -135,7 +135,9 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
       </WorkspaceTasksProvider>
     </WorkspaceTeamNotesProvider>
   </WorkspaceHistoryProvider>;
-  return live ? workspace : <WorkspaceDraftProvider repositoryId={data.repositoryId} canEdit={data.canEdit}>
+  if (live && (!data.canEdit || !props.editorSession)) return workspace;
+  return <WorkspaceDraftProvider repositoryId={data.repositoryId} repositoryName={data.repositoryName} canEdit={data.canEdit}
+    editorSession={live ? props.editorSession : undefined}>
     {workspace}
   </WorkspaceDraftProvider>;
 }
@@ -143,9 +145,8 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
 function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceShellProps) {
   const drafts = useWorkspaceDrafts();
   const newPathsReady = drafts?.newPathsReady ?? true;
-  const fixture = data.provider === "fixture";
   const hasHistory = data.provider !== "demo";
-  const canCreateNote = fixture && data.canEdit && data.status === "current";
+  const canCreateNote = Boolean(drafts?.canEdit && data.status === "current");
   const availableTabs = useMemo(() => workspaceTabs.filter((tab) => tab.kind === "graph" ||
     (tab.kind === "new-note" ? canCreateNote : hasHistory)), [canCreateNote, hasHistory]);
   const availableById = useMemo(() => new Map<string, (typeof workspaceTabs)[number]>(
@@ -221,11 +222,15 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
   useEffect(() => {
     if (!layoutReady) return;
     try {
-      window.localStorage.setItem(data.layoutKey, JSON.stringify(layout));
+      // Connected draft names are private, including in browser preferences.
+      const persistent = data.provider === "github" && privateItems.length
+        ? restoreWorkspaceLayout(JSON.stringify(layout), new Set([...data.items.map(item => item.id), ...availableById.keys()]),
+          data.initialItemId ?? undefined) : layout;
+      window.localStorage.setItem(data.layoutKey, JSON.stringify(persistent));
     } catch {
       // A quota or privacy restriction should not affect the open workspace.
     }
-  }, [data.layoutKey, layout, layoutReady]);
+  }, [availableById, data.items, data.initialItemId, data.layoutKey, data.provider, layout, layoutReady, privateItems.length]);
 
   useEffect(() => {
     if (!main.current || !center.current) return;
@@ -538,6 +543,7 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
             items={data.items}
             mode={view && view.itemId === item?.id ? view.mode : undefined}
             indexedRevision={data.revision}
+              currentSnapshot={data.status === "current"}
             onModeChange={(mode) => { if (item) setDocumentMode(node.id, item.id, mode); }}
             onOpen={(id) => openItem(id, node.id)}
             onOpenHistory={hasHistory ? (entityId, changeId) => openEntityHistory(node.id, entityId, changeId) : undefined}
@@ -614,6 +620,7 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
             <div className="workspace-dock-content">
               {module === "details" ? <WorkspaceDetails data={data} item={activeItem} items={data.items} onOpen={openItem} /> : (
                 <nav className="workspace-tree" aria-label="Repository explorer">
+                  {drafts?.editor && drafts.listUnavailable && <p role="alert">Private draft list unavailable. Reopen this workspace to retry.</p>}
                   {canCreateNote && <button type="button" className="workspace-tree-item" onClick={() => openItem(newNoteTab.id)}>
                     <FilePlus size={16} strokeWidth={1.5} aria-hidden="true" /><span>{newNoteTab.title}</span>
                   </button>}

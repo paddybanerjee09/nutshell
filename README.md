@@ -12,7 +12,7 @@ Start with a new account in private local review. The separate alpha harness is 
 | Identity linking, repository discovery, membership and setup | Controlled GitHub responses. Real consent and installation remain deferred |
 | Product Map and visual history | Installed CLI and real indexing worker with a local test repository and signed webhook replays |
 | Tasks and team notes | Connected service and editor checks with local PostgreSQL and controlled GitHub roles |
-| Markdown proposals | Available in isolated alpha. Connected editing remains pending |
+| Markdown proposals | Private connected drafts and reviewed pull requests with controlled GitHub responses. Live writes remain unverified |
 | Task notifications | Repository inbox and local transactional mail capture. External delivery is disabled |
 | Repository conversations | Shared and private messaging on PostgreSQL with controlled GitHub identities |
 | Live provider acceptance | No authorized product repository or outbound mail target. Source-development PRs are tracked separately |
@@ -37,6 +37,12 @@ Open **Notifications** from a connected repository to follow tasks, mark updates
 Open **Team tasks** in the indexed workspace. Choose **New task** to enter an assignee, calendar deadline and related product records. Owners and Managers can delegate work. Members can claim their own unassigned tasks. Select **Copy task brief** for the current version, indexed revision and a direct task link. In **Team notes**, write a shared note or checklist. Tasks and notes stay in the workspace database. They never overwrite the source vault's current task.
 
 Open **Messages** from a repository to read the shared board. Choose **New direct message** for a private chat or **New group** for an invitation-only conversation. A new group member sees messages sent after they join. Use **Mark as read** to save your place. If a send loses its connection, **Retry send** checks the original request before posting. See [conversation privacy and limits](nutshell-vault/features/messaging/CONTEXT.md).
+
+### Review a Markdown change
+
+A workspace contributor with GitHub write access can select an editable vault note and choose **Edit draft**, or choose **New Markdown note**. **Save draft** keeps the text private to your account in this connection. If the source moves, compare the latest indexed file with your text before rebasing. A deleted note or new file at the same path requires separate reconciliation.
+
+Choose **Review changes** to compare all proposed files. Creating a note includes a new catalog entry. Only a confirmed **Open pull request** or **Update pull request** sends files to a GitHub branch, where everyone with repository access can read them. Review and merge on GitHub. Refresh the PR status and sync the repository to see the indexed result. Use team notes for shared writing without GitHub write permission.
 
 ### Agent-maintained visual history
 

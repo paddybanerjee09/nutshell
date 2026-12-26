@@ -1,39 +1,32 @@
 "use client";
 
 import type { FixtureDraftProposal } from "@nutshell/server/fixture-draft-proposals";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { ConnectedProposal } from "@nutshell/core/connected-editor";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useWorkspaceProposals } from "./workspace-proposals";
+import { draftBody, editorRequest, type DraftConflict as Conflict, type Editing, type EditorScope, type SavedDraft } from "./connected-editor";
 
-type SavedDraft = { markdown: string; sourceRevision: string; version: number };
 type NewDraftInput = { path: string; title: string; sourceRevision: string };
 type ReadyResponse = { status: "ready"; source: string; sourceRevision: string; draft: SavedDraft | null };
-type Conflict = { status: "conflict"; reason: "source" | "version"; currentRevision: string | null; draft: SavedDraft | null };
-type Editing = {
-  kind: "editing";
-  markdown: string;
-  baseline: string;
-  sourceRevision: string;
-  version: number;
-  saving: boolean;
-  conflict: Conflict | null;
-  error: string | null;
-};
 type DraftEntry = Editing | { kind: "loading" } | { kind: "unavailable"; message: string };
 
 type WorkspaceDrafts = {
   canEdit: boolean;
+  editor: EditorScope | null;
   entries: ReadonlyMap<string, DraftEntry>;
   newPaths: readonly string[];
   newPathsReady: boolean;
+  listUnavailable: boolean;
   create: (input: NewDraftInput) => Promise<string | null>;
   begin: (path: string) => Promise<void>;
   change: (path: string, markdown: string) => void;
-  save: (path: string) => Promise<void>;
+  save: (path: string, approved?: Conflict) => Promise<void>;
+  flagConflict: (path: string, version: number, conflict: Conflict) => void;
   acceptVersion: (path: string) => void;
   proposals: ReturnType<typeof useWorkspaceProposals>;
   propose: (path: string, indexedRevision?: string) => Promise<void>;
-  acceptPublication: (proposal: FixtureDraftProposal, source: string) => void;
+  acceptPublication: (proposal: FixtureDraftProposal | ConnectedProposal, source: string) => void;
 };
 
 const maxMarkdownBytes = 256 * 1024;
@@ -56,17 +49,26 @@ function unavailableMessage(status: number, action: "open" | "save") {
   return action === "open" ? "Couldn’t open the draft. Try again." : "Couldn’t save the draft. Try again.";
 }
 
-export function WorkspaceDraftProvider({ repositoryId, canEdit, children }: {
+export function WorkspaceDraftProvider({ repositoryId, repositoryName, canEdit, editorSession, children }: {
   repositoryId: string;
+  repositoryName: string;
   canEdit: boolean;
+  editorSession?: string;
   children: ReactNode;
 }) {
   const entriesRef = useRef(new Map<string, DraftEntry>());
   const [entries, setEntries] = useState<ReadonlyMap<string, DraftEntry>>(entriesRef.current);
   const [newPaths, setNewPaths] = useState<readonly string[]>([]);
   const [newPathsReady, setNewPathsReady] = useState(false);
-  const endpoint = "/api/repos/" + encodeURIComponent(repositoryId) + "/draft";
-  const proposals = useWorkspaceProposals(repositoryId, canEdit);
+  const [denied, setDenied] = useState(false);
+  const [listUnavailable, setListUnavailable] = useState(false);
+  const editor = useMemo<EditorScope | null>(() => editorSession ? {
+    session: editorSession, repositoryId, repositoryName, denied: () => setDenied(true),
+  } : null, [editorSession, repositoryId, repositoryName]);
+  const endpoint = "/api/repos/" + encodeURIComponent(repositoryId) + (editor ? "/markdown" : "/draft");
+  const requestDraft = useCallback((url: string, init: RequestInit) =>
+    editor ? editorRequest(editor, url, init) : fetch(url, init), [editor]);
+  const proposals = useWorkspaceProposals(repositoryId, canEdit && !editor);
   const hasUnsaved = [...entries.values()].some((entry) =>
     entry.kind === "editing" && (entry.saving || entry.markdown !== entry.baseline));
 
@@ -75,32 +77,34 @@ export function WorkspaceDraftProvider({ repositoryId, canEdit, children }: {
     const request = new AbortController();
     async function loadNewPaths() {
       try {
-        const response = await fetch(endpoint, {
+        const response = await requestDraft(endpoint, {
           cache: "no-store", signal: AbortSignal.any([request.signal, AbortSignal.timeout(8_000)]),
         });
-        if (response.ok && !request.signal.aborted) {
+        if (!response.ok) throw new Error();
+        if (!request.signal.aborted) {
           const { drafts } = await response.json() as { drafts: { path: string }[] };
           setNewPaths(drafts.map(({ path }) => path));
+          setListUnavailable(false);
         }
       } catch {
-        // Published documents remain available if the private draft list cannot load.
+        if (!request.signal.aborted) setListUnavailable(true);
       } finally {
         if (!request.signal.aborted) setNewPathsReady(true);
       }
     }
     void loadNewPaths();
     return () => request.abort();
-  }, [canEdit, endpoint]);
+  }, [canEdit, endpoint, requestDraft]);
 
   useEffect(() => {
-    if (!hasUnsaved) return;
+    if (!hasUnsaved || denied) return;
     function protect(event: BeforeUnloadEvent) {
       event.preventDefault();
       event.returnValue = "";
     }
     window.addEventListener("beforeunload", protect);
     return () => window.removeEventListener("beforeunload", protect);
-  }, [hasUnsaved]);
+  }, [hasUnsaved, denied]);
 
   const set = useCallback((path: string, entry: DraftEntry) => {
     const next = new Map(entriesRef.current);
@@ -109,7 +113,7 @@ export function WorkspaceDraftProvider({ repositoryId, canEdit, children }: {
     setEntries(next);
   }, []);
 
-  const acceptPublication = useCallback((proposal: FixtureDraftProposal, source: string) => {
+  const acceptPublication = useCallback((proposal: FixtureDraftProposal | ConnectedProposal, source: string) => {
     const current = entriesRef.current.get(proposal.path);
     if (proposal.status !== "merged" || !proposal.mergeRevision || current?.kind !== "editing" || current.saving ||
         current.sourceRevision !== proposal.baseRevision || current.version !== proposal.draftVersion ||
@@ -128,7 +132,7 @@ export function WorkspaceDraftProvider({ repositoryId, canEdit, children }: {
     if (!canEdit || current?.kind === "loading" || current?.kind === "editing") return;
     set(path, { kind: "loading" });
     try {
-      const response = await fetch(endpoint + "?path=" + encodeURIComponent(path), {
+      const response = await requestDraft(endpoint + "?path=" + encodeURIComponent(path), {
         cache: "no-store", signal: AbortSignal.timeout(15_000),
       });
       if (response.status === 409) {
@@ -146,12 +150,12 @@ export function WorkspaceDraftProvider({ repositoryId, canEdit, children }: {
     } catch {
       set(path, { kind: "unavailable", message: unavailableMessage(0, "open") });
     }
-  }, [canEdit, endpoint, set]);
+  }, [canEdit, endpoint, requestDraft, set]);
 
   async function create(input: NewDraftInput) {
     if (!canEdit) return "Creating a draft requires current repository write access.";
     try {
-      const response = await fetch(endpoint, {
+      const response = await requestDraft(endpoint, {
         method: "POST", headers: { "Content-Type": "application/json" },
         signal: AbortSignal.timeout(15_000), body: JSON.stringify(input),
       });
@@ -172,29 +176,38 @@ export function WorkspaceDraftProvider({ repositoryId, canEdit, children }: {
     updateEditing(path, (entry) => ({ ...entry, markdown }));
   }
 
-  async function save(path: string) {
+  function flagConflict(path: string, version: number, conflict: Conflict) {
     const entry = entriesRef.current.get(path);
-    if (!canEdit || entry?.kind !== "editing" || entry.saving || entry.conflict || entry.markdown === entry.baseline) return;
-    const { markdown, sourceRevision, version } = entry;
+    if (entry?.kind === "editing" && !entry.saving && entry.version === version) set(path, { ...entry, conflict });
+  }
+
+  async function save(path: string, approved?: Conflict) {
+    const entry = entriesRef.current.get(path);
+    if (!canEdit || entry?.kind !== "editing" || entry.saving || (approved && !editor)) return;
+    const payload = draftBody(path, entry, approved);
+    if (!payload) return;
+    const { markdown } = payload;
     if (new TextEncoder().encode(markdown).byteLength > maxMarkdownBytes) {
       set(path, { ...entry, error: "Drafts can contain up to 256 KiB of Markdown." });
       return;
     }
     set(path, { ...entry, saving: true, error: null });
     try {
-      const response = await fetch(endpoint, {
+      const response = await requestDraft(endpoint, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         signal: AbortSignal.timeout(15_000),
-        body: JSON.stringify({ path, markdown, sourceRevision, version }),
+        body: JSON.stringify(payload),
       });
       if (response.status === 409) {
         const conflict = await response.json() as Conflict;
-        updateEditing(path, (current) => ({ ...current, saving: false, conflict }));
+        // A concurrent save while rebasing still requires a source review.
+        updateEditing(path, (current) => ({ ...current, saving: false,
+          conflict: approved ? { ...conflict, reason: "source" } : conflict }));
       } else if (response.ok) {
         const { draft } = await response.json() as { status: "saved"; draft: SavedDraft };
         updateEditing(path, (current) => ({
-          ...current, baseline: draft.markdown, sourceRevision: draft.sourceRevision, version: draft.version, saving: false,
+          ...current, baseline: draft.markdown, sourceRevision: draft.sourceRevision, version: draft.version, saving: false, conflict: null,
         }));
       } else {
         updateEditing(path, (current) => ({ ...current, saving: false, error: unavailableMessage(response.status, "save") }));
@@ -215,12 +228,18 @@ export function WorkspaceDraftProvider({ repositoryId, canEdit, children }: {
 
   async function propose(path: string, indexedRevision?: string) {
     const entry = entriesRef.current.get(path);
-    if (!canEdit || entry?.kind !== "editing" || !entry.version || entry.saving || entry.conflict || entry.markdown !== entry.baseline) return;
+    if (editor || !canEdit || entry?.kind !== "editing" || !entry.version || entry.saving || entry.conflict || entry.markdown !== entry.baseline) return;
     await proposals.submit(path, { action: "propose", version: entry.version }, indexedRevision);
   }
 
+  if (denied) return <main id="content" className="content-shell" tabIndex={-1}>
+    <h1>Editing unavailable</h1>
+    <p role="alert">Check your sign-in, workspace role and GitHub write access before reopening private drafts.</p>
+    <a href={"/app/repos/" + encodeURIComponent(repositoryId)}>Return to repository</a>
+  </main>;
+
   return <DraftContext.Provider value={{
-    canEdit, entries, newPaths: canEdit ? newPaths : [], newPathsReady: !canEdit || newPathsReady,
-    create, begin, change, save, acceptVersion, proposals, propose, acceptPublication,
+    canEdit, editor, entries, newPaths: canEdit ? newPaths : [], newPathsReady: !canEdit || newPathsReady,
+    listUnavailable, create, begin, change, save, flagConflict, acceptVersion, proposals, propose, acceptPublication,
   }}>{children}</DraftContext.Provider>;
 }

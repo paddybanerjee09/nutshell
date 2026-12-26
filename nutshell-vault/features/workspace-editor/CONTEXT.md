@@ -1,6 +1,6 @@
 ---
 id: feature-workspace-editor
-date: "2026-11-27"
+date: "2026-12-26"
 status: active
 tags: [feature, ui, editor, codemirror, graph]
 ---
@@ -35,16 +35,23 @@ The Memory Graph projects the same resolved links used by the note view and back
 
 Both graph views open as ordinary workspace tabs and share a React Flow canvas. A bounded d3-force simulation arranges display positions. Pan, zoom, drag, and centering stay in the view. Search, filters, and a keyboard list provide the same node details. Reduced motion settles the graph without animated travel. The active canvas refits from its measured dimensions on geometry changes while retaining dragged node positions.
 
-Connected repositories use the same reading pane, explorer, graphs and layouts. The overview links to the indexed revision, including the retained snapshot when the current head fails. Workspace details show its indexed time and current provider head. Product Map and History request [private evidence](../product-history/CONTEXT.md) on demand. [Team tasks and notes](../tasks-notes/CONTEXT.md) use the current workspace role. A task link opens its exact selection and never stores that identifier in layout preferences. A refreshed role or connection replaces in-memory workspace data and controls. The fixture uploader, simulated proposals and draft operations remain isolated.
+Connected repositories use the same reading pane, explorer, graphs and layouts. The overview links to the indexed revision, including the retained snapshot when the current head fails. Workspace details show its indexed time and current provider head. Product Map and History request [private evidence](../product-history/CONTEXT.md) on demand. [Team tasks and notes](../tasks-notes/CONTEXT.md) use the current workspace role. A task link opens its exact selection and never stores that identifier in layout preferences. A refreshed role or connection replaces in-memory workspace data and controls. The fixture uploader, simulated proposals and fixture draft operations remain isolated.
+
+[Connected drafts and proposals](../../../packages/server/migrations/0024_connected_markdown.sql) have a separate GitHub association and connection epoch. This avoids the fixture tree foreign key. The [connected editor contract](../../../packages/core/src/connected-editor.ts) binds a proposal to its base revision, saved author version and expected branch head. Only a reviewed candidate digest may be submitted. The application never accepts a merge command for GitHub.
+
+The [connected draft store](../../../packages/server/src/connected-drafts.ts) uses GitHub write permission and a current Nutshell contributor role. A session reference includes the repository, connection and linked account. Reconciliation is explicit and compares the exact current indexed source and saved draft version. A draft cannot recreate a deleted source or replace a newly occupied path. Controls, policies, workflows and archived notes stay outside the editable set.
+
+The [proposal service](../../../packages/server/src/connected-proposals.ts) validates the immutable tree and retained changes. New notes must include a generated catalog row. A server signature covers the author, scope, source, expected proposal head, saved version and exact files. A stable branch identifier permits recovery if GitHub responded but local storage failed. Only an exact indexed merge with the submitted version and identical text can retire that private draft. A later revision or modified merge keeps the draft available for reconciliation.
 
 ## Consequences
 
-Live-provider proposals and native IME have separate acceptance. Keep graph layout separate from canonical relationships and reuse shared domain services. Consult R-03 when changing the marketing preview.
+[Connected review](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/connected-review.tsx) shows every proposed file before and after editing. The writer acknowledges the review before opening or updating a GitHub draft PR. A source conflict offers a comparison against the current indexed version. A draft-version conflict lets the writer keep unsaved text. A merge remains distinct from successful indexing. Controlled provider checks and real GitHub acceptance are tracked separately. Native IME has separate acceptance. Keep graph layout separate from canonical relationships and reuse shared domain services. Consult R-03 when changing the marketing preview.
 
 ## Affected files
 
 - [UI_GUIDE.md](../../design/UI_GUIDE.md) and [logo](../../../assets/brand/nutshell-logo.png).
 - [SPEC.md](../../../SPEC.md) and [SYSTEM.md](../../architecture/SYSTEM.md).
+- [Connected Markdown](../../../apps/web/src/app/api/repos/%5BrepositoryId%5D/markdown/route.ts), [proposal endpoint](../../../apps/web/src/app/api/repos/%5BrepositoryId%5D/markdown-proposal/route.ts) and [session checks](../../../packages/server/src/connected-editor.ts).
 - [Proposal service](../../../packages/server/src/fixture-draft-proposals.ts) and [proposal route](../../../apps/web/src/app/api/repos/%5BrepositoryId%5D/draft-proposal/route.ts).
 - [Draft store](../../../packages/server/src/fixture-drafts.ts) and [draft route](../../../apps/web/src/app/api/repos/%5BrepositoryId%5D/draft/route.ts).
 - [Graph renderer](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-graph.tsx) and [graph panel](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-graph-panel.tsx).

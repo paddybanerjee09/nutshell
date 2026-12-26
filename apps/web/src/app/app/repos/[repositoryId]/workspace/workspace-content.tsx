@@ -3,6 +3,8 @@
 import { parseFrontmatter } from "@nutshell/core/frontmatter";
 import { useEffect, useId, useMemo } from "react";
 import { MarkdownEditor } from "./markdown-editor";
+import { isEditableVaultPath } from "@nutshell/core/connected-editor";
+import { ConnectedReview, ReviewConflict } from "./connected-review";
 import type { WorkspaceData, WorkspaceItem } from "./workspace-data";
 import { useWorkspaceDrafts } from "./workspace-drafts";
 import { WorkspaceEntityHistoryLinks } from "./workspace-history";
@@ -14,9 +16,10 @@ type Selection = { item: WorkspaceItem | null; items: WorkspaceItem[]; onOpen: (
 export const documentModeLabels = { read: "Read", live: "Live preview", source: "Source" } as const;
 export type DocumentMode = keyof typeof documentModeLabels;
 
-export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, indexedRevision, onModeChange, onOpenHistory }: Selection & {
+export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, indexedRevision, currentSnapshot, onModeChange, onOpenHistory }: Selection & {
   mode?: DocumentMode;
   indexedRevision?: string;
+  currentSnapshot?: boolean;
   onModeChange?: (mode: DocumentMode) => void;
   onOpenHistory?: (entityId: string, changeId?: string) => void;
 }) {
@@ -24,7 +27,7 @@ export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, ind
   const drafts = useWorkspaceDrafts();
   const document = item?.kind === "document" ? item : null;
   const privatePath = document?.privateDraft ? document.path : undefined;
-  const proposalPath = document?.path;
+  const proposalPath = drafts?.editor ? undefined : document?.path;
   const source = document?.source;
   const proposalEntry = drafts?.canEdit && proposalPath ? drafts.proposals.entries.get(proposalPath) : undefined;
   const proposal = proposalEntry?.proposal;
@@ -71,6 +74,7 @@ export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, ind
   }
 
   const entry = drafts?.entries.get(item.path);
+  const editable = drafts?.canEdit && (!drafts.editor || isEditableVaultPath(item.path));
   const draft = entry?.kind === "editing" ? entry : null;
   const mode = requestedMode ?? (item.privateDraft ? "live" : "read");
   const showingDraft = draft && mode !== "read" ? draft : null;
@@ -79,7 +83,7 @@ export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, ind
   const stored = conflict?.draft;
   const canAcceptVersion = drafts?.canEdit && conflict?.reason === "version" && stored &&
     showingDraft && conflict.currentRevision === showingDraft.sourceRevision && stored.sourceRevision === showingDraft.sourceRevision;
-  const canPropose = drafts?.canEdit && showingDraft && showingDraft.version > 0 && !dirty && !showingDraft.saving && !conflict &&
+  const canPropose = drafts?.canEdit && !drafts.editor && showingDraft && showingDraft.version > 0 && !dirty && !showingDraft.saving && !conflict &&
     (proposal?.draftVersion !== showingDraft.version || proposal.baseRevision !== showingDraft.sourceRevision);
   const proposalBusy = proposalEntry?.phase !== undefined && proposalEntry.phase !== "idle";
   const publication = proposalEntry?.publication;
@@ -115,13 +119,13 @@ export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, ind
         {dirty && <span role="status">Draft has unsaved changes</span>}
       </>}
       <div className="workspace-draft-actions">
-        {drafts.canEdit && !showingDraft && (
+        {editable && !showingDraft && (
           <button type="button" aria-disabled={entry?.kind === "loading"} onClick={() => {
             void drafts.begin(item.path);
             onModeChange?.("live");
           }}>Edit draft</button>
         )}
-        {drafts.canEdit && showingDraft && (
+        {editable && showingDraft && (
           <button type="button" aria-disabled={!dirty || showingDraft.saving || Boolean(conflict)} onClick={() => void drafts.save(item.path)}>
             Save draft
           </button>
@@ -132,7 +136,10 @@ export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, ind
         </button>}
       </div>
     </div>}
-    {process.env.NUTSHELL_WEB_TARGET !== "live" && proposalEntry && (proposal || proposalEntry.error || proposalEntry.phase === "proposing") && (
+    {editable && drafts?.editor && <ConnectedReview key={item.path} path={item.path} editor={drafts.editor}
+      draft={showingDraft} indexedRevision={currentSnapshot ? indexedRevision : undefined} flagConflict={drafts.flagConflict}
+      source={item.source} acceptPublication={drafts.acceptPublication} />}
+    {process.env.NUTSHELL_WEB_TARGET !== "live" && !drafts?.editor && proposalEntry && (proposal || proposalEntry.error || proposalEntry.phase === "proposing") && (
       <div className="workspace-change-proposal" role="group" aria-label="Change proposal">
         <div className="workspace-proposal-summary">
           <span role="status">{proposalEntry.phase === "proposing" ? "Opening simulated PR…"
@@ -174,11 +181,14 @@ export function WorkspaceContent({ item, items, onOpen, mode: requestedMode, ind
         ? "The repository source changed. Your draft text is still open."
         : "A newer draft version exists. Your draft text is still open."}</p>
       {conflict.currentRevision && <p>Current repository revision <code>{conflict.currentRevision}</code></p>}
-      {stored && <details>
+      {drafts?.editor && showingDraft && conflict.reason === "source" && <ReviewConflict path={item.path}
+        draft={showingDraft} conflict={conflict} save={drafts.save} />}
+      {stored && (!drafts?.editor || conflict.reason !== "source") && <details>
         <summary>Compare saved draft version {stored.version}</summary>
         <pre>{stored.markdown}</pre>
       </details>}
       {canAcceptVersion && <div className="workspace-draft-actions">
+        {drafts.editor && <span>This keeps your text in the editor. Save again to replace the newer private version.</span>}
         <button type="button" onClick={() => drafts.acceptVersion(item.path)}>Use draft version {stored.version}</button>
       </div>}
     </div>}
@@ -227,7 +237,7 @@ export function WorkspaceDetails({ item, items, data, onOpen }: Selection & { da
         : data.provider === "github" && <p><a className="workspace-wikilink"
           href={data.repositoryHref + "/workspace?" + new URLSearchParams({ history: change.id })}>Open in History</a></p>}
     </li>)}</ul></>}
-    {data.canEdit && <WorkspaceScreenshotUpload repositoryId={data.repositoryId} />}
+    {data.provider === "fixture" && data.canEdit && <WorkspaceScreenshotUpload repositoryId={data.repositoryId} />}
   </div>;
 }
 

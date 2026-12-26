@@ -6,9 +6,9 @@ import type { GitHubAppTransport } from "./github-app-transport.ts";
 
 const setupPrefix = "nutshell/setup-";
 const setupTimeout = 45_000;
-const revisionSchema = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u);
+export const revisionSchema = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u);
 const nodeId = z.string().min(1).max(256);
-const refSchema = z.object({
+export const refSchema = z.object({
   id: nodeId, name: z.string(), prefix: z.literal("refs/heads/"),
   target: z.object({ oid: revisionSchema }),
 });
@@ -35,13 +35,13 @@ const readRefDocument = `query SetupNamedRef($repositoryId: ID!, $qualifiedName:
     ... on Repository { id ref(qualifiedName: $qualifiedName) { id name prefix target { oid } } }
   }
 }`;
-const createRefDocument = `mutation CreateSetupRef($input: CreateRefInput!) {
+const createRefDocument = (kind: string) => `mutation Create${kind}Ref($input: CreateRefInput!) {
   createRef(input: $input) { ref { id name prefix target { oid } } }
 }`;
-const commitDocument = `mutation CommitSetupFiles($input: CreateCommitOnBranchInput!) {
+const commitDocument = (kind: string) => `mutation Commit${kind}Files($input: CreateCommitOnBranchInput!) {
   createCommitOnBranch(input: $input) { commit { oid } }
 }`;
-const createPullDocument = `mutation OpenSetupPull($input: CreatePullRequestInput!) {
+const createPullDocument = (kind: string) => `mutation Open${kind}Pull($input: CreatePullRequestInput!) {
   createPullRequest(input: $input) {
     pullRequest { number url state baseRefName baseRepository { id } headRefName headRefOid headRepository { id } }
   }
@@ -66,11 +66,11 @@ type TextTree = Awaited<ReturnType<RepositoryAccess["readImmutableTree"]>>;
 
 function parseProvider<T>(schema: z.ZodType<T>, response: unknown): T {
   const parsed = schema.safeParse(response);
-  if (!parsed.success) throw new Error("GitHub returned an invalid setup response.");
+  if (!parsed.success) throw new Error("GitHub returned an invalid proposal response.");
   return parsed.data;
 }
 
-function restRepository(identity: GitHubRepositoryIdentity) {
+export function restRepository(identity: GitHubRepositoryIdentity) {
   return "/repos/" + encodeURIComponent(identity.owner) + "/" + encodeURIComponent(identity.name);
 }
 
@@ -78,12 +78,12 @@ function setupMarker(identity: GitHubRepositoryIdentity) {
   return "Nutshell setup: " + identity.id;
 }
 
-function directedPullUrl(identity: GitHubRepositoryIdentity, number: number, url: string) {
+export function directedPullUrl(identity: GitHubRepositoryIdentity, number: number, url: string) {
   const parsed = new URL(url);
   const expected = "/" + identity.owner + "/" + identity.name + "/pull/" + number;
   if (parsed.origin !== "https://github.com" || parsed.username || parsed.password || parsed.search || parsed.hash ||
       parsed.pathname.toLowerCase() !== expected.toLowerCase()) {
-    throw new Error("GitHub returned an unexpected setup pull request URL.");
+    throw new Error("GitHub returned an unexpected pull request URL.");
   }
   return url;
 }
@@ -127,10 +127,46 @@ function setupPlan(identity: GitHubRepositoryIdentity, original: ReadonlyMap<str
   return { status: "ready", changes, files };
 }
 
-function matchesScope(access: GitHubRepositoryAccess | null, installationId: number, repositoryId: number,
+export function matchesScope(access: GitHubRepositoryAccess | null, installationId: number, repositoryId: number,
   expected?: GitHubSetupExpectation): access is GitHubRepositoryAccess {
   return Boolean(access && access.canRead && access.identity.id === repositoryId && access.identity.installationId === installationId &&
     (!expected || (access.userId === expected.userId && access.identity.ownerId === expected.ownerId && access.identity.nodeId === expected.nodeId)));
+}
+
+// Both proposal flows write exclusively with the current user's authority. The
+// caller verifies the candidate, default revision and prior PR before mutation.
+export function createGitHubProposalWriter(transport: GitHubAppTransport, userToken: string,
+  identity: GitHubRepositoryIdentity, kind: "Setup" | "Draft", signal: AbortSignal) {
+  const mutate = (query: string, input: object) => transport.userGraphql(userToken, query, { input }, signal);
+  return {
+    async createBranch(branch: string, base: string) {
+      if (branch === identity.defaultBranch) throw new Error("A proposal requires a separate branch.");
+      const { createRef: { ref } } = parseProvider(z.object({ createRef: z.object({ ref: refSchema }) }),
+        await mutate(createRefDocument(kind), { repositoryId: identity.nodeId, name: "refs/heads/" + branch, oid: base }));
+      if (ref.name !== branch || ref.target.oid !== base) throw new Error("GitHub created an unexpected proposal branch.");
+      return ref;
+    },
+    async commit(ref: Branch, headline: string, body: string, changes: readonly { path: string; body: string }[]) {
+      if (ref.name === identity.defaultBranch) throw new Error("A proposal requires a separate branch.");
+      const result = parseProvider(z.object({ createCommitOnBranch: z.object({ commit: z.object({ oid: revisionSchema }) }) }),
+        await mutate(commitDocument(kind), {
+          branch: { id: ref.id }, expectedHeadOid: ref.target.oid, message: { headline, body },
+          fileChanges: { additions: changes.map(({ path, body }) => ({ path, contents: Buffer.from(body, "utf8").toString("base64") })) },
+        }));
+      return result.createCommitOnBranch.commit.oid;
+    },
+    async openPull(branch: string, head: string, title: string, body: string) {
+      const { createPullRequest: { pullRequest: pr } } = parseProvider(createdPullSchema, await mutate(createPullDocument(kind), {
+        repositoryId: identity.nodeId, baseRefName: identity.defaultBranch, headRefName: branch,
+        title, body, ...(kind === "Draft" ? { draft: true } : {}),
+      }));
+      if (pr.baseRepository.id !== identity.nodeId || pr.headRepository.id !== identity.nodeId ||
+          pr.baseRefName !== identity.defaultBranch || pr.headRefName !== branch || pr.headRefOid !== head) {
+        throw new Error("GitHub created an unexpected pull request.");
+      }
+      return { number: pr.number, url: directedPullUrl(identity, pr.number, pr.url), branch, head };
+    },
+  };
 }
 
 export function createGitHubSetupAdapter(transport: GitHubAppTransport, repositories: RepositoryAccess = createGitHubAppRepository(transport)) {
@@ -238,30 +274,15 @@ export function createGitHubSetupAdapter(transport: GitHubAppTransport, reposito
     const current = await repositories.readDefaultRevision(identity, signal);
     if (current !== sourceRevision) return { status: "stale", sourceRevision: current };
 
-    let ref = await readBranch(userToken, identity, branch, signal);
-    if (!ref) {
-      const result = parseProvider(z.object({ createRef: z.object({ ref: refSchema }) }),
-        await transport.userGraphql(userToken, createRefDocument, {
-          input: { repositoryId: identity.nodeId, name: "refs/heads/" + branch, oid: sourceRevision },
-        }, signal));
-      ref = result.createRef.ref;
-      if (ref.name !== branch || ref.target.oid !== sourceRevision) throw new Error("GitHub created an unexpected setup branch.");
-    }
+    const writer = createGitHubProposalWriter(transport, userToken, identity, "Setup", signal);
+    const ref = await readBranch(userToken, identity, branch, signal) ?? await writer.createBranch(branch, sourceRevision);
 
     const marker = setupMarker(identity);
     let head = ref.target.oid;
     if (head === sourceRevision) {
       const beforeCommit = await repositories.readDefaultRevision(identity, signal);
       if (beforeCommit !== sourceRevision) return { status: "stale", sourceRevision: beforeCommit };
-      const result = parseProvider(z.object({ createCommitOnBranch: z.object({ commit: z.object({ oid: revisionSchema }) }) }),
-        await transport.userGraphql(userToken, commitDocument, {
-          input: {
-            branch: { id: ref.id }, expectedHeadOid: sourceRevision,
-            message: { headline: title, body: marker },
-            fileChanges: { additions: changes.map(({ path, body }) => ({ path, contents: Buffer.from(body, "utf8").toString("base64") })) },
-          },
-        }, signal));
-      head = result.createCommitOnBranch.commit.oid;
+      head = await writer.commit(ref, title, marker, changes);
     } else if (!await isPreparedBranch(userToken, identity, head, sourceRevision, original, changes, signal)) {
       return { status: "conflict" };
     }
@@ -272,21 +293,10 @@ export function createGitHubSetupAdapter(transport: GitHubAppTransport, reposito
     if (!currentRef || currentRef.id !== ref.id || currentRef.target.oid !== head || head === sourceRevision) return { status: "conflict" };
     const opened = await checkedSetup(userToken, identity, signal);
     if (opened) return opened;
-    const result = parseProvider(createdPullSchema, await transport.userGraphql(userToken, createPullDocument, {
-      input: {
-        repositoryId: identity.nodeId, baseRefName: identity.defaultBranch, headRefName: branch,
-        title,
-        body: marker + "\n\n" + (upgrading
-          ? "Review the updated Nutshell section in AGENTS.md. This proposal preserves all surrounding owner instructions."
-          : "Review the generated vault and product records. Nutshell will index the validated default-branch revision after merge."),
-      },
-    }, signal));
-    const pr = result.createPullRequest.pullRequest;
-    if (pr.baseRepository.id !== identity.nodeId || pr.headRepository.id !== identity.nodeId ||
-        pr.baseRefName !== identity.defaultBranch || pr.headRefName !== branch || pr.headRefOid !== head) {
-      throw new Error("GitHub created an unexpected setup pull request.");
-    }
-    return { status: "awaiting_merge", number: pr.number, url: directedPullUrl(identity, pr.number, pr.url), branch, head, sourceRevision };
+    const pr = await writer.openPull(branch, head, title, marker + "\n\n" + (upgrading
+      ? "Review the updated Nutshell section in AGENTS.md. This proposal preserves all surrounding owner instructions."
+      : "Review the generated vault and product records. Nutshell will index the validated default-branch revision after merge."));
+    return { status: "awaiting_merge", ...pr, sourceRevision };
   }
 
   return { readSetup, openSetup };

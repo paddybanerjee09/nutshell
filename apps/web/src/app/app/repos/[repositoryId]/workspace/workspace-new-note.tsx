@@ -26,6 +26,7 @@ export function WorkspaceNewNote({ revision, onCreated }: { revision: string; on
 
   return <form className="workspace-reading workspace-new-note" aria-label="New Markdown note" onSubmit={(event) => void submit(event)}>
     <h1>New Markdown note</h1>
+    {drafts?.editor && <p>Only you can see this draft in Nutshell. Creating it leaves GitHub unchanged. Review the note and its index entry before opening a pull request.</p>}
     <label>Title<input value={title} onChange={(event) => setTitle(event.currentTarget.value)} maxLength={160} required /></label>
     <label>Vault path<input value={path} onChange={(event) => setPath(event.currentTarget.value)}
       aria-describedby={pathHint} maxLength={497} required /></label>

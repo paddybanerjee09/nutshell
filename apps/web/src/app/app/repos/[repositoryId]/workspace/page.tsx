@@ -55,11 +55,11 @@ export default async function WorkspacePage({ params, searchParams }: {
       <RefreshWorkspaceAccess />
       <AwaitingIndex repository={live.repository} invalid={live.snapshot.status === "invalid"} />
     </>;
-    const data = workspaceData(live.repository, live.userId, live.snapshot, false, "github");
+    const data = workspaceData(live.repository, live.userId, live.snapshot, Boolean(live.editorSession), "github");
     // Discard in-memory controls and loaded private data when a refreshed grant changes.
     // Persistent layout preferences remain scoped to the user and repository.
-    return <><RefreshWorkspaceAccess /><WorkspaceShell key={data.layoutKey + ":" + live.accessKey}
-      data={data} initialHistory={initialHistory} initialTask={initialTask} /></>;
+    return <><RefreshWorkspaceAccess /><WorkspaceShell key={[data.layoutKey, live.accessKey, live.editorSession].join(":")}
+      data={data} initialHistory={initialHistory} initialTask={initialTask} editorSession={live.editorSession} /></>;
   }
   const [session, repository, snapshot] = await Promise.all([
     getSession(request), readRepository(request, repositoryId), readFixtureSnapshot(request, repositoryId),
