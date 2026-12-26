@@ -25,7 +25,7 @@ export default async function AccountPage() {
         <h1>Account settings</h1>
       </div>
       {account ? <AccountSettings key={account.sessions.find(session => session.current)?.ref} initial={account}
-        github={entry.github} timeZones={["UTC", ...Intl.supportedValuesOf("timeZone")]} />
+        github={entry.github} externalMail={entry.externalMail} timeZones={["UTC", ...Intl.supportedValuesOf("timeZone")]} />
         : <p role="alert">Account settings are unavailable. <a href="/app/account">Try again</a></p>}
     </main>
   </>;

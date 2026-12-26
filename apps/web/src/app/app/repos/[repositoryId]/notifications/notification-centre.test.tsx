@@ -28,7 +28,7 @@ const inbox: TaskInbox = {
 const endpoint = "/api/repos/71/notifications";
 const input = { repositoryId, sessionRef, signal: new AbortController().signal };
 const render = (view: Partial<TaskInbox>) => renderToStaticMarkup(
-  <NotificationCentre repositoryId={repositoryId} initial={{ ...inbox, ...view }} accounts />,
+  <NotificationCentre repositoryId={repositoryId} initial={{ ...inbox, ...view }} accounts externalMail={false} />,
 );
 
 beforeEach(() => {
@@ -49,6 +49,16 @@ describe("connected task notifications", () => {
     expect(html).toContain('href="/app/repos/71/workspace?task=' + entry.taskId + '"');
     expect(html).not.toContain(sessionRef);
     expect(html).not.toContain(cursor);
+  });
+
+  it("distinguishes provider acceptance from inbox receipt and local capture", async () => {
+    config.mockReturnValue({ mode: "live", githubApp: {}, smtp: { password: "private-smtp" } });
+    getTaskInbox.mockResolvedValueOnce({ ...inbox, entries: [{ ...entry, mail: "accepted" }] });
+    const html = renderToStaticMarkup(await NotificationsPage(params));
+    expect(html).toContain("Accepted by email provider");
+    expect(html).toContain("Nutshell can’t confirm receipt.");
+    expect(html).toContain("Email me about task updates");
+    expect(html).not.toMatch(/Retry email|local mail viewer|private-smtp|delivered/u);
   });
 
   it("withholds the inbox in fixture or disconnected modes, including on direct links", async () => {

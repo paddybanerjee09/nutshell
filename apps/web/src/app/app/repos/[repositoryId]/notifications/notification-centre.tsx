@@ -10,7 +10,8 @@ import "./notifications.css";
 type Entry = TaskInbox["entries"][number];
 type Submit = (command: NotificationCommand) => void;
 const delivery = {
-  queued: "Email queued", captured: "Captured in the local mail viewer", failed: "Email delivery failed",
+  queued: "Email queued", captured: "Captured in the local mail viewer", accepted: "Accepted by email provider",
+  failed: "Email delivery failed",
   cancelled: "Email cancelled", off: "Email off", unverified: "Email address unverified",
 } satisfies Record<Entry["mail"], string>;
 const messages = {
@@ -73,7 +74,9 @@ function NotificationList({ repositoryId, inbox, submit }: { repositoryId: strin
   </ul>;
 }
 
-export function NotificationCentre({ repositoryId, initial, accounts }: { repositoryId: string; initial: TaskInbox; accounts: boolean }) {
+export function NotificationCentre({ repositoryId, initial, accounts, externalMail }: {
+  repositoryId: string; initial: TaskInbox; accounts: boolean; externalMail: boolean;
+}) {
   const hydrated = useHydrated();
   const [inbox, setInbox] = useState<TaskInbox | null>(initial);
   const [previous, setPrevious] = useState<string[]>([]);
@@ -135,9 +138,10 @@ export function NotificationCentre({ repositoryId, initial, accounts }: { reposi
   return <>
     <a className="back-link" href={`/app/repos/${repositoryId}`}><bdi>{inbox.repositoryName}</bdi></a>
     <h1 ref={title} tabIndex={-1}>Task notifications</h1>
-    <p className="notification-hint">{accounts
-      ? "During private review, email goes only to the local mail viewer. No email leaves this machine."
-      : "Email delivery is unavailable on this installation."}</p>
+    <p className="notification-hint">{externalMail
+      ? "The email provider can accept a message before it reaches your inbox. Nutshell can’t confirm receipt."
+      : accounts ? "During private review, email goes only to the local mail viewer. No email leaves this machine."
+        : "Email delivery is unavailable on this installation."}</p>
     <fieldset disabled={!hydrated || pending}>
       <legend className="sr-only">Repository notifications</legend>
       <Preferences inbox={inbox} accounts={accounts} submit={submit} />

@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: live-providers
-task_state: in_progress
-task_revision: 231
+task_state: pr_open
+task_revision: 232
 repository_id: 1467144605
 branch: feature/live-providers
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 47
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/47
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Keep credential setup private and separate from source development. Use the exis
 
 ## Consequences
 
-Source preflight and previous cleanup verified. This checkout has no product GitHub App credentials or external mail settings. Implement opt-in setup and delivery, exercise isolated checks, then verify provider readiness separately from real acceptance and receipt.
+PR #47 records provider acceptance separately from local capture. Implement and verify the GitHub registration and authenticated SMTP paths. Live operation requires registration and SMTP credentials to be supplied privately on this machine.
 
 ## Affected files
 

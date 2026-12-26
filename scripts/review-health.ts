@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { checkServerIdentity } from "node:tls";
 
 type Status = "ready" | "unavailable";
-type ReviewHealth = { web: Status; database: Status; mail: Status; worker: Status | "disabled" };
+type ReviewHealth = { web: Status; database: Status; mail: Status | "smtp-configured"; worker: Status | "disabled" };
 const unavailable: ReviewHealth = { web: "unavailable", database: "unavailable", mail: "unavailable", worker: "unavailable" };
 
 function read(path: string, limit: number) {
@@ -27,7 +27,8 @@ function marker(directory: string, expectedId?: string) {
   return join(directory, ".health-" + createHash("sha256").update(id).digest("hex"));
 }
 
-export function startReviewHealth(directory: string, id: string, enabled: boolean) {
+export function startReviewHealth(directory: string, id: string, enabled: boolean, external = false) {
+  if (external && !enabled) throw new Error();
   const path = marker(directory, id);
   // Keep one exclusively created file open. Replacing the path must never
   // redirect subsequent writes or cause cleanup to unlink someone else's file.
@@ -36,7 +37,8 @@ export function startReviewHealth(directory: string, id: string, enabled: boolea
   let closed = false;
   let detach: (() => void) | undefined;
   function record(state: "D" | "R" | "U") {
-    const bytes = Buffer.from(state + String(Date.now()).padStart(16, "0"));
+    // The external worker never runs a capture listener. Keep its marker distinct.
+    const bytes = Buffer.from((external ? (state === "R" ? "E" : "X") : state) + String(Date.now()).padStart(16, "0"));
     if (writeSync(fd, bytes, 0, bytes.length, 0) !== bytes.length) throw new Error();
   }
   function close() {
@@ -85,13 +87,12 @@ export function startReviewHealth(directory: string, id: string, enabled: boolea
   return { attach, close };
 }
 
-function workerHealth(path: string): ReviewHealth["worker"] {
+function workerHealth(value: string): ReviewHealth["worker"] {
   try {
-    const value = read(path, 17);
-    if (!/^[DRU]\d{16}$/u.test(value)) return "unavailable";
+    if (!/^[DRUEX]\d{16}$/u.test(value)) return "unavailable";
     if (value[0] === "D") return "disabled";
     const age = Date.now() - Number(value.slice(1));
-    if (value[0] === "R" && age >= 0 && age <= 15_000) return "ready";
+    if ((value[0] === "R" || value[0] === "E") && age >= 0 && age <= 15_000) return "ready";
   } catch { /* A stopped supervisor has no marker. */ }
   return "unavailable";
 }
@@ -149,11 +150,13 @@ export async function reviewHealth(directory = resolve(".local/account-review"))
   try {
     const path = marker(directory);
     const cert = new X509Certificate(read(join(directory, "cert.pem"), 32_768));
-    const [web, mail] = await Promise.all([probe("web", cert), probe("mail", cert)]);
+    const external = /^[EX]\d{16}$/u.test(read(path, 17));
+    const [web, mail] = await Promise.all([probe("web", cert), external ? null : probe("mail", cert)]);
     if (marker(directory) !== path) return unavailable;
     const locked = mail?.status === 200 && mail.type === "text/html" &&
       mail.body.includes('<form action="/" method="post"') && mail.body.includes('name="key" type="password"');
-    return { ...webHealth(web), mail: locked ? "ready" : "unavailable", worker: workerHealth(path) };
+    return { ...webHealth(web), mail: external ? "smtp-configured" : locked ? "ready" : "unavailable",
+      worker: workerHealth(read(path, 17)) };
   } catch {
     return unavailable;
   }

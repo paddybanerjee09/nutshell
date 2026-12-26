@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import { z } from "zod";
+import { sendSmtp, type SmtpSettings } from "./smtp.ts";
 import { endpoint, keyPattern, maxBytes, postReviewCapture, taskCapture, timeout, type MailEndpoint } from "./task-mail.ts";
 
 const message = z.strictObject({
@@ -10,10 +11,11 @@ type Message = z.infer<typeof message>;
 const captureMessage = z.union([message, taskCapture]);
 
 export async function sendReviewCode(
-  config: MailEndpoint & { ca: string }, email: string, otp: string, purpose?: "verify-email",
+  config: (MailEndpoint & { ca: string }) | SmtpSettings, email: string, otp: string, purpose?: "verify-email",
 ): Promise<void> {
   const payload = message.safeParse({ email, otp, purpose });
   if (!payload.success) throw new Error("Invalid local mail request.");
+  if ("recipients" in config) return sendSmtp(config, { email, ...renderCode(payload.data) });
   await postReviewCapture(config, JSON.stringify(payload.data));
 }
 

@@ -1,6 +1,7 @@
 import { request } from "node:https";
 import { taskEventKinds, taskLabels, taskPath, type TaskEventKind } from "@nutshell/core/task-notifications";
 import { z } from "zod";
+import { sendSmtp, type SmtpSettings } from "./smtp.ts";
 
 export type MailEndpoint = { origin: string; captureKey: string };
 export const keyPattern = /^[A-Za-z0-9_-]{32,128}$/u;
@@ -79,8 +80,13 @@ export const taskCapture = event.extend({
   return mail.subject === expected.subject && mail.html === expected.html && mail.text === expected.text;
 }, { when: payload => !payload.issues.length });
 
-export async function sendTaskMail(config: MailEndpoint & { ca: string }, input: z.input<typeof event>): Promise<void> {
+export async function sendTaskMail(config: (MailEndpoint & { ca: string }) | SmtpSettings, input: z.input<typeof event>): Promise<void | "accepted"> {
   const parsed = event.safeParse(input);
   if (!parsed.success) throw new Error("Invalid local mail request.");
+  if ("recipients" in config) {
+    const { email, id } = parsed.data;
+    await sendSmtp(config, { email, id, ...compose(parsed.data) });
+    return "accepted";
+  }
   await postReviewCapture(config, JSON.stringify({ ...parsed.data, purpose: "task", ...compose(parsed.data) }));
 }

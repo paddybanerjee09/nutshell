@@ -34,7 +34,7 @@ it("rejects cross-origin, oversized, malformed and non-GitHub requests before ru
   expect((await POST(request(invite, origin, "text/plain"))).status).toBe(415);
   expect((await POST(request("x".repeat(513)))).status).toBe(413);
   expect((await POST(request("{"))).status).toBe(400);
-  for (const mode of [{ mode: "local-alpha" }, { mode: "live", reviewMail: {} }]) {
+  for (const mode of [{ mode: "local-alpha" }, { mode: "live", reviewMail: {} }, { mode: "live", smtp: {} }]) {
     config.mockReturnValue({ origin, ...mode });
     expect((await POST(request())).status).toBe(404);
   }

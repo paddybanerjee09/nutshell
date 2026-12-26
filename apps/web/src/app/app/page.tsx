@@ -46,7 +46,8 @@ export default async function RepositorySelection({ searchParams }: { searchPara
               <GitHubSignIn variant="setup" label={linked ? "Sign in with GitHub" : "Link GitHub"} initialFailure={failure} />
             </> : <section className="repository-setup">
               <h2>GitHub setup</h2>
-              <p>GitHub is not configured for this private installation. The local mail viewer only works with isolated review accounts.</p>
+              <p>GitHub is not configured for this private installation.
+                {!account.externalMail && " The local mail viewer only works with isolated review accounts."}</p>
             </section>}
             <p>To join a workspace, you’ll need a linked GitHub account with read access to the repository and a Nutshell membership.</p>
           </main>

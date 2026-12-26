@@ -1,6 +1,7 @@
 import { X509Certificate } from "node:crypto";
 import { z } from "zod";
 import { isConfiguredSecret, readGitHubAppSettings, type GitHubAppSettings } from "./github-app-settings.ts";
+import { readSmtpSettings, type SmtpSettings } from "./smtp.ts";
 
 const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const modeSchema = z.enum(["local-alpha", "live"]);
@@ -34,7 +35,8 @@ export type ReviewMail = { origin: string; captureKey: string; ca: string };
 export type LiveConfig = CommonConfig & {
   mode: "live";
   deployment: Deployment;
-} & ({ githubApp: GitHubAppSettings; reviewMail?: ReviewMail } | { githubApp?: never; reviewMail: ReviewMail });
+} & ({ githubApp: GitHubAppSettings; smtp?: SmtpSettings; reviewMail?: never }
+  | { githubApp?: GitHubAppSettings; reviewMail: ReviewMail; smtp?: never });
 
 export type RuntimeConfig = LocalAlphaConfig | LiveConfig;
 
@@ -140,7 +142,7 @@ function liveConfig(env: Env, deployment: Deployment): LiveConfig {
   if (env.NUTSHELL_ACCOUNT_REVIEW === "1") return accountReviewConfig(env, deployment);
   const origin = readOrigin(env.NUTSHELL_ORIGIN, "live");
   const databaseUrl = requireLiveDatabaseUrl(env.DATABASE_URL);
-  if (decodeURI(new URL(databaseUrl).pathname).toLowerCase() === "/nutshell_account_review") {
+  if (["/nutshell_account_review", "/nutshell_provider_review"].includes(decodeURI(new URL(databaseUrl).pathname).toLowerCase())) {
     throw new Error("The local account review database cannot be used for GitHub integration.");
   }
   return {
@@ -163,12 +165,15 @@ function accountReviewConfig(env: Env, deployment: Deployment): LiveConfig {
   const captureKey = env.NUTSHELL_REVIEW_CAPTURE_KEY ?? "";
   const ca = env.NUTSHELL_REVIEW_CERT ?? "";
   const linked = env.NUTSHELL_LINKED_REVIEW === "1";
+  const external = env.NUTSHELL_PROVIDER_REVIEW === "1";
+  const expected = external ? "/nutshell_provider_review" : "/nutshell_account_review";
   if (deployment !== "local" || origin !== "https://127.0.0.1:3443" ||
-      uri.hostname !== "127.0.0.1" || uri.pathname !== "/nutshell_account_review" || uri.search ||
+      uri.hostname !== "127.0.0.1" || uri.pathname !== expected || uri.search ||
+      (external && (!linked || uri.port !== "55442" || env.NUTSHELL_REVIEW_CAPTURE_KEY !== undefined)) ||
       (!linked && Object.keys(env).some(key => key.startsWith("GITHUB_APP_") && env[key]))) {
     throw new Error("Account review requires the dedicated loopback database, origin and explicit provider selection.");
   }
-  if (!/^[A-Za-z0-9_-]{32,128}$/u.test(captureKey) || captureKey === authSecret) {
+  if (!external && (!/^[A-Za-z0-9_-]{32,128}$/u.test(captureKey) || captureKey === authSecret)) {
     throw new Error("Account review requires an independent mail capture key.");
   }
   try {
@@ -178,6 +183,8 @@ function accountReviewConfig(env: Env, deployment: Deployment): LiveConfig {
   } catch {
     throw new Error("Account review requires a current loopback TLS certificate.");
   }
+  if (external) return { mode: "live", deployment, origin, databaseUrl, authSecret,
+    githubApp: readGitHubAppSettings(env), smtp: readSmtpSettings(env) };
   return { mode: "live", deployment, origin, databaseUrl, authSecret,
     githubApp: linked ? readGitHubAppSettings(env) : undefined,
     reviewMail: { origin: "https://127.0.0.1:3444", captureKey, ca } };
@@ -185,6 +192,10 @@ function accountReviewConfig(env: Env, deployment: Deployment): LiveConfig {
 
 export function loadConfig(env: Env = process.env): RuntimeConfig {
   const mode = readMode(env);
+  if (env.NUTSHELL_PROVIDER_REVIEW !== undefined &&
+      (env.NUTSHELL_PROVIDER_REVIEW !== "1" || env.NUTSHELL_LINKED_REVIEW !== "1")) {
+    throw new Error("External delivery requires explicit linked provider review.");
+  }
   if (env.NUTSHELL_LINKED_REVIEW !== undefined && (env.NUTSHELL_LINKED_REVIEW !== "1" || env.NUTSHELL_ACCOUNT_REVIEW !== "1")) {
     throw new Error("Linked review requires explicit account review.");
   }

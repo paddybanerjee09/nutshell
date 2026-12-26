@@ -84,7 +84,7 @@ function createRuntime() {
   const db = drizzle(pool);
   const database = drizzleAdapter(db, { provider: "pg", schema: { user, session, account, verification } });
   const app = config.mode === "live" ? config.githubApp : undefined;
-  const mail = config.mode === "live" ? config.reviewMail : undefined;
+  const mail = config.mode === "live" ? config.smtp ?? config.reviewMail : undefined;
   const flow = app && mail ? createGitHubIdentityFlow({ db, app, origin: config.origin, authSecret: config.authSecret }) : undefined;
   const baseAuth = config.mode === "live"
     ? betterAuth(mail
@@ -142,7 +142,7 @@ export async function getSession(headers: Headers) {
 
 export async function getAccountControls(headers: Headers) {
   const { db, config, flow } = getRuntime();
-  if (config.mode !== "live" || !config.reviewMail) return null;
+  if (config.mode !== "live" || !(config.smtp ?? config.reviewMail)) return null;
   const actor = identityActor(await getSession(headers));
   return actor ? readControls(db, actor, config.authSecret, !!flow) : null;
 }
@@ -162,8 +162,8 @@ function allowAccountChange(userId: string) {
 
 export async function updateAccountControls(headers: Headers, input: unknown): Promise<AccountResult> {
   const { db, config, flow } = getRuntime();
-  if (config.mode !== "live" || !config.reviewMail || headers.get("origin") !== config.origin) return { status: "denied" };
-  const mail = config.reviewMail;
+  const mail = config.mode === "live" ? config.smtp ?? config.reviewMail : undefined;
+  if (!mail || headers.get("origin") !== config.origin) return { status: "denied" };
   const actor = identityActor(await getSession(headers));
   if (!actor || !matchesAccountSession(config.authSecret, actor, headers.get("x-nutshell-session"))) return { status: "denied" };
   if (!allowAccountChange(actor.userId)) return { status: "limited" };
@@ -279,7 +279,7 @@ export async function resolveRepositoryActor(headers: Headers) {
   const { db, config } = getRuntime();
   const actor = identityActor(await getSession(headers));
   if (!actor) return null;
-  if (config.mode === "live" && config.reviewMail && (!config.githubApp || !await hasGitHubProof(db, actor))) return null;
+  if (config.mode === "live" && (config.smtp || config.reviewMail) && (!config.githubApp || !await hasGitHubProof(db, actor))) return null;
   return actor;
 }
 
@@ -488,7 +488,7 @@ export function getTaskDeliveryRuntime() {
   const { github, db, config } = getRuntime();
   if (!github || config.mode !== "live") throw new Error("Connected delivery is unavailable.");
   return {
-    db, mail: config.reviewMail,
+    db, mail: config.smtp ?? config.reviewMail,
     verify: (userId: string, accountId: string, association: GitHubLiveAssociation) =>
       createGitHubLiveAccessResolver({ getAccessToken: github.getAccessToken,
         verifyCurrentUserAccess: github.repository.verifyCurrentUserAccess }).resolve({ userId, accountId, association })

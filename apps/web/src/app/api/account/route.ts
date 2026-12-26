@@ -1,6 +1,7 @@
 import { accountCommandSchema, type AccountControls, type AccountResult } from "@nutshell/core/account-controls";
 import { loadConfig } from "@nutshell/server/config";
 import { updateAccountControls } from "@nutshell/server/runtime";
+import { emailEnabled } from "../../entry-mode";
 import { readBoundedBody } from "../request-body";
 
 export const runtime = "nodejs";
@@ -34,7 +35,7 @@ function reply({ status, account }: AccountResult, code?: number) {
 export async function POST(request: Request): Promise<Response> {
   try {
     const config = loadConfig();
-    if (config.mode !== "live" || !config.reviewMail) return reply({ status: "unavailable" }, 404);
+    if (!emailEnabled(config)) return reply({ status: "unavailable" }, 404);
     const url = new URL(request.url);
     const site = request.headers.get("sec-fetch-site");
     if (request.headers.get("origin") !== config.origin ||

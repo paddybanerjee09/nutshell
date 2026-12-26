@@ -20,7 +20,8 @@ export default async function NotificationsPage({ params }: { params: Promise<{ 
   return <>
     <SiteHeader><SignOut /></SiteHeader>
     <main className="content-shell notification-centre" id="content" tabIndex={-1}>
-      {inbox ? <NotificationCentre key={repositoryId + inbox.sessionRef} repositoryId={repositoryId} initial={inbox} accounts={config.email} />
+      {inbox ? <NotificationCentre key={repositoryId + inbox.sessionRef} repositoryId={repositoryId} initial={inbox}
+        accounts={config.email} externalMail={config.externalMail} />
         : <>
           <a className="back-link" href="/app">Repositories</a>
           <h1>Task notifications</h1>

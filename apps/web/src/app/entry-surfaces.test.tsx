@@ -4,14 +4,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import RepositorySelection from "./app/page";
 import RepositoryPage from "./app/repos/[repositoryId]/page";
 import WorkspacePage from "./app/repos/[repositoryId]/workspace/page";
+import { accountEntry } from "./entry-mode";
 import ConfirmPage from "./login/confirm/page";
+import { CodeHelp } from "./login/email-sign-in";
 import LoginPage from "./login/page";
 import HomePage from "./page";
 
 type Repository = { id: string; name: string; description: string; role?: string };
 const { loadConfig, listRepositories, readRepository, readGitHubWorkspace, fixtureOnboarding, fixtureSnapshot, session,
   getIdentityPreview, getIdentityStatus, listWorkspaceInvites, getWorkspaceAccess } = vi.hoisted(() => ({
-  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; reviewMail?: object; githubApp?: object }>(),
+  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; reviewMail?: object; smtp?: object; githubApp?: object }>(),
   listRepositories: vi.fn<() => Promise<Repository[] | null>>(),
   readRepository: vi.fn<() => Promise<Repository | null>>(),
   readGitHubWorkspace: vi.fn(),
@@ -47,6 +49,8 @@ const repo = { id: "31", name: "Authorized GitHub example", description: "", rol
 const params = Promise.resolve({ repositoryId: repo.id });
 const searchParams = Promise.resolve({});
 const combined = { mode: "live", reviewMail: {}, githubApp: {} } as const;
+const external = { mode: "live", smtp: { password: "private-smtp", recipients: ["allow@example.test"] } } as const;
+const linkedExternal = { ...external, githubApp: {} };
 const verified = { email: null, name: "Owner", linked: true, verified: true, githubId: "513" };
 const access = { githubId: "513", githubAdmin: false, role: "owner", members: [], invites: [], transfer: null };
 const offer = { id: "7a729868-ee2e-48c3-a7b2-15849eeaeb79", githubId: "602", expiresAt: "2026-12-30T15:00:00Z" };
@@ -155,8 +159,25 @@ describe("mode-specific entry surfaces", () => {
     expect(listWorkspaceInvites).not.toHaveBeenCalled();
   });
 
-  it("offers both methods on signup and return, distinguishing declined consent from unavailable GitHub", async () => {
-    loadConfig.mockReturnValue(combined);
+  it("guides email users to their own inbox without exposing the viewer or provider configuration", async () => {
+    loadConfig.mockReturnValue(external);
+    expect(accountEntry()).toEqual({ email: true, externalMail: true, github: false });
+    session.mockResolvedValueOnce({ user: { email: "owner@example.test" } });
+    const home = renderToStaticMarkup(await HomePage());
+    expect(home).toContain('href="/login?intent=signup">Get started');
+    const account = renderToStaticMarkup(await RepositorySelection({}));
+    expect(account).toContain("GitHub is not configured");
+    const signup = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ intent: "signup" }) }));
+    const login = renderToStaticMarkup(await LoginPage({ searchParams }));
+    const help = renderToStaticMarkup(<CodeHelp externalMail />);
+    expect(help).toContain("inbox or spam folder");
+    for (const html of [signup, login]) expect(html).toContain("one-time code from your inbox");
+    expect(home + account + signup + login + help).not.toMatch(/private-smtp|allow@example|viewer-key|local mail viewer|3444|Continue with GitHub/u);
+    expect(renderToStaticMarkup(<CodeHelp externalMail={false} />)).toContain("viewer-key.txt");
+  });
+
+  it.each([combined, linkedExternal])("offers both methods on signup and return and distinguishes declined consent", async config => {
+    loadConfig.mockReturnValue(config);
     for (const intent of ["signup", "signin"]) {
       const signup = intent === "signup";
       const github = signup ? "denied" : "unavailable";
@@ -171,8 +192,8 @@ describe("mode-specific entry surfaces", () => {
     expect(unknown).not.toMatch(/untrusted|role="alert"/u);
   });
 
-  it("requires provider proof for this session before discovery or repository reads", async () => {
-    loadConfig.mockReturnValue(combined);
+  it.each([combined, linkedExternal])("requires provider proof for this session before discovery or repository reads", async config => {
+    loadConfig.mockReturnValue(config);
     getIdentityStatus.mockResolvedValueOnce(null);
     await expect(RepositorySelection({})).rejects.toThrow("redirect /login");
     for (const linked of [false, true]) {
