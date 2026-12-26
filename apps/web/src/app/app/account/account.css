@@ -1,0 +1,64 @@
+.account-navigation, .account-title, .account-actions, .account-settings li {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.account-navigation { gap: clamp(6px, 2vw, 16px); }
+.account-navigation a, .account-settings a { text-underline-offset: 3px; }
+.account-navigation a { display: inline-flex; align-items: center; min-height: 44px; }
+.account-settings { overflow-wrap: anywhere; padding-block: clamp(28px, 5vw, 52px); }
+.account-title { margin-block-end: 24px; }
+.account-title .account-artwork { width: 54px; flex: none; }
+.account-settings fieldset { min-inline-size: 0; border: none; margin: 0; padding: 0; }
+.account-settings section {
+  padding-block: 22px;
+  border-block-start: var(--ns-border-width) solid var(--ns-border-alt);
+}
+.account-settings h2 { margin: 0 0 12px; font-size: 17px; line-height: 1.35; }
+.account-settings p { margin: 0 0 12px; }
+.account-settings section > :last-child { margin-block-end: 0; }
+.account-settings .account-hint, .account-settings small {
+  color: var(--ns-muted);
+  font-size: var(--ns-font-size-ui-dense);
+}
+.account-settings :is([role="status"], [role="alert"]) { margin-block-start: 12px; }
+.account-settings [role="alert"] { font-weight: 600; }
+.account-actions { align-items: end; flex-wrap: wrap; gap: 10px 12px; }
+.account-actions + .account-actions { margin-block-start: 8px; align-items: center; }
+.account-actions label { display: grid; gap: 5px; min-width: 0; flex: 1 0 min(180px, 100%); }
+.account-settings :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  background: var(--ns-modal-input);
+  color: var(--ns-text);
+  caret-color: var(--ns-accent);
+  border: var(--ns-border-width) solid var(--ns-border-alt);
+  border-radius: var(--ns-radius-input);
+  font: inherit;
+}
+.account-settings input[inputmode="numeric"] { font-family: var(--ns-font-mono); letter-spacing: 0.26em; }
+.account-settings button { min-height: 44px; }
+.account-settings button:disabled { cursor: default; color: var(--ns-muted); }
+.account-settings ul { list-style: none; padding: 0; margin: 0; }
+.account-settings li { flex-wrap: wrap; justify-content: space-between; padding-block: 12px; }
+.account-settings li:first-child { padding-block-start: 0; }
+.account-settings li + li { border-block-start: 1px solid var(--ns-border); }
+.account-settings li small { display: block; margin-block-start: 3px; }
+.account-settings dialog {
+  width: min(440px, calc(100% - 32px));
+  border: var(--ns-border-width) solid var(--ns-border-alt);
+  border-radius: var(--ns-radius-modal);
+  padding: 24px;
+  color: var(--ns-text);
+  background: var(--ns-canvas);
+}
+.account-settings dialog::backdrop { background: rgb(22 22 22 / 80%); }
+.account-settings dialog .account-actions { justify-content: end; margin-block-start: 20px; }
+
+@media (max-width: 580px) {
+  .account-settings label { flex-basis: 100%; }
+  .account-settings :is(input, select) { font-size: var(--ns-font-size-body); }
+}
