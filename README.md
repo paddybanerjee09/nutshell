@@ -13,7 +13,8 @@ Start with a new account in private local review. The separate alpha harness is 
 | Product Map and visual history | Installed CLI and real indexing worker with a local test repository and signed webhook replays |
 | Tasks and team notes | Connected service and editor checks with local PostgreSQL and controlled GitHub roles |
 | Markdown proposals | Available in isolated alpha. Connected editing remains pending |
-| Messaging and task notifications | Pending |
+| Task notifications | Repository inbox and local transactional mail capture. External delivery is disabled |
+| Repository conversations | Pending |
 | Live provider acceptance | No authorized product repository or outbound mail target. Source-development PRs are tracked separately |
 
 ## Real accounts and local testing
@@ -30,6 +31,8 @@ Open [Nutshell](https://127.0.0.1:3443), choose **Get started**, then **Continue
 Accounts persist in an isolated PostgreSQL cluster with no sample data. Open **Account settings** to edit your profile, set your time zone, verify a first email address after GitHub signup or sign out another browser. [Linked account review](nutshell-vault/workflows/LOCAL_SETUP.md#linked-account-review) requires fresh GitHub sign-in after each email login. The first connecting repository administrator becomes Owner. Other users need an invitation and current GitHub read access. Run `node scripts/review.ts verify-linked` with the review service stopped to exercise the two-account flow locally with controlled GitHub responses. The [GitHub-only configuration](nutshell-vault/workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) is separate. Genuine provider testing remains pending.
 
 ### Work with teammates
+
+Open **Notifications** from a connected repository to follow tasks, mark updates read and adjust email or reminder preferences. [Task alerts](nutshell-vault/features/tasks-notes/CONTEXT.md) use the time zone in **Account settings**. The local viewer shows recent email in HTML and text. Anyone with the viewer key can see captured messages and sign-in codes.
 
 Open **Team tasks** in the indexed workspace. Choose **New task** to enter an assignee, calendar deadline and related product records. Owners and Managers can delegate work. Members can claim their own unassigned tasks. Select **Copy task brief** for the current version, indexed revision and a direct task link. In **Team notes**, write a shared note or checklist. Tasks and notes stay in the workspace database. They never overwrite the source vault's current task.
 

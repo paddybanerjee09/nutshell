@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: task-notifications
-task_state: pr_open
-task_revision: 207
+task_state: ready_for_review
+task_revision: 208
 repository_id: 1467144605
 branch: feature/task-notifications
 base_branch: main
@@ -28,7 +28,7 @@ Queue changes with their task transaction. Recheck authorization before disclosu
 
 ## Consequences
 
-PR #41 adds the contract, migration and durable delivery lifecycle. Four focused tests passed using the isolated test cluster. Integrate transactional task events, the private inbox, worker checks and local email capture, then exercise retries, stale recipients and access loss.
+Added task events, worker delivery, reminder scheduling, recipient settings, inbox navigation and private mail links. The 61-test server run, focused web tests, lint, both TypeScript projects, vault, optimized build and controlled signed-in and signed-out Firefox journeys passed. No external email or product GitHub access. Check source gates, then merge only the verified head and confirm the exact cleanup.
 
 ## Affected files
 

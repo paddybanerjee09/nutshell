@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "playwright";
 import { checkWidth, isolatedPage, readCode } from "./verify-account-review.ts";
 import { verifyAccountControls } from "./verify-account-controls.ts";
+import { verifyTaskNotifications } from "./verify-task-notifications.ts";
 
 const app = "https://127.0.0.1:3443";
 const viewer = "https://127.0.0.1:3444";
@@ -57,7 +58,7 @@ async function confirm(page: Page, label: string, expected = 200) {
 
 type VisualOptions = { directory: string; webhookKey: string; workOnly: boolean };
 async function verifyMembership(browser: Browser, owner: Page, stage: (name: string) => void,
-  inbox: Page, viewerKey: string, visual?: VisualOptions) {
+  inbox: Page, viewerKey: string, email: string, visual?: VisualOptions) {
   stage("GitHub first reader signup");
   const reader = await isolatedPage(browser, app);
   const checkAuthorization = await controlledAuthorization(reader, "controlled-reader");
@@ -129,6 +130,23 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
     const { verifyVisualHistory } = await import("./verify-visual-history.ts");
     previousImage = await verifyVisualHistory(owner, reader, visual, stage);
     work = await verifyConnectedWork(owner, reader, stage);
+    const url = await verifyTaskNotifications(owner, reader, inbox, viewerKey, email, work.link, stage);
+    stage("signed out mail link returns to the same task");
+    const guest = await isolatedPage(browser, app);
+    const approved = await controlledAuthorization(guest);
+    await guest.goto(url);
+    assert.equal(await guest.getByText(repositoryName).count(), 0);
+    await guest.getByRole("link", { name: "Sign in to Nutshell" }).click();
+    await button(guest, "Continue with GitHub").press("Enter");
+    await guest.waitForURL(app + "/login/confirm");
+    approved();
+    await button(guest, "Confirm sign-in").press("Enter");
+    await guest.waitForURL(url);
+    await guest.getByRole("heading", { name: "Review the weekly calendar" }).waitFor();
+    await guest.goto("/app");
+    await button(guest, "Sign out").click();
+    await guest.waitForURL(app + "/login");
+    await guest.context().close();
   }
 
   stage("transfer to non administrator");
@@ -182,6 +200,7 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
   if (previousImage) assert.equal((await reader.request.get(previousImage)).status(), 404);
   if (work) {
     assert.equal((await reader.request.get(app + "/api/repos/8123/history")).status(), 404);
+    assert.equal((await reader.request.get(app + "/api/repos/8123/notifications")).status(), 404);
     assert.equal((await reader.request.get(app + "/api/repos/8123/tasks")).status(), 404);
     assert.equal((await reader.request.get(app + "/api/repos/8123/notes")).status(), 404);
   }
@@ -251,7 +270,7 @@ export async function verifyLinkedBrowser(viewerKey: string, visual?: VisualOpti
         await page.getByText("No repositories are available yet.", { exact: true }).waitFor();
         await button("Find GitHub repositories").waitFor();
         await checkWidth(page);
-        if (!signup) await verifyMembership(browser, page, name => { stage = name; }, inbox, viewerKey, visual);
+        if (!signup) await verifyMembership(browser, page, name => { stage = name; }, inbox, viewerKey, email, visual);
         stage = journey + " sign-out";
         await button("Sign out").click();
         await page.waitForURL(app + "/login");
