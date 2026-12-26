@@ -10,7 +10,7 @@ import HomePage from "./page";
 
 type Repository = { id: string; name: string; description: string; role?: string };
 const { loadConfig, listRepositories, readRepository, readGitHubWorkspace, fixtureOnboarding, fixtureSnapshot, session,
-  getIdentityPreview, getIdentityStatus } = vi.hoisted(() => ({
+  getIdentityPreview, getIdentityStatus, listWorkspaceInvites, getWorkspaceAccess } = vi.hoisted(() => ({
   loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; reviewMail?: object; githubApp?: object }>(),
   listRepositories: vi.fn<() => Promise<Repository[] | null>>(),
   readRepository: vi.fn<() => Promise<Repository | null>>(),
@@ -20,10 +20,13 @@ const { loadConfig, listRepositories, readRepository, readGitHubWorkspace, fixtu
   session: vi.fn(),
   getIdentityPreview: vi.fn(),
   getIdentityStatus: vi.fn(),
+  listWorkspaceInvites: vi.fn(),
+  getWorkspaceAccess: vi.fn(),
 }));
 vi.mock("@nutshell/server/config", () => ({ loadConfig }));
 vi.mock("@nutshell/server/runtime", () => ({
   listRepositories, readRepository, readGitHubWorkspace, getSession: session, getIdentityStatus, getIdentityPreview,
+  listWorkspaceInvites, getWorkspaceAccess,
 }));
 vi.mock("@nutshell/server/fixture-onboarding", () => ({ readFixtureOnboarding: fixtureOnboarding }));
 vi.mock("@nutshell/server/fixture-sync", () => ({ readFixtureSnapshot: fixtureSnapshot }));
@@ -44,10 +47,16 @@ const repo = { id: "31", name: "Authorized GitHub example", description: "", rol
 const params = Promise.resolve({ repositoryId: repo.id });
 const searchParams = Promise.resolve({});
 const combined = { mode: "live", reviewMail: {}, githubApp: {} } as const;
+const verified = { email: null, name: "Owner", linked: true, verified: true, githubId: "513" };
+const access = { githubId: "513", githubAdmin: false, role: "owner", members: [], invites: [], transfer: null };
+const offer = { id: "7a729868-ee2e-48c3-a7b2-15849eeaeb79", githubId: "602", expiresAt: "2026-12-30T15:00:00Z" };
 
 beforeEach(() => {
   vi.resetAllMocks();
   loadConfig.mockReturnValue({ mode: "live" });
+  getIdentityStatus.mockResolvedValue(verified);
+  listWorkspaceInvites.mockResolvedValue([]);
+  getWorkspaceAccess.mockResolvedValue(access);
 });
 
 describe("mode-specific entry surfaces", () => {
@@ -88,7 +97,7 @@ describe("mode-specific entry surfaces", () => {
       expect(page.includes("GitHub connections are currently off")).toBe("reviewMail" in config && !("githubApp" in config));
       expect(page).not.toMatch(/Fixture preview|Orbit Garden|Open local alpha|#how-it-works|\/app\/repos\//u);
     }
-    for (const read of [session, listRepositories, readRepository, readGitHubWorkspace, fixtureSnapshot]) {
+    for (const read of [session, listRepositories, readRepository, readGitHubWorkspace, fixtureSnapshot, listWorkspaceInvites, getWorkspaceAccess]) {
       expect(read).not.toHaveBeenCalled();
     }
   });
@@ -143,6 +152,7 @@ describe("mode-specific entry surfaces", () => {
     expect(account).toContain("GitHub is not configured");
     expect(account).not.toMatch(/Find GitHub repositories|Connect GitHub repository|Reconnect GitHub|Available repositories/u);
     expect(listRepositories).not.toHaveBeenCalled();
+    expect(listWorkspaceInvites).not.toHaveBeenCalled();
   });
 
   it("offers both methods on signup and return, distinguishing declined consent from unavailable GitHub", async () => {
@@ -176,11 +186,82 @@ describe("mode-specific entry surfaces", () => {
     }
     expect(listRepositories).not.toHaveBeenCalled();
     expect(session).not.toHaveBeenCalled();
-    getIdentityStatus.mockResolvedValueOnce({ email: null, name: "Owner", linked: true, verified: true });
+    expect(listWorkspaceInvites).not.toHaveBeenCalled();
+    getIdentityStatus.mockResolvedValueOnce(verified);
     listRepositories.mockResolvedValueOnce([repo]);
     const html = renderToStaticMarkup(await RepositorySelection({}));
     expect(html).toContain("Find GitHub repositories");
     expect(html).toContain(repo.name);
+  });
+
+  it("shows pending invitations only to a verified live identity, even before its first membership", async () => {
+    loadConfig.mockReturnValue(combined);
+    listRepositories.mockResolvedValue([]);
+    listWorkspaceInvites.mockResolvedValue([{ ...offer, githubId: verified.githubId, role: "viewer", repositoryId: "32", repositoryName: "Pending repository" }]);
+    const html = renderToStaticMarkup(await RepositorySelection({}));
+    for (const value of ["Your GitHub user ID", "513", "Workspace invitations", "Pending repository", "Viewer", "30 Dec 2026", "Accept invitation", "Decline invitation"]) {
+      expect(html).toContain(value);
+    }
+    expect(html).not.toContain("/app/repos/32");
+    loadConfig.mockReturnValue({ mode: "local-alpha" });
+    const local = renderToStaticMarkup(await RepositorySelection({}));
+    expect(local).not.toMatch(/Your GitHub user ID|Pending repository|Workspace invitations|Connect GitHub repository/u);
+    expect(listWorkspaceInvites).toHaveBeenCalledOnce();
+  });
+
+  it("distinguishes an invitation lookup outage from an empty list without exposing the cause", async () => {
+    loadConfig.mockReturnValue(combined);
+    listRepositories.mockResolvedValue([]);
+    listWorkspaceInvites.mockRejectedValueOnce(new Error("private provider response"));
+    const unavailable = renderToStaticMarkup(await RepositorySelection({}));
+    expect(unavailable).toContain("Invitations are unavailable");
+    expect(unavailable).not.toMatch(/private provider response|Accept invitation/u);
+    const recovered = renderToStaticMarkup(await RepositorySelection({}));
+    expect(recovered).not.toMatch(/Invitations are unavailable|Workspace invitations/u);
+  });
+
+  it("restricts people and invitation controls to the Nutshell Owner, independent of GitHub administration", async () => {
+    readGitHubWorkspace.mockResolvedValue(null);
+    readRepository.mockResolvedValue(repo);
+    getWorkspaceAccess.mockResolvedValueOnce({
+      ...access, members: [{ githubId: "812", role: "member" }, { githubId: "513", role: "owner" }],
+      invites: [{ ...offer, role: "manager" }],
+    });
+    const owner = renderToStaticMarkup(await RepositoryPage({ params }));
+    for (const value of ["GitHub role · maintain", "Your Nutshell role", "Owner", "Invite a teammate", "Review invitation",
+      "seven days", "Revoke invitation", "Change role", "Transfer ownership", "Remove member"]) expect(owner).toContain(value);
+    expect(owner).not.toContain("Index current revision");
+    expect(owner).not.toContain('value="owner"');
+    expect(owner.match(/Remove member/g)).toHaveLength(1);
+
+    readRepository.mockResolvedValue({ ...repo, role: "admin" });
+    for (const role of ["viewer", "member", "manager"]) {
+      getWorkspaceAccess.mockResolvedValueOnce({ ...access, githubAdmin: true, role });
+      const html = renderToStaticMarkup(await RepositoryPage({ params }));
+      expect(html).toContain("Your Nutshell role");
+      expect(html).not.toMatch(/Invite a teammate|Change role|Revoke invitation|Remove member|Transfer ownership|Index current revision/u);
+    }
+    getWorkspaceAccess.mockResolvedValueOnce(null);
+    await expect(RepositoryPage({ params })).rejects.toThrow("not-found");
+  });
+
+  it("separates pending ownership cancellation from acceptance by the named GitHub administrator", async () => {
+    readGitHubWorkspace.mockResolvedValue(null);
+    readRepository.mockResolvedValue(repo);
+    getWorkspaceAccess.mockResolvedValueOnce({ ...access, transfer: offer });
+    const owner = renderToStaticMarkup(await RepositoryPage({ params }));
+    expect(owner).toContain("Cancel transfer");
+    expect(owner).not.toContain("Accept ownership");
+    getWorkspaceAccess.mockResolvedValue({ ...access, githubId: offer.githubId, role: "member", transfer: offer });
+    const blocked = renderToStaticMarkup(await RepositoryPage({ params }));
+    expect(blocked).toContain("needs repository administrator access");
+    expect(blocked).not.toMatch(/Cancel transfer|Accept ownership/u);
+    readRepository.mockResolvedValue({ ...repo, role: "admin" });
+    expect(renderToStaticMarkup(await RepositoryPage({ params }))).not.toContain("Accept ownership");
+    getWorkspaceAccess.mockResolvedValue({ ...access, githubId: offer.githubId, githubAdmin: true, role: "member", transfer: offer });
+    const target = renderToStaticMarkup(await RepositoryPage({ params }));
+    expect(target).toContain("Accept ownership");
+    expect(target).not.toMatch(/Cancel transfer|Review invitation/u);
   });
 
   it("shows only the pending account pair for explicit approval and distinguishes GitHub-first sign-in", async () => {
@@ -265,6 +346,9 @@ describe("mode-specific entry surfaces", () => {
     const repository = { ...repo, role: "admin" };
     const revision = "a".repeat(40);
     const pending = { status: "pending", headRevision: revision, revision: null, snapshot: null, indexedAt: null };
+    readGitHubWorkspace.mockResolvedValueOnce({ repository, userId: "archived-admin", snapshot: pending });
+    expect(renderToStaticMarkup(await RepositoryPage({ params }))).not.toContain("Index current revision");
+    getWorkspaceAccess.mockResolvedValue({ ...access, githubAdmin: true });
     readGitHubWorkspace.mockResolvedValueOnce({ repository, userId: "admin", snapshot: pending });
     expect(renderToStaticMarkup(await RepositoryPage({ params }))).toContain("Index current revision");
     const current = { status: "current", headRevision: revision, revision, snapshot: {}, indexedAt: "2026-11-27T16:40:00Z" };

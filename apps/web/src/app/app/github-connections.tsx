@@ -9,7 +9,7 @@ const endpoint = "/api/github/connections";
 
 function resultMessage(status: number) {
   if (status === 401) return "Reconnect GitHub to renew your authorization.";
-  if (status === 403) return "Current GitHub and workspace permissions do not allow this connection.";
+  if (status === 403) return "Check your GitHub access. Only a repository administrator can connect a new workspace. Ask the Owner to invite you to an existing one.";
   if (status === 409) return "The repository connection changed. Refresh the list before trying again.";
   return "GitHub repository access is unavailable. Try again later.";
 }
@@ -68,6 +68,7 @@ export function GitHubConnections() {
 
   return <section className="github-connections" aria-labelledby={titleId} aria-busy={pending !== null}>
     <h2 id={titleId}>Connect GitHub repository</h2>
+    <p>The first GitHub administrator to connect a repository becomes its Nutshell Owner. To join an existing workspace, ask its Owner for an invitation.</p>
     <div className="github-connection-actions">
       <button type="button" className="quiet-button" onClick={() => void findRepositories()} disabled={pending !== null}>
         {pending === "list" ? "Finding GitHub repositories…" : data ? "Refresh GitHub repositories" : "Find GitHub repositories"}

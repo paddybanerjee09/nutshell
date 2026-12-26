@@ -163,7 +163,7 @@ async function run() {
         const { verifyLinkedBrowser } = await import("./verify-linked-browser.ts");
         await verifyLinkedBrowser(viewerKey);
         if (failed) throw new Error();
-        console.log("Passed explicit GitHub linking and fresh session proof with controlled responses.");
+        console.log("Passed GitHub linking, fresh proof, workspace invitations, roles and removal with controlled responses.");
         return;
       }
       const { verifyAccountReview } = await import("./verify-account-review.ts");

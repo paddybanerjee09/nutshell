@@ -5,6 +5,7 @@ import { canEditFixtureMarkdown } from "@nutshell/server/fixture-drafts";
 import { readFixtureSnapshot } from "@nutshell/server/fixture-sync";
 import { getSession, readGitHubWorkspace, readRepository } from "@nutshell/server/runtime";
 import { entryMode } from "../../../../entry-mode";
+import { RefreshWorkspaceAccess } from "../../../refresh-workspace-access";
 import { hasIndexedSnapshot, workspaceData } from "./workspace-data";
 import { WorkspaceShell } from "./workspace-shell";
 import "./workspace.css";
@@ -23,9 +24,12 @@ export default async function WorkspacePage({ params, searchParams }: {
   if (mode === "live") {
     const live = await readGitHubWorkspace(request, repositoryId).catch(() => null);
     if (!live) notFound();
-    if (!hasIndexedSnapshot(live.snapshot)) return <AwaitingIndex repository={live.repository} invalid={live.snapshot.status === "invalid"} />;
+    if (!hasIndexedSnapshot(live.snapshot)) return <>
+      <RefreshWorkspaceAccess />
+      <AwaitingIndex repository={live.repository} invalid={live.snapshot.status === "invalid"} />
+    </>;
     const data = workspaceData(live.repository, live.userId, live.snapshot, false, "github");
-    return <WorkspaceShell key={data.layoutKey} data={data} />;
+    return <><RefreshWorkspaceAccess /><WorkspaceShell key={data.layoutKey} data={data} /></>;
   }
   const [session, repository, snapshot] = await Promise.all([
     getSession(request), readRepository(request, repositoryId), readFixtureSnapshot(request, repositoryId),

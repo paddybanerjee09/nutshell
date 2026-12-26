@@ -4,10 +4,12 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { readFixtureOnboarding } from "@nutshell/server/fixture-onboarding";
 import { readFixtureSnapshot } from "@nutshell/server/fixture-sync";
-import { readGitHubWorkspace, readRepository } from "@nutshell/server/runtime";
+import { getWorkspaceAccess, readGitHubWorkspace, readRepository } from "@nutshell/server/runtime";
 import { SiteHeader } from "../../../brand";
 import { entryMode } from "../../../entry-mode";
 import { SignOut } from "../../sign-out";
+import { WorkspacePeople } from "../../workspace-access";
+import { RefreshWorkspaceAccess } from "../../refresh-workspace-access";
 import { GitHubIndexRequest } from "./github-index-request";
 import { GitHubSetup } from "./github-setup";
 
@@ -33,12 +35,17 @@ export default async function RepositoryPage({ params }: { params: Promise<{ rep
   let panel: ReactNode;
   if (mode === "live") {
     const snapshot = live?.snapshot;
+    const access = await getWorkspaceAccess(requestHeaders, repository.id).catch(() => null);
+    if (!access) notFound();
+    const admin = access.githubAdmin;
+    const canConfigure = admin && access.role === "owner";
     panel = <>
+      <RefreshWorkspaceAccess />
       <section aria-labelledby="github-access">
         <h2 id="github-access">GitHub access</h2>
         {"role" in repository && typeof repository.role === "string" && <p>GitHub role · {repository.role}</p>}
       </section>
-      <GitHubSetup repositoryId={repository.id} />
+      <GitHubSetup repositoryId={repository.id} canConfigure={canConfigure} />
       <section className="repository-setup" aria-labelledby="workspace-index">
         <h2 id="workspace-index">Workspace</h2>
         <p role="status">{snapshot ? liveIndexStatus[snapshot.status] : "Workspace indexing is unavailable."}</p>
@@ -46,8 +53,9 @@ export default async function RepositoryPage({ params }: { params: Promise<{ rep
           <dl className="setup-revision"><dt>Indexed revision</dt><dd><code>{snapshot.revision}</code></dd></dl>
           <a className="back-link" href={"/app/repos/" + encodeURIComponent(repository.id) + "/workspace"}>Open workspace</a>
         </>}
-        {repository.role === "admin" && snapshot?.status !== "current" && <GitHubIndexRequest repositoryId={repository.id} />}
+        {canConfigure && snapshot?.status !== "current" && <GitHubIndexRequest repositoryId={repository.id} />}
       </section>
+      <WorkspacePeople repositoryId={repository.id} repositoryName={repository.name} access={access} admin={admin} />
     </>;
   } else if (process.env.NUTSHELL_WEB_TARGET !== "live") {
     const { RepositorySetup } = await import("./setup-panel");

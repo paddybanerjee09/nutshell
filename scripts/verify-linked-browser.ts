@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import type { Page } from "playwright";
+import type { Browser, Page } from "playwright";
 import { checkWidth, isolatedPage, readCode } from "./verify-account-review.ts";
 
 const app = "https://127.0.0.1:3443";
 const viewer = "https://127.0.0.1:3444";
 const callback = app + "/api/auth/callback/github";
 
-async function controlledAuthorization(page: Page) {
+async function controlledAuthorization(page: Page, code: "controlled" | "controlled-reader" = "controlled") {
   let visits = 0;
   // The underlying isolated context denies all other cross-origin requests.
   // A local HTML redirect starts a separate navigation through the same guard.
@@ -23,10 +23,132 @@ async function controlledAuthorization(page: Page) {
     }
     return route.fulfill({
       contentType: "text/html", headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
-      body: `<meta http-equiv="refresh" content="0;url=${callback}?code=controlled&amp;state=${state}">`,
+      body: `<meta http-equiv="refresh" content="0;url=${callback}?code=${code}&amp;state=${state}">`,
     });
   });
   return () => assert.equal(visits, 1);
+}
+
+const repositoryName = "review-org/review-project";
+const repositoryPath = "/app/repos/8123";
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true, disabled: false });
+
+async function connect(page: Page) {
+  await button(page, "Find GitHub repositories").press("Enter");
+  await page.getByRole("combobox", { name: "GitHub repository" }).selectOption({ label: repositoryName });
+  await checkWidth(page);
+  await button(page, "Connect repository").press("Enter");
+}
+
+async function confirm(page: Page, label: string, expected = 200) {
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await checkWidth(page);
+  const [response] = await Promise.all([
+    page.waitForResponse(response => response.url() === app + "/api/workspace-access" && response.request().method() === "POST"),
+    dialog.getByRole("button", { name: label, exact: true }).press("Enter"),
+  ]);
+  assert.equal(response.status(), expected);
+  assert.equal(response.headers()["cache-control"], "private, no-store");
+  assert.deepEqual(await response.json(), { status: expected === 200 ? "ok" : "denied" });
+}
+
+async function verifyMembership(browser: Browser, owner: Page, stage: (name: string) => void) {
+  stage("GitHub first reader signup");
+  const reader = await isolatedPage(browser, app);
+  const checkAuthorization = await controlledAuthorization(reader, "controlled-reader");
+  await reader.goto("/login?intent=signup");
+  await button(reader, "Continue with GitHub").press("Enter");
+  await reader.waitForURL(app + "/login/confirm");
+  checkAuthorization();
+  await reader.getByRole("heading", { name: "Confirm GitHub sign-in" }).waitFor();
+  await reader.getByText("@review-reader", { exact: true }).first().waitFor();
+  await reader.getByText("7102", { exact: true }).waitFor();
+  await button(reader, "Confirm sign-in").press("Enter");
+  await reader.waitForURL(app + "/app");
+  await reader.getByText("7102", { exact: true }).waitFor();
+
+  stage("reader bootstrap denial");
+  await connect(reader);
+  await reader.getByRole("alert").filter({ hasText: "Only a repository administrator" }).waitFor();
+  stage("mobile Owner connection");
+  await connect(owner);
+  await owner.waitForURL(app + repositoryPath);
+  await owner.getByText("Your Nutshell role · Owner", { exact: false }).waitFor();
+  await owner.getByRole("heading", { name: "Invite a teammate" }).waitFor();
+  await button(owner, "Create setup pull request").waitFor();
+  await checkWidth(owner);
+
+  stage("mobile Manager invitation");
+  await owner.getByLabel("GitHub user ID", { exact: true }).fill("7102");
+  await owner.getByRole("combobox", { name: "Nutshell role", exact: true }).selectOption("manager");
+  await button(owner, "Review invitation").press("Enter");
+  await confirm(owner, "Create invitation");
+  await button(owner, "Revoke invitation for GitHub user 7102").waitFor();
+  await checkWidth(owner);
+
+  stage("pending invitation isolation");
+  await reader.goto(repositoryPath);
+  await reader.getByRole("heading", { name: "Page unavailable" }).waitFor();
+  await reader.goto("/app");
+  await reader.getByRole("heading", { name: "Workspace invitations" }).waitFor();
+  assert.equal(await reader.getByRole("link", { name: repositoryName }).count(), 0);
+  await checkWidth(reader);
+  stage("desktop Manager acceptance");
+  await button(reader, "Accept invitation for " + repositoryName).press("Enter");
+  await confirm(reader, "Accept invitation");
+  await reader.waitForURL(app + repositoryPath);
+  await reader.getByText("Your Nutshell role · Manager", { exact: false }).waitFor();
+  await reader.getByText("Creating the setup pull request requires the Nutshell Owner role", { exact: false }).waitFor();
+  assert.equal(await button(reader, "Create setup pull request").count(), 0);
+  assert.equal(await reader.getByRole("heading", { name: "Invite a teammate" }).count(), 0);
+  assert.equal(await reader.getByRole("button", { name: /Index current revision|Transfer ownership|Remove member/ }).count(), 0);
+  const unauthorized = await reader.request.post(app + "/api/workspace-access", {
+    headers: { origin: app }, maxRedirects: 0, data: { repositoryId: "8123", command: { action: "remove", githubId: "7101" } },
+  });
+  assert.equal(unauthorized.status(), 403);
+  await checkWidth(reader);
+
+  stage("transfer to non administrator");
+  await owner.reload();
+  const member = owner.getByRole("group", { name: "GitHub user 7102" });
+  await member.getByText("GitHub ID 7102 · Manager").waitFor();
+  await checkWidth(owner);
+  await button(owner, "Transfer ownership").press("Enter");
+  await confirm(owner, "Transfer ownership", 403);
+  await owner.getByRole("alert").filter({ hasText: "GitHub administrator access" }).waitFor();
+  stage("Owner changes Manager to Viewer");
+  await owner.setViewportSize({ width: 1440, height: 900 });
+  await member.getByRole("combobox").selectOption("viewer");
+  await button(owner, "Change role").press("Enter");
+  await confirm(owner, "Change role");
+  await member.getByText("GitHub ID 7102 · Viewer").waitFor();
+  await checkWidth(owner);
+  await reader.setViewportSize({ width: 320, height: 740 });
+  await reader.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await reader.getByText("Your Nutshell role · Viewer", { exact: false }).waitFor();
+  await checkWidth(reader);
+
+  stage("Owner removes Viewer");
+  await button(owner, "Remove member").press("Enter");
+  await confirm(owner, "Remove member");
+  await owner.getByText("No other members yet.").waitFor();
+  stage("removed reader stale access");
+  const stale = await reader.request.get(app + "/api/repos/8123/snapshot", { maxRedirects: 0 });
+  assert.equal(stale.status(), 404);
+  assert.deepEqual(await stale.json(), { status: "unavailable" });
+  await reader.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await reader.getByRole("heading", { name: "Page unavailable" }).waitFor();
+  assert.equal(await reader.getByText(repositoryName).count(), 0);
+  await reader.goto("/app");
+  await reader.getByText("No repositories are available yet.", { exact: true }).waitFor();
+  assert.equal(await reader.getByRole("heading", { name: "Workspace invitations" }).count(), 0);
+  await connect(reader);
+  await reader.getByRole("alert").filter({ hasText: "ask the Owner" }).waitFor();
+  await checkWidth(reader);
+  await button(reader, "Sign out").click();
+  await reader.waitForURL(app + "/login");
+  await reader.context().close();
 }
 
 export async function verifyLinkedBrowser(viewerKey: string): Promise<void> {
@@ -80,6 +202,7 @@ export async function verifyLinkedBrowser(viewerKey: string): Promise<void> {
         await page.getByText("No repositories are available yet.", { exact: true }).waitFor();
         await button("Find GitHub repositories").waitFor();
         await checkWidth(page);
+        if (!signup) await verifyMembership(browser, page, name => { stage = name; });
         stage = journey + " sign-out";
         await button("Sign out").click();
         await page.waitForURL(app + "/login");

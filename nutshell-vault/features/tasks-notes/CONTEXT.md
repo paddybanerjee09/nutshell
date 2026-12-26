@@ -7,7 +7,7 @@ tags: [feature, tasks, notes, collaboration]
 
 ## Context
 
-Repository tasks and structured team notes persist in PostgreSQL. Tasks support a single assignee, calendar deadlines, blocker reasons, and entity links. Both records carry optimistic versions.
+The isolated alpha stores repository tasks and structured team notes in PostgreSQL. Tasks support a single assignee, calendar deadlines, blocker reasons and entity links. Both records carry optimistic versions. The reader and coordinator behavior below describes those fixtures only. Connected collaboration must use the [fixed workspace roles](../../decisions/2026-12-25-account-and-workspace-access.md). Its task and note operations remain pending.
 
 ## Decision
 

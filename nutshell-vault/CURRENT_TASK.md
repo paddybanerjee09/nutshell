@@ -4,8 +4,8 @@ date: "2026-12-25"
 status: active
 tags: [control, task, pull-requests]
 task_id: workspace-access
-task_state: pr_open
-task_revision: 189
+task_state: ready_for_review
+task_revision: 190
 repository_id: 1467144605
 branch: feature/workspace-access
 base_branch: main
@@ -28,7 +28,7 @@ Use the approved fixed roles and stable GitHub identities. The lead integrates s
 
 ## Consequences
 
-Draft PR #37 includes the workspace policy, migration 0016 and membership service. The integrated server, web and policy tests passed 79 cases in nine suites using isolated PostgreSQL and controlled GitHub responses. Finish the web controls and verify the production build, two-account browser journey, local recovery and source checks.
+PR #37 implements the fixed role policy, migration 0016, active identity checks, Owner bootstrap, invitations, removal and transfer. All 525 tests, lint, types, the production build, two-account Firefox checks and backup restore passed. The ordinary app resumed with trusted HTTPS. GitHub product calls were controlled. Check the final PR head and trusted source status before authorized integration. Keep this task active until the matching merge is confirmed.
 
 ## Affected files
 

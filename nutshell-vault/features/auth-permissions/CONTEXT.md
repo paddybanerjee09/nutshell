@@ -65,9 +65,12 @@ Controlled Better Auth HTTP and refresh tests cover valid and rejected state bin
 
 Controlled authorization tests cover mismatched accounts, provider denial, ownership transfer, reconnects, and revocation between requests.
 
+The repository list shows the current GitHub user ID and verified invitations. A provider outage shows an availability message and withholds offers until a successful refresh. Only the Owner sees the roster and pending invitations. Open live repository pages revalidate on focus, browser history restoration and once a minute while visible. A displayed page can lag a role change until revalidation. Mutations always check current access on the server.
+
 ## Affected files
 
 - [Email configuration](../../../packages/server/src/config.ts) and [email handler](../../../packages/server/src/email-auth.ts).
+- [Workspace controls](../../../apps/web/src/app/app/workspace-access.tsx), [access refresh](../../../apps/web/src/app/app/refresh-workspace-access.tsx) and [command endpoint](../../../apps/web/src/app/api/workspace-access/route.ts).
 
 - [SPEC.md](../../../SPEC.md) — cited requirements.
 - [SYSTEM.md](../../architecture/SYSTEM.md) and [GITHUB_CONTRACT.md](../../architecture/GITHUB_CONTRACT.md) — authority boundaries.

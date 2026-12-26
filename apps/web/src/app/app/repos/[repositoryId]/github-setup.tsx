@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 const unavailable = { status: "unavailable" } as const;
 
-export function GitHubSetup({ repositoryId }: { repositoryId: string }) {
+export function GitHubSetup({ repositoryId, canConfigure }: { repositoryId: string; canConfigure: boolean }) {
   const heading = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusResult = useRef(false);
@@ -38,7 +38,7 @@ export function GitHubSetup({ repositoryId }: { repositoryId: string }) {
   }, [opening, result]);
 
   async function open() {
-    if (opening || result?.status !== "ready" || !result.canConfigure) return;
+    if (opening || !canConfigure || result?.status !== "ready" || !result.canConfigure) return;
     focusResult.current = true;
     setOpening(true);
     try {
@@ -65,9 +65,9 @@ export function GitHubSetup({ repositoryId }: { repositoryId: string }) {
     {!result && <p role="status">Checking GitHub setup…</p>}
     {result?.status === "ready" && <>
       <dl className="setup-revision"><dt>Setup source revision</dt><dd><code>{result.sourceRevision}</code></dd></dl>
-      {result.canConfigure ? <button type="button" className="setup-button" onClick={() => void open()} aria-disabled={opening}>
+      {canConfigure && result.canConfigure ? <button type="button" className="setup-button" onClick={() => void open()} aria-disabled={opening}>
         {opening ? "Opening GitHub pull request…" : "Create setup pull request"}
-      </button> : <p>A current repository administrator can create the setup pull request.</p>}
+      </button> : <p>Creating the setup pull request requires the Nutshell Owner role and GitHub administrator access.</p>}
     </>}
     {result?.status === "awaiting_merge" && <>
       <p role="status">Setup pull request awaiting merge.</p>
@@ -83,7 +83,7 @@ export function GitHubSetup({ repositoryId }: { repositoryId: string }) {
       <dl className="setup-revision"><dt>Current GitHub revision</dt><dd><code>{result.sourceRevision}</code></dd></dl>
     </>}
     {result?.status === "conflict" && <p role="alert">Existing setup files or the proposal changed. Review the repository and refresh setup.</p>}
-    {result?.status === "forbidden" && <p role="alert">Creating setup requires current repository administration access.</p>}
+    {result?.status === "forbidden" && <p role="alert">Creating setup requires the Nutshell Owner role and GitHub administrator access.</p>}
     {result?.status === "unavailable" && <p role="alert">GitHub setup is unavailable. Check your access and refresh setup.</p>}
     {result && result.status !== "ready" && !opening && <button type="button" className="quiet-button" onClick={refresh}>Refresh setup</button>}
   </section>;
