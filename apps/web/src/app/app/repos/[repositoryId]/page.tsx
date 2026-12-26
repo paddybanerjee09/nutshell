@@ -49,13 +49,13 @@ export default async function RepositoryPage({ params }: { params: Promise<{ rep
         {repository.role === "admin" && snapshot?.status !== "current" && <GitHubIndexRequest repositoryId={repository.id} />}
       </section>
     </>;
-  } else {
+  } else if (process.env.NUTSHELL_WEB_TARGET !== "live") {
     const { RepositorySetup } = await import("./setup-panel");
     const setup = await readFixtureOnboarding(requestHeaders, repositoryId).catch(() => null);
     const snapshot = await readFixtureSnapshot(requestHeaders, repositoryId).catch(() => null);
     const sync = snapshot ? { status: snapshot.status, headRevision: snapshot.headRevision, revision: snapshot.revision } : null;
     panel = <RepositorySetup repositoryId={repository.id} initialSetup={setup} initialSnapshot={sync} />;
-  }
+  } else notFound();
 
   return (
     <>

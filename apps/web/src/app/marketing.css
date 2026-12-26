@@ -67,6 +67,16 @@
 .marketing-mobile-menu:not([open]) .marketing-section-menu { display: none; }
 .marketing-page { padding-block-end: clamp(32px, 6vw, 72px); }
 
+.account-entry {
+  display: grid;
+  align-items: center;
+  min-block-size: calc(100svh - 65px);
+  padding-block-end: 7svh;
+}
+
+.account-entry .marketing-intro { min-inline-size: 0; }
+.account-entry .primary-cta { padding-inline: 24px; }
+
 .marketing-intro {
   display: flex;
   flex-direction: column;

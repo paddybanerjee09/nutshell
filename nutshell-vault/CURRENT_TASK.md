@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: rc-entry-isolation
 task_state: pr_open
-task_revision: 167
+task_revision: 168
 repository_id: 1467144605
 branch: feature/rc-entry-isolation
 base_branch: main
@@ -28,7 +28,7 @@ The lead owns entry, API boundaries, integration and memory. Delegates cover dir
 
 ## Consequences
 
-Draft [PR #33](https://github.com/paddybanerjee09/nutshell/pull/33) opened on `f5978aa` after source preflight at idle revision 164. Seven fixture read handlers now check the mode before service access. The API and entry run passed 175 tests. The owner approved the offline entry flow and email codes. Product GitHub acceptance remains unverified. Next, isolate the synthetic preview and persona chooser from ordinary builds.
+Draft [PR #33](https://github.com/paddybanerjee09/nutshell/pull/33) covers fixture API denials and separate web builds. The owner approved the offline entry flow and email codes. The 188 focused tests, optimized account build, two Firefox sessions and six HTTP denials passed. Product GitHub acceptance remains unverified. GitHub blocked the first two runs at startup. Read back the owner-approved workflow policy and now verify the trusted status on the next head and complete isolated alpha regression.
 
 ## Affected files
 

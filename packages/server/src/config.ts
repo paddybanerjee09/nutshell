@@ -147,6 +147,9 @@ function liveConfig(env: Env, deployment: Deployment): LiveConfig {
 
 export function loadConfig(env: Env = process.env): RuntimeConfig {
   const mode = readMode(env);
+  // Next inlines this non-secret target. Never serve an alpha bundle as the real app or vice versa.
+  const webTarget = process.env.NUTSHELL_WEB_TARGET;
+  if (webTarget && webTarget !== mode) throw new Error("Rebuild the web app for the selected NUTSHELL_MODE.");
   const deployment = readDeployment(env);
   return mode === "local-alpha" ? localConfig(env, deployment) : liveConfig(env, deployment);
 }

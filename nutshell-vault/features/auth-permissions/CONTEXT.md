@@ -15,6 +15,8 @@ The [private release account decision](../../decisions/2026-12-25-account-and-wo
 
 The [fixture read guard](../../../apps/web/src/app/api/fixture-read.ts) rejects direct setup, task, team note, history, original memory, screenshot metadata and image requests before fixture services run outside local alpha. Existing service authorization still applies in the fixture environment.
 
+[Web builds](../../../apps/web/next.config.ts) default to real-account entry. Fixture entry components and simulated merge controls require an explicit local-alpha build. Server configuration rejects mismatched web and runtime modes. The entry page offers the current GitHub sign-in path until the approved email option lands.
+
 Follow [R-08 accounts and access](../../../SPEC.md#11-r-08-accounts-access-and-github-integration) and [R-11 security](../../../SPEC.md#14-r-11-security-and-correctness-constraints). Local personas must exercise real centralized authorization; live GitHub acceptance remains separate.
 
 The local endpoint accepts one fixed persona identifier in a same-origin request. The server resolves the fixture user; request roles and repository IDs grant no authority. Repository pages resolve the current session and grant before returning a title or description.
