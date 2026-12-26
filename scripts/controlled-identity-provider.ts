@@ -1,4 +1,5 @@
 import { basename, dirname, resolve } from "node:path";
+import { createControlledDraft } from "./controlled-draft.ts";
 import { controlledTreeResponse } from "./controlled-tree.ts";
 
 // Test-only preload. The web application never imports this file.
@@ -19,6 +20,7 @@ const path = `/repos/${owner.login}/${repository.name}`;
 const studioPath = `/repos/${owner.login}/${studio.name}`;
 const revision = "a".repeat(40);
 const tree = "b".repeat(40);
+const draft = createControlledDraft();
 const identities = new Map([
   ["controlled", { id: 7101, login: "review-owner" }],
   ["controlled-reader", { id: 7102, login: "review-reader" }],
@@ -72,6 +74,13 @@ globalThis.fetch = async (input, init) => {
   }
   const prefix = "Bearer ghu_";
   const actor = auth?.startsWith(prefix) ? identities.get(auth.slice(prefix.length)) : undefined;
+  if (actor?.id === 7101 && (pathname === "/graphql" || pathname.startsWith(path + "/commits/") ||
+      pathname.startsWith(path + "/pulls/") || (pathname === path + "/pulls" && new URL(request.url).searchParams.has("head")))) {
+    const current = controlledTreeResponse(directory, "/git/ref/heads/main");
+    if (!current) throw new Error("Expected a controlled base revision.");
+    const { object } = await current.json() as { object: { sha: string } };
+    return draft(request, object.sha);
+  }
   if (request.method === "GET" && actor) {
     const repositories = (actor.id === 7101 ? [repository] : [repository, studio]).map(repo => {
       const admin = repo.id === studio.id ? actor.id === 7103 : actor.id === 7101;

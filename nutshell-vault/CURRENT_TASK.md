@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: connected-editing
-task_state: pr_open
-task_revision: 215
+task_state: ready_for_review
+task_revision: 216
 repository_id: 1467144605
 branch: feature/connected-editing
 base_branch: main
@@ -28,7 +28,7 @@ Require a current contributor grant and GitHub write access. Enforce exact draft
 
 ## Consequences
 
-Opened #43 after five tests covering connected requests and fixture regressions with migration 0024. Integrate scoped access, storage, review dialog and provider operations. Verify two controlled users, a lost reply and exact GitHub branch conflicts.
+PR #43 implements connected author drafts, explicit comparisons and review, revision-bound GitHub draft proposals and status. Passed PostgreSQL, contract, provider, workspace and route tests, lint, types, vault and production Firefox with two controlled proposal versions. Real GitHub App writes remain unverified. Check the final head, merge gates and guarded cleanup.
 
 ## Affected files
 

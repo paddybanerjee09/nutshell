@@ -135,6 +135,8 @@ async function verifyMembership(browser: Browser, owner: Page, stage: (name: str
     stage("visual history setup");
     const { verifyVisualHistory } = await import("./verify-visual-history.ts");
     previousImage = await verifyVisualHistory(owner, reader, visual, stage);
+    const { verifyConnectedEditor } = await import("./verify-connected-editor.ts");
+    await verifyConnectedEditor(owner, reader, stage);
     work = await verifyConnectedWork(owner, reader, stage);
     const url = await verifyTaskNotifications(owner, reader, inbox, viewerKey, email, work.link, stage);
     stage("signed out mail link returns to the same task");
