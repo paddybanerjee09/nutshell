@@ -27,6 +27,8 @@ For connected work the [access service](../../../packages/server/src/team-access
 
 An omitted assignee defaults to the creator. Explicit null leaves a connected task unassigned. The roster shows numeric GitHub identities. A different assignee must be an active contributor with verified current GitHub read access. The service checks the recipient's grant before the transaction and locks the qualifying membership and account again when saving.
 
+The [request guard](../../../apps/web/src/app/api/team-request.ts) accepts private same-origin JSON mutations up to 64 KiB. An optional single `?task=<UUID>` on the collection includes the specified task in the 200-row list even when it is older. Foreign, inaccessible and deleted tasks never resolve as another record. Stale versions return HTTP 409.
+
 ## Consequences
 
 Do not imply that links synchronize records, assignments send notifications, or agents automatically receive database notes. The [acceptance ledger](../../runs/ACCEPTANCE.md) records which collaboration paths have been verified.

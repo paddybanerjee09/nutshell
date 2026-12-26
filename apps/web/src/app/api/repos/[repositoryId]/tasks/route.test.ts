@@ -9,24 +9,28 @@ vi.mock("@nutshell/server/team-tasks", async (importOriginal) => ({
   listTeamTasks: services.list, createTeamTask: services.create, updateTeamTask: services.update, deleteTeamTask: services.remove,
 }));
 
-const origin = "http://127.0.0.1:3000";
-const endpoint = origin + "/api/repos/1001/tasks";
-const repositoryId = "1001";
-const taskId = "0b945c41-122d-4a30-875b-831f028ce1bf";
-const params = { params: Promise.resolve({ repositoryId }) };
-const item = { params: Promise.resolve({ repositoryId, taskId }) };
+describe.each([
+  { mode: "local-alpha", deployment: "local", origin: "http://127.0.0.1:3000" },
+  { mode: "live", deployment: "local", origin: "https://127.0.0.1:3443", githubApp: {}, reviewMail: {} },
+  { mode: "live", deployment: "hosted", origin: "https://example.invalid", githubApp: {} },
+])("team task HTTP routes in $mode on $deployment", config => {
+  const { origin } = config;
+  const endpoint = origin + "/api/repos/1001/tasks";
+  const repositoryId = "1001";
+  const taskId = "0b945c41-122d-4a30-875b-831f028ce1bf";
+  const params = { params: Promise.resolve({ repositoryId }) };
+  const item = { params: Promise.resolve({ repositoryId, taskId }) };
 
-function mutation(method: string, body: unknown, options: { origin?: string; contentType?: string; raw?: boolean } = {}) {
-  const url = method === "POST" ? endpoint : endpoint + "/" + taskId;
-  return new Request(url, { method, headers: {
-    origin: options.origin ?? origin, "content-type": options.contentType ?? "application/json", cookie: "test-session=1",
-  }, body: options.raw ? String(body) : JSON.stringify(body) });
-}
+  function mutation(method: string, body: unknown, options: { origin?: string; contentType?: string; raw?: boolean } = {}) {
+    const url = method === "POST" ? endpoint : endpoint + "/" + taskId;
+    return new Request(url, { method, headers: {
+      origin: options.origin ?? origin, "content-type": options.contentType ?? "application/json", cookie: "test-session=1",
+    }, body: options.raw ? String(body) : JSON.stringify(body) });
+  }
 
-describe("team task HTTP routes", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    services.config.mockReturnValue({ mode: "local-alpha", deployment: "local", origin });
+    services.config.mockReturnValue(config);
   });
 
   it("returns current authorized list data with private cache control", async () => {
@@ -40,6 +44,39 @@ describe("team task HTTP routes", () => {
     expect(await response.json()).toEqual(ready);
     expect(services.list).toHaveBeenLastCalledWith(expect.any(Headers), repositoryId);
     expect(services.list.mock.calls[1]?.[0].get("cookie")).toBe("test-session=1");
+  });
+
+  it("forwards one valid task focus to the scoped list and rejects malformed or ambiguous selectors", async () => {
+    for (const query of ["task=", "task=../other", "task=123", "task=" + taskId + "&task=" + taskId,
+      "task=" + taskId + "&repositoryId=44", "focus=" + taskId]) {
+      const invalid = await GET(new Request(endpoint + "?" + query), params);
+      expect(invalid.status).toBe(400);
+      expect(invalid.headers.get("cache-control")).toBe("private, no-store");
+    }
+    expect(services.list).not.toHaveBeenCalled();
+    const request = new Request(endpoint + "?task=" + taskId, { headers: { cookie: "test-session=1" } });
+    services.list.mockResolvedValueOnce({ status: "ready", tasks: [{ id: taskId }] })
+      .mockResolvedValueOnce({ status: "unavailable" }).mockRejectedValueOnce(new Error("private provider failure"));
+    expect((await GET(request, params)).status).toBe(200);
+    expect(services.list).toHaveBeenCalledWith(request.headers, repositoryId, taskId);
+    expect((await GET(request, params)).status).toBe(404);
+    const failure = await GET(request, params);
+    expect(failure.status).toBe(503);
+    expect(await failure.json()).toEqual({ status: "unavailable" });
+  });
+
+  it("rejects ambiguous repository identifiers and foreign reads before accessing task records", async () => {
+    for (const repositoryId of ["01", "0", "+7", "1e2", "not-a-repo", "9007199254740992"]) {
+      const route = { params: Promise.resolve({ repositoryId }) };
+      expect((await GET(new Request(endpoint), route)).status).toBe(404);
+      const write = mutation("POST", { title: "Review" });
+      expect((await POST(write, route)).status).toBe(404);
+      expect(write.bodyUsed).toBe(false);
+    }
+    expect((await GET(new Request(endpoint, { headers: { origin: "https://other.invalid" } }), params)).status).toBe(403);
+    expect((await GET(new Request(endpoint, { headers: { "sec-fetch-site": "cross-site" } }), params)).status).toBe(403);
+    expect(services.list).not.toHaveBeenCalled();
+    expect(services.create).not.toHaveBeenCalled();
   });
 
   it("rejects cross-origin writes, invalid JSON, unsupported media, and oversized requests before data access", async () => {
