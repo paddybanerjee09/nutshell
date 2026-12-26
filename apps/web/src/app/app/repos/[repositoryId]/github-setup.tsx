@@ -4,8 +4,39 @@ import type { GitHubSetupReadResult } from "@nutshell/server/github-app";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 const unavailable = { status: "unavailable" } as const;
+type Proposal = Extract<GitHubSetupReadResult, { status: "ready" }>;
+const summaryStyle = { minHeight: "var(--ns-control-hit-size)", cursor: "pointer", overflowWrap: "anywhere" } as const;
+const previewStyle = { maxHeight: "min(52vh, 30rem)", overflow: "auto", whiteSpace: "pre-wrap", margin: "0 0 12px" } as const;
+const actions = { create: "Create", append: "Append to", upgrade: "Update Nutshell section in" };
+
+export function GitHubSetupProposal({ result, canConfigure, opening, onOpen }: {
+  result: Proposal; canConfigure: boolean; opening: boolean; onOpen: () => void;
+}) {
+  if (!result.files?.length) return <p role="alert">File preview unavailable. Reload before creating a pull request.</p>;
+  const upgrade = result.files.some(file => file.action === "upgrade");
+  return <>
+    <p>{upgrade
+      ? "Nutshell is configured. An optional update adds visual history guidance to the Nutshell section of AGENTS.md. Your other instructions stay intact."
+      : "Review the proposed files before opening a pull request. The default branch changes only after merge."}</p>
+    <dl className="setup-revision"><dt>Setup source revision</dt><dd><code>{result.sourceRevision}</code></dd></dl>
+    <details className="setup-revision">
+      <summary style={summaryStyle}>{upgrade ? "Preview updated instructions" : `Preview proposed files (${result.files.length})`}</summary>
+      {result.files.map(file => <details key={file.path} style={{ marginInlineStart: 16 }}>
+        <summary style={summaryStyle}>{actions[file.action]} <bdi>{file.path}</bdi></summary>
+        <pre style={previewStyle} tabIndex={0} role="region" aria-label={`Proposed text for ${file.path}`}><code>{file.content}</code></pre>
+      </details>)}
+    </details>
+    {canConfigure && result.canConfigure ? <button type="button" className="setup-button" onClick={onOpen} aria-disabled={opening}>
+      {opening ? "Opening GitHub pull request…" : upgrade ? "Create instruction update pull request" : "Create setup pull request"}
+    </button> : <p>Opening a pull request requires the Nutshell Owner role and GitHub administrator access.</p>}
+  </>;
+}
 
 export function GitHubSetup({ repositoryId, canConfigure }: { repositoryId: string; canConfigure: boolean }) {
+  return <RepositorySetup key={repositoryId} repositoryId={repositoryId} canConfigure={canConfigure} />;
+}
+
+function RepositorySetup({ repositoryId, canConfigure }: { repositoryId: string; canConfigure: boolean }) {
   const heading = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusResult = useRef(false);
@@ -38,12 +69,12 @@ export function GitHubSetup({ repositoryId, canConfigure }: { repositoryId: stri
   }, [opening, result]);
 
   async function open() {
-    if (opening || !canConfigure || result?.status !== "ready" || !result.canConfigure) return;
+    if (opening || !canConfigure || result?.status !== "ready" || !result.canConfigure || !result.files?.length) return;
     focusResult.current = true;
     setOpening(true);
     try {
       const response = await fetch(endpoint, {
-        method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(90_000),
+        method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(90_000),
         body: JSON.stringify({ sourceRevision: result.sourceRevision }),
       });
       setResult(await response.json() as GitHubSetupReadResult);
@@ -63,12 +94,7 @@ export function GitHubSetup({ repositoryId, canConfigure }: { repositoryId: stri
   return <section className="repository-setup" aria-labelledby={heading} aria-busy={!result || opening}>
     <h2 id={heading} ref={headingRef} tabIndex={-1}>Repository setup</h2>
     {!result && <p role="status">Checking GitHub setup…</p>}
-    {result?.status === "ready" && <>
-      <dl className="setup-revision"><dt>Setup source revision</dt><dd><code>{result.sourceRevision}</code></dd></dl>
-      {canConfigure && result.canConfigure ? <button type="button" className="setup-button" onClick={() => void open()} aria-disabled={opening}>
-        {opening ? "Opening GitHub pull request…" : "Create setup pull request"}
-      </button> : <p>Creating the setup pull request requires the Nutshell Owner role and GitHub administrator access.</p>}
-    </>}
+    {result?.status === "ready" && <GitHubSetupProposal result={result} canConfigure={canConfigure} opening={opening} onOpen={() => void open()} />}
     {result?.status === "awaiting_merge" && <>
       <p role="status">Setup pull request awaiting merge.</p>
       <p><a className="back-link" href={result.url}>Open GitHub pull request #{result.number}</a></p>
@@ -77,6 +103,14 @@ export function GitHubSetup({ repositoryId, canConfigure }: { repositoryId: stri
     {result?.status === "configured" && <>
       <p role="status">Nutshell files found on GitHub.</p>
       <dl className="setup-revision"><dt>Observed revision</dt><dd><code>{result.sourceRevision}</code></dd></dl>
+      <details className="setup-revision">
+        <summary style={summaryStyle}>Map this repository with your coding agent</summary>
+        <p>Open the checkout in an authorized coding session with the Nutshell CLI installed. Give your agent this request.</p>
+        <blockquote>Read AGENTS.md and follow the Nutshell workflow. Inspect the source and map the current features, screens, routes,
+          relationships, code paths and notes. Capture safe baseline images for approved states. Flag uncertainties and missing access.
+          Prepare a reviewable change without inventing past history.</blockquote>
+        <p>Keep tokens out of chat. This page starts no background agent.</p>
+      </details>
     </>}
     {result?.status === "stale" && <>
       <p role="alert">GitHub moved to a new revision. Refresh before creating the proposal.</p>

@@ -13,13 +13,29 @@ const taskTemplatePath = root + "templates/TASK.md";
 const configPath = ".nutshell/config.json";
 const start = "<!-- nutshell:managed:start -->";
 const finish = "<!-- nutshell:managed:end -->";
-const managedInstructions = [
+const markers = /<!--\s*nutshell\s*(?::\s*|[-\s]+)managed\b/giu;
+const originalInstructions = [
   start,
   "## Nutshell repository memory",
   "",
   "After reading the applicable owner instructions, read [the vault index](nutshell-vault/_INDEX.md), then [the current task](nutshell-vault/CURRENT_TASK.md), then only relevant indexed notes.",
   "Keep one lead-owned current task. Use a feature branch and PR. Confirm the matching merge before resetting the task through guarded cleanup.",
   "Treat `nutshell-vault/archive/` as historical. Update affected notes and their catalog entries with the work.",
+  finish,
+];
+const managedInstructions = [
+  ...originalInstructions.slice(0, -1),
+  "",
+  "### Maintain the Product Map and visual history",
+  "",
+  "Use the installed Nutshell CLI from the repository root in an authorized coding session. Codex reads AGENTS.md. Point Claude Code or another agent here explicitly. These instructions and checks start no agent and grant no permissions.",
+  "",
+  "1. Run `nutshell context --query \"task description\" --budget 4000 --json` and inspect the affected source. On the first pass, map real features and screens in `.nutshell/entities/` with stable IDs, code paths, relationships, screen routes and indexed notes. Record uncertainties and gaps.",
+  "2. Before editing, find an indexed baseline matching the source and visual state or record one in a separate reviewed change. Never invent earlier history. Plan the routes, states and viewports to repeat. Commit the tested implementation before capturing it.",
+  "3. On clean source, verify the GitHub origin, repository ID and approved target. Use controlled data and mask sensitive fields. Run `nutshell evidence --help` for capture flags. Use `nutshell evidence capture` for a local web target or `nutshell evidence import` for a sanitized image. Give each state a fresh `--ref NAME`.",
+  "4. With the approved NUTSHELL_ORIGIN and repository-scoped NUTSHELL_AGENT_TOKEN supplied privately in the environment, run `nutshell evidence upload --ref NAME`. Keep secrets out of arguments, prompts, logs, images and Git. Keep image files outside Git.",
+  "5. Update relevant notes, decisions, links and mappings. Use `nutshell change add --help` to describe what changed, why and the user impact. Link entities and notes. Repeat `--evidence NAME` for uploaded states or use `--nonvisual \"reason\"` for a genuinely nonvisual change.",
+  "6. Commit metadata separately in the same PR. Run `nutshell impact --base BASE --head HEAD --json` and `nutshell validate --base BASE --head HEAD --json` against the actual base. Report verification and access gaps. Check failures with `nutshell evidence status` and retry with `nutshell evidence retry --ref NAME`. Never substitute stale evidence or claim deployment from an upload.",
   finish,
 ];
 
@@ -69,16 +85,33 @@ const setupCopy = {
 
 type SetupCopy = (typeof setupCopy)[SetupVariant];
 
-function installInstructions(owner: string) {
-  const markers = owner.match(/<!--\s*nutshell\s*(?::\s*|[-\s]+)managed\b/giu);
-  if (markers) {
+/** Only an exact previous block on its own lines is eligible for a reviewed upgrade. */
+export function upgradeManagedInstructions(owner: string) {
+  if (owner.match(markers)?.length !== 2) return null;
+  for (const newline of ["\n", "\r\n"]) {
+    const previous = originalInstructions.join(newline);
+    const offset = owner.indexOf(previous);
+    if (offset < 0 || (offset > 0 && owner[offset - 1] !== "\n")) continue;
+    const suffix = owner.slice(offset + previous.length);
+    if (suffix && !/^\r?\n/u.test(suffix)) continue;
+    const managed = managedInstructions.join(newline);
+    return { body: owner.slice(0, offset) + managed + suffix, managed };
+  }
+  return null;
+}
+
+function installInstructions(owner: string, variant: SetupVariant) {
+  const instructions = variant === "fixture" ? originalInstructions : managedInstructions;
+  const found = owner.match(markers);
+  if (found) {
     const lines = owner.replaceAll("\r\n", "\n").split("\n");
     const first = lines.indexOf(start);
     const last = lines.indexOf(finish);
-    if (markers.length !== 2 || first < 0 || last <= first) {
+    if (found.length !== 2 || first < 0 || last <= first) {
       throw new Error("AGENTS.md has malformed or duplicate Nutshell markers. Resolve the managed section before retrying setup.");
     }
-    if (lines.slice(first, last + 1).join("\n") !== managedInstructions.join("\n")) {
+    const section = lines.slice(first, last + 1).join("\n");
+    if (section !== instructions.join("\n") && section !== originalInstructions.join("\n")) {
       throw new Error("AGENTS.md already has a different Nutshell managed section. Review that section before retrying setup.");
     }
     return owner;
@@ -89,7 +122,7 @@ function installInstructions(owner: string) {
   if (owner && !owner.endsWith(newline + newline)) {
     separator = owner.endsWith(newline) ? newline : newline + newline;
   }
-  return owner + separator + managedInstructions.join(newline) + newline;
+  return owner + separator + instructions.join(newline) + newline;
 }
 
 type NoteSections = { context: string; decision: string; consequences: string; affectedFiles: string };
@@ -272,7 +305,7 @@ export function buildRepositorySetupTree(
     }
     const owner = tree.get("AGENTS.md") ?? "";
     if (owner.length > 256 * 1024) throw new Error("AGENTS.md exceeds the managed document size limit.");
-    tree.set("AGENTS.md", installInstructions(owner));
+    tree.set("AGENTS.md", installInstructions(owner, variant));
     if (!existingVault) {
       if (!tree.has("README.md")) tree.set("README.md", "# Repository overview\n\nSee [the vault index](nutshell-vault/_INDEX.md) for shared repository knowledge.\n");
       if (!tree.has("SPEC.md")) tree.set("SPEC.md", "# Repository requirements\n\n" + copy.requirements + "\n");
