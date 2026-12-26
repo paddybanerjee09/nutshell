@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: workspace-work-search
-task_state: pr_open
-task_revision: 248
+task_state: ready_for_review
+task_revision: 249
 repository_id: 1467144605
 branch: feature/workspace-work-search
 base_branch: main
@@ -20,7 +20,7 @@ cleanup_pr_url: null
 
 ## Context
 
-Make older tasks and team notes reachable in large workspaces. Existing lists stop at 200 tasks or 50 notes and task filters only see the first page.
+Make older tasks and team notes reachable in large workspaces. The former limits of 200 tasks and 50 notes are now page sizes.
 
 ## Decision
 
@@ -28,7 +28,7 @@ Search and filter within the authorized connection on the server. Use bounded pa
 
 ## Consequences
 
-PR #50 adds scoped searches, paging and conflict recovery. Focused HTTP and UI checks passed. Finish the isolated database, multi-user browser and backup checks, then confirm the final GitHub status. Keep ordinary accounts isolated and the product undeployed.
+PR #50 passed local build, lint, type checks, PostgreSQL, two controlled Firefox runs and restore. Verify the trusted source status and tested head before any authorized merge. Keep this task active until the merge and guarded cleanup are confirmed. No deployment, genuine product GitHub consent or external mail receipt.
 
 ## Affected files
 
