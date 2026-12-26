@@ -5,12 +5,12 @@ status: active
 tags: [control, task, pull-requests]
 task_id: rc-linked-identities
 task_state: in_progress
-task_revision: 178
+task_revision: 179
 repository_id: 1467144605
 branch: feature/rc-linked-identities
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 35
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/35
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Use the [approved flow](decisions/2026-12-25-account-and-workspace-access.md) an
 
 ## Consequences
 
-Preflight passed after the verified cleanup of #34. Nine targeted tests passed for the separate session proof, controlled runtime and OTP guard. Next, open the source draft, integrate the proof with linking and require it before repository access. External GitHub testing is deferred.
+Draft #35 is open. The controlled flow and database tests cover explicit confirmation, stale requests, cross-account conflicts, encrypted tokens and competing claims. Next, finish runtime and UI integration, verify membership isolation and build the ordinary app. Genuine provider use remains deferred.
 
 ## Affected files
 
