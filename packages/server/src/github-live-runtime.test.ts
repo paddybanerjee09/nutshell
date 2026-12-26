@@ -403,7 +403,7 @@ async function proveControlledIndexing(
     expect(adapter.readDefaultRevision).not.toHaveBeenCalled();
     expect(await readWorkspace()).toEqual({
       repository: { id: String(connection.repositoryId), name: `${identity.owner}/${identity.name}`, description: "", role: "read" },
-      userId: readerUserId,
+      userId: readerUserId, accessKey: "1:viewer",
       snapshot: { status: "pending", headRevision: original.revision, revision: null, snapshot: null, indexedAt: null },
     });
     expect(adapter.readDefaultRevision).toHaveBeenCalledExactlyOnceWith(identity, expect.any(AbortSignal));

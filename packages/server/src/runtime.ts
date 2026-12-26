@@ -171,6 +171,7 @@ export type Repository = { id: string; name: string; description: string; role?:
 export type GitHubWorkspaceRead = {
   repository: Repository;
   userId: string;
+  accessKey: string;
   snapshot: {
     status: "pending" | "current" | "stale" | "invalid";
     headRevision: string;
@@ -634,6 +635,7 @@ export async function readGitHubWorkspace(headers: Headers, repositoryId: string
     const authorized = currentGitHubRepository(db, actor, association, linked).as("authorized_github_repository");
     const [current] = await db.select({
       name: authorized.name, description: authorized.description, head: githubIndexState.headRevision, indexStatus: githubIndexState.status,
+      workspaceRole: authorized.workspaceRole,
       revision: githubSnapshot.revision, snapshot: githubSnapshot.projection, indexedAt: githubSnapshot.indexedAt,
     }).from(authorized).leftJoin(githubIndexState, and(eq(githubIndexState.repositoryId, association.repositoryId),
       eq(githubIndexState.connectionEpoch, association.connectionEpoch)))
@@ -648,6 +650,7 @@ export async function readGitHubWorkspace(headers: Headers, repositoryId: string
     else if (revision === headRevision) status = "current";
     return {
       repository: { id: repositoryId, name, description, role }, userId: actor.userId,
+      accessKey: association.connectionEpoch + ":" + current.workspaceRole,
       snapshot: { status, headRevision, revision, snapshot, indexedAt: indexedAt?.toISOString() ?? null },
     };
   } catch {

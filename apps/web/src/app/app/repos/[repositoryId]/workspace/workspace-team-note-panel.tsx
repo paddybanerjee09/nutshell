@@ -4,6 +4,7 @@ import type { TeamNote } from "@nutshell/server/team-notes";
 import { useEffect, useState } from "react";
 import { WorkspaceTeamNoteEditor } from "./workspace-team-note-editor";
 import { useWorkspaceTeamNotes } from "./workspace-team-notes";
+import { noteControls } from "./workspace-work";
 import "./workspace-team-note-panel.css";
 
 type NotesClient = ReturnType<typeof useWorkspaceTeamNotes>;
@@ -12,6 +13,10 @@ function NoteForm({ client }: { client: NotesClient }) {
   const { editor, dirty, pending, loading, change, resolveConflict, save, cancel } = client;
   if (!editor) return null;
   const { note, fields, conflict } = editor;
+  if (!client.data || !noteControls(client.data, note).edit) return <div className="workspace-note-message">
+    <p role="alert">You can no longer edit this note.</p>
+    <button type="button" onClick={cancel}>Close note editor</button>
+  </div>;
   const label = note ? "Edit note" : "New note";
   return <form className="workspace-note-editor" aria-label={label} onSubmit={(event) => {
     event.preventDefault();
@@ -50,8 +55,8 @@ export function WorkspaceTeamNotePanel() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  const canManage = Boolean(selected && data && (data.canManage || selected.creatorId === data.viewerId));
-  const confirmDelete = selected && deleting?.id === selected.id ? deleting : null;
+  const actions = data && selected && noteControls(data, selected);
+  const confirmDelete = selected && deleting?.id === selected.id && deleting.version === selected.version ? deleting : null;
 
   return <section className="workspace-notes-panel" aria-label="Team notes">
     <header className="workspace-notes-header">
@@ -59,7 +64,7 @@ export function WorkspaceTeamNotePanel() {
       <div className="workspace-note-actions">
         {data && <>
           <button type="button" disabled={pending || loading} onClick={() => void refresh()}>Refresh notes</button>
-          <button type="button" disabled={pending} onClick={() => { setDeleting(null); client.edit(); }}>New note</button>
+          {noteControls(data).edit && <button type="button" disabled={pending || loading} onClick={() => { setDeleting(null); client.edit(); }}>New note</button>}
         </>}
       </div>
     </header>
@@ -85,11 +90,11 @@ export function WorkspaceTeamNotePanel() {
         {editor ? <NoteForm client={client} /> : selected && <section className="workspace-note-detail" aria-label="Selected note">
           <div className="workspace-note-detail-heading"><h2>{selected.title}</h2><span>Version {selected.version}</span></div>
           <WorkspaceTeamNoteEditor content={selected.content} label="Saved note body" />
-          {canManage && <div className="workspace-note-actions">
-            <button type="button" disabled={pending} onClick={() => { setDeleting(null); client.edit(selected); }}>Edit note</button>
-            {!confirmDelete && <button type="button" disabled={pending} onClick={() => setDeleting(selected)}>Delete note</button>}
+          {(actions?.edit || actions?.remove) && <div className="workspace-note-actions">
+            {actions.edit && <button type="button" disabled={pending || loading} onClick={() => { setDeleting(null); client.edit(selected); }}>Edit note</button>}
+            {actions.remove && !confirmDelete && <button type="button" disabled={pending || loading} onClick={() => setDeleting(selected)}>Delete note</button>}
           </div>}
-          {canManage && confirmDelete && <div className="workspace-note-conflict">
+          {actions?.remove && confirmDelete && <div className="workspace-note-conflict">
             <p>Delete this repository note?</p>
             <div className="workspace-note-actions">
               <button type="button" disabled={pending || loading} onClick={() => { setDeleting(null); void client.remove(confirmDelete); }}>Confirm delete</button>

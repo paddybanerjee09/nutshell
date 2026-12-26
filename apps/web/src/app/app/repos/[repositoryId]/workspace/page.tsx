@@ -8,6 +8,7 @@ import { entryMode } from "../../../../entry-mode";
 import { RefreshWorkspaceAccess } from "../../../refresh-workspace-access";
 import { hasIndexedSnapshot, workspaceData } from "./workspace-data";
 import { WorkspaceShell } from "./workspace-shell";
+import { taskTarget } from "./workspace-work";
 import "./workspace.css";
 
 export const metadata: Metadata = { title: "Workspace" };
@@ -15,13 +16,14 @@ export const dynamic = "force-dynamic";
 
 export default async function WorkspacePage({ params, searchParams }: {
   params: Promise<{ repositoryId: string }>;
-  searchParams: Promise<{ history?: string | string[]; note?: string | string[] }>;
+  searchParams: Promise<{ history?: string | string[]; note?: string | string[]; task?: string | string[] }>;
 }) {
   const mode = entryMode();
   if (mode === "unavailable") notFound();
   const { repositoryId } = await params;
   const request = await headers();
-  const { history, note } = await searchParams;
+  const { history, note, task } = await searchParams;
+  const initialTask = taskTarget(task);
   const initialHistory = typeof history === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/u.test(history) ? {
     changeId: history,
     ...(typeof note === "string" && note.length <= 512 ? { path: note } : {}),
@@ -34,7 +36,10 @@ export default async function WorkspacePage({ params, searchParams }: {
       <AwaitingIndex repository={live.repository} invalid={live.snapshot.status === "invalid"} />
     </>;
     const data = workspaceData(live.repository, live.userId, live.snapshot, false, "github");
-    return <><RefreshWorkspaceAccess /><WorkspaceShell key={data.layoutKey} data={data} initialHistory={initialHistory} /></>;
+    // Discard in-memory controls and loaded private data when a refreshed grant changes.
+    // Persistent layout preferences remain scoped to the user and repository.
+    return <><RefreshWorkspaceAccess /><WorkspaceShell key={data.layoutKey + ":" + live.accessKey}
+      data={data} initialHistory={initialHistory} initialTask={initialTask} /></>;
   }
   const [session, repository, snapshot] = await Promise.all([
     getSession(request), readRepository(request, repositoryId), readFixtureSnapshot(request, repositoryId),
@@ -45,7 +50,7 @@ export default async function WorkspacePage({ params, searchParams }: {
 
   const canEdit = await canEditFixtureMarkdown(request, repositoryId);
   const data = workspaceData(repository, session.user.id, snapshot, canEdit);
-  return <WorkspaceShell key={data.layoutKey} data={data} initialHistory={initialHistory} />;
+  return <WorkspaceShell key={data.layoutKey} data={data} initialHistory={initialHistory} initialTask={initialTask} />;
 }
 
 function AwaitingIndex({ repository, invalid }: { repository: { id: string; name: string }; invalid: boolean }) {
