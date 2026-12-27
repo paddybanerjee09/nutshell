@@ -173,7 +173,7 @@ async function run(providers?: VerifiedProviders, ready?: () => void) {
     };
     const web = {
       ...common, ...github,
-      ...(!verifier && { GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET }),
+      ...(!providers && !verifier && { GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET }),
       NEXT_TELEMETRY_DISABLED: "1", NUTSHELL_ACCOUNT_REVIEW: "1", NUTSHELL_MODE: "live",
       NUTSHELL_DEPLOYMENT: "local", NUTSHELL_ORIGIN: "https://127.0.0.1:3443",
       NUTSHELL_REVIEW_CERT: cert, BETTER_AUTH_SECRET: authSecret, DATABASE_URL: db.url,
@@ -189,10 +189,14 @@ async function run(providers?: VerifiedProviders, ready?: () => void) {
       console.log("Starting the local mail worker and HTTPS server…");
       await launch("apps/worker/src/review.ts", [], common);
     }
+    // The worker needs GitHub and mail for sync and notifications. Sign-in belongs to the web process.
+    const workerEnv: NodeJS.ProcessEnv = { ...web };
+    delete workerEnv.GOOGLE_CLIENT_ID;
+    delete workerEnv.GOOGLE_CLIENT_SECRET;
     let sync: ChildProcess | undefined;
     if (config.githubApp) {
       phase = "connected repository sync worker";
-      sync = await launch(syncScript, [], web);
+      sync = await launch(syncScript, [], workerEnv);
     }
     phase = "HTTPS server and database health on port 3443";
     await launch("apps/web/src/serve.ts", ["--account-review"], web);
@@ -223,7 +227,7 @@ async function run(providers?: VerifiedProviders, ready?: () => void) {
           const stopped = await reviewHealth(directory);
           if (stopped.worker !== "unavailable") throw new Error("Worker health after stop");
           await whileStopped();
-          sync = await launch(syncScript, [], web);
+          sync = await launch(syncScript, [], workerEnv);
           await verifyServices();
         };
         await verifyLinkedBrowser(viewerKey, visualTest || workTest
@@ -316,7 +320,7 @@ async function setup() {
     }));
   server.listen(3445, "127.0.0.1");
   await once(server, "listening");
-  console.log("Private GitHub and email setup at " + setupOrigin + "/");
+  console.log("Private sign-in and email setup at " + setupOrigin + "/");
   console.log("Unlock locally with .local/provider-review/setup-key.txt. Never share this key.");
   await once(server, "close");
 }

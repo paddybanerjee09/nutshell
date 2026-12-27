@@ -3,34 +3,33 @@ id: control-current-task
 date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
-task_id: null
-task_state: idle
-task_revision: 265
-repository_id: null
-branch: null
-base_branch: null
+task_id: provider-onboarding
+task_state: in_progress
+task_revision: 266
+repository_id: 1467144605
+branch: feature/provider-onboarding
+base_branch: main
 pr_number: null
 pr_url: null
 last_verified_head: null
-lead_agent: null
-integration_checkout: null
+lead_agent: Codex
+integration_checkout: 'C:\Users\paddy\dev\nutshell'
 cleanup_pr_url: null
 ---
 # Current task
 
 ## Context
 
-No feature is currently active. Every agent reads [_INDEX.md](_INDEX.md) first, then this file, before selecting relevant context.
+Prepare genuine Google and GitHub sign-in and external mail on private HTTPS. Reduce owner steps by adding Google OAuth settings to the protected setup flow. Keep all live consent, repository selection and credentials with the owner.
 
 ## Decision
 
-The lead starts the next feature only after verifying the canonical idle task and confirming the source preflight remains valid.
+Lead owns setup handling, activation, integration and documentation. Delegates may work on scoped setup UI and validation. Check readiness without external writes, real messages or a deployment. Keep the local inbox and real provider accounts isolated.
 
 ## Consequences
 
-See [ACCEPTANCE.md](runs/ACCEPTANCE.md) for observed verification and [GIT_WORKFLOW.md](workflows/GIT_WORKFLOW.md) for the feature and cleanup procedure.
+Source access and branch preflight passed. Open the feature PR, verify changes locally and record the tested head. Keep the app undeployed.
 
 ## Affected files
 
-- [Task template](templates/TASK.md)
-- [Vault index](_INDEX.md)
+- [Private provider setup](runs/PRIVATE_RELEASE.md), [account policy](decisions/2026-12-26-account-sign-in.md), [acceptance](runs/ACCEPTANCE.md)
