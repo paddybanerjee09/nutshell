@@ -13,6 +13,7 @@ export function validOrganization(login: string) {
 export function githubManifest(redirectUrl: string) {
   if (redirectUrl !== "https://127.0.0.1:3445/github/callback") throw new Error("Invalid registration callback.");
   // GitHub enables expiring user tokens by default. Sign-in and installation are separate steps.
+  // GitHub validates even inactive webhook URLs. Manual sync needs neither a hook nor event subscriptions.
   return {
     name: "Nutshell " + randomBytes(6).toString("hex"),
     url: origin + "/",
@@ -20,8 +21,6 @@ export function githubManifest(redirectUrl: string) {
     redirect_url: redirectUrl,
     callback_urls: [origin + "/api/auth/callback/github"],
     request_oauth_on_install: false,
-    hook_attributes: { active: false, url: origin + "/api/github/webhook" },
-    default_events: [],
     default_permissions: { ...permissions },
   };
 }

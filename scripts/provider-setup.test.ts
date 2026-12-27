@@ -165,11 +165,25 @@ it("offers all three providers when Google is saved alongside GitHub and SMTP", 
   expect(active).not.toContain(google.GOOGLE_CLIENT_SECRET);
 });
 
+function expectManualRegistration(body: string) {
+  const value = /name="manifest" value="([^"]+)"/u.exec(body)![1]!.replaceAll("&quot;", '"');
+  const manifest = JSON.parse(value);
+  expect(manifest).not.toHaveProperty("hook_attributes");
+  expect(manifest).not.toHaveProperty("default_events");
+  expect(manifest).toMatchObject({
+    public: false, request_oauth_on_install: false,
+    redirect_url: setupOrigin + "/github/callback",
+    callback_urls: ["https://127.0.0.1:3443/api/auth/callback/github"],
+    default_permissions: { metadata: "read", contents: "write", pull_requests: "write" },
+  });
+}
+
 it("binds the GitHub callback and its single-use state to the same browser", async () => {
   const csrf = await unlock();
   const { body } = await send("/github", { csrf });
   expect(body).toContain('action="https://github.com/settings/apps/new?state=');
   expect(body).toContain("your personal account");
+  expectManualRegistration(body);
   const state = /apps\/new\?state=([\w-]+)/u.exec(body)?.[1];
   expect(state).toHaveLength(43);
   const callback = "/github/callback?state=" + state + "&code=controlled12345";
@@ -197,9 +211,7 @@ it("previews a private organization registration and checks the owner selected i
   expect(body).toContain("<strong>Studio-Team</strong>");
   expect(body).not.toContain(csrf);
   expect(body).not.toContain(secret);
-  const manifest = /name="manifest" value="([^"]+)"/u.exec(body)![1]!.replaceAll("&quot;", '"');
-  expect(JSON.parse(manifest)).toMatchObject({ public: false, default_events: [], request_oauth_on_install: false,
-    default_permissions: { metadata: "read", contents: "write", pull_requests: "write" } });
+  expectManualRegistration(body);
   expect((await send("/github/callback?code=controlled12345&state=" + oldState)).status).toBe(400);
   expect(exchangeGitHubManifest).not.toHaveBeenCalled();
   const state = /apps\/new\?state=([\w-]+)/u.exec(body)![1];

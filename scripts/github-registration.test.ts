@@ -29,14 +29,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("private GitHub App registration", () => {
-  it("separates registration and OAuth, disables webhooks and requests only the manual review grants", () => {
+  it("keeps browser callbacks separate and requests only manual review grants without a webhook", () => {
     const manifest = githubManifest(redirect);
     expect(manifest).toEqual({
       name: expect.stringMatching(/^Nutshell [0-9a-f]{12}$/u),
       url: "https://127.0.0.1:3443/", public: false, redirect_url: redirect,
       callback_urls: ["https://127.0.0.1:3443/api/auth/callback/github"], request_oauth_on_install: false,
-      hook_attributes: { active: false, url: "https://127.0.0.1:3443/api/github/webhook" },
-      default_events: [], default_permissions: identity.permissions,
+      default_permissions: identity.permissions,
     });
     expect(() => githubManifest("https://other.example/github/callback")).toThrow();
     expect(() => githubManifest(redirect + "?extra=1")).toThrow();
