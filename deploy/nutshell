@@ -1,0 +1,20 @@
+#!/bin/bash
+set -Eeuo pipefail
+umask 077
+export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+here=$(cd -- "$(dirname -- "$0")" && pwd -P)
+cd "$here/.."
+[[ $EUID == 0 && $PWD =~ ^/opt/nutshell/kits/[0-9a-f]{40}$ ]] || { echo 'Use a verified installed kit as root.' >&2; exit 1; }
+exec 9>/run/nutshell.lock
+flock -n 9 || { echo 'Another operation is active.' >&2; exit 1; }
+sha256sum --check --status release.sha256 || { echo 'Invalid release checksum.' >&2; exit 1; }
+case "$1" in
+  configure)
+    bash "$here/host/manage.sh" maintenance
+    systemctl disable --now nutshell-web nutshell-worker
+    bash "$here/host/manage.sh" configure ;;
+  preflight|bootstrap|maintenance) bash "$here/host/manage.sh" "$@" ;;
+  backup-setup|backup|backup-test|confirm-recovery) bash "$here/recovery.sh" "$@" ;;
+  deploy|check|private|restricted|status|rollback|launch|enrollment) node "$here/release.mjs" "$@" ;;
+  *) echo "Unknown operation" >&2; exit 1 ;;
+esac

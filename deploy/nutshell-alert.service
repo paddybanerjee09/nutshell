@@ -1,0 +1,6 @@
+[Unit]
+Description=Notify logged-in operators on failed Nutshell check
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/wall Nutshell check failed. Run status and inspect private journal.

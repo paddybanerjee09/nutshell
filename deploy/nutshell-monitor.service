@@ -1,0 +1,12 @@
+[Unit]
+Description=Nutshell monitor
+After=network-online.target postgresql@18-main.service
+OnFailure=nutshell-alert.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash @KIT@/nutshell status
+UMask=0077
+PrivateTmp=yes
+LimitCORE=0
+TimeoutStartSec=120

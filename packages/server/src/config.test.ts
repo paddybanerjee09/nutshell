@@ -109,7 +109,13 @@ describe("configured GitHub App runtime", () => {
         privateKey: liveEnv.GITHUB_APP_PRIVATE_KEY.trim(), webhookSecret: liveEnv.GITHUB_APP_WEBHOOK_SECRET,
       },
     });
-    expect(loadConfig({ ...liveEnv, NUTSHELL_DEPLOYMENT: "local", NUTSHELL_VERIFY: "0" })).toMatchObject({ mode: "live", deployment: "local" });
+    const local = { ...liveEnv, NUTSHELL_DEPLOYMENT: "local", NUTSHELL_VERIFY: "0" };
+    expect(() => loadConfig(local)).toThrow(/hosted deployment/u);
+    expect(loadConfig({ ...local, NUTSHELL_ORIGIN: "https://127.0.0.1:3443" })).toMatchObject({ mode: "live", deployment: "local" });
+    try {
+      vi.stubEnv("NUTSHELL_WEB_DEPLOYMENT", "local");
+      expect(() => loadConfig(liveEnv)).toThrow(/Rebuild/u);
+    } finally { vi.unstubAllEnvs(); }
     expect(loadLocalConfig(env).mode).toBe("local-alpha");
   });
 

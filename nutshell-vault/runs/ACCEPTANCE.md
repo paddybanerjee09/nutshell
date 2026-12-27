@@ -195,6 +195,8 @@ Worker health tests passed 8/8, including startup before either queue advances. 
 
 The scoped `node scripts/verify-hosted.ts` run passed 208 tests in 16 files. Real disposable PostgreSQL and controlled providers covered enrollment, one-use links, 51 hosted addresses, quota deferral, task delivery, webhook signatures, replay, removals, private messages and evidence. No real provider participated.
 
+The four generated Caddy modes passed Windows Caddy 2.11.9 validation. Git Bash parsed the Linux scripts, all 18 PowerShell dry runs and the absent-storage dry run passed, and 10 Vitest deployment cases passed including service definitions, repeated activation and failures before and after migration commit. Receiver parser and scratch file checks used simulated input. ARM64 installation, systemd execution, encrypted Linux restoration and off-site storage remain unrun.
+
 ## Consequences
 
 A note's active status means the ledger is current, not that any gate passed. Synthetic review is not human review. Do not infer a PR merge or deployment from tests. Do not embed the final SHA of the commit containing this ledger.

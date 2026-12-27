@@ -5,7 +5,7 @@ status: active
 tags: [control, task, pull-requests]
 task_id: hosted-deployment
 task_state: pr_open
-task_revision: 275
+task_revision: 276
 repository_id: 1467144605
 branch: feature/hosted-deployment
 base_branch: main
@@ -28,7 +28,7 @@ The lead owns integration, CLI, release packaging, recovery, shared notes and ve
 
 ## Consequences
 
-Verified clean base c4283c1, owner push and PR access and opened draft #56. Next implement and test with disposable data. No external deployment stages have run.
+Draft #56 contains upload, worker, enrollment and mail changes. Disposable migration and binary restore, 208 scoped integration tests, Caddy validation and local kit checks passed. Next verify the clean hosted archive, release build, access boundaries and operator handoff. No VM, live accounts or off-site storage used.
 
 ## Affected files
 
