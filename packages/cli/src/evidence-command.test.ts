@@ -35,6 +35,21 @@ function scratch() {
 }
 
 const entity = "ent_nutshell_repository";
+test("the exact hosted origin permits upload only and never becomes a capture target", async () => {
+  onTestFinished(() => vi.unstubAllEnvs());
+  const apex = "https://nutshelldev.com";
+  for (const value of ["http://nutshelldev.com", "https://www.nutshelldev.com", apex + "/", apex + ":443",
+    apex + "@example.org", apex + ".example.org", apex + "?q=1", apex + "#", apex + "\n"]) {
+    vi.stubEnv("NUTSHELL_ORIGIN", value);
+    expect(() => uploads.endpoint("123")).toThrow();
+  }
+  for (const value of [apex, "https://127.0.0.1:3443"]) {
+    vi.stubEnv("NUTSHELL_ORIGIN", value);
+    expect(uploads.endpoint("123").href).toBe(value + "/api/repos/123/evidence");
+    expect(() => uploads.endpoint("../auth")).toThrow();
+  }
+  expect(() => checkRecipe({ target: apex, masks: [], excluded: [] }, "/")).toThrow();
+});
 const change = ["add", "--id", "chg_week", "--entity", entity, "--type", "added", "--summary", "Show each calendar week.",
   "--impact", "user_visible", "--rationale", "Make the next event easier to find.", "--technical-summary", "Render a seven-column grid.", "--json"];
 

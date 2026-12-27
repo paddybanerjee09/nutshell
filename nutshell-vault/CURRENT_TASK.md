@@ -4,13 +4,13 @@ date: "2026-12-27"
 status: active
 tags: [control, task, pull-requests]
 task_id: hosted-deployment
-task_state: in_progress
-task_revision: 274
+task_state: pr_open
+task_revision: 275
 repository_id: 1467144605
 branch: feature/hosted-deployment
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 56
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/56
 last_verified_head: null
 lead_agent: codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ The lead owns integration, CLI, release packaging, recovery, shared notes and ve
 
 ## Consequences
 
-Verified clean source main c4283c1, owner push and PR access, no open PRs or applicable main rules, and dry-run push. Next open the source draft, implement and test with disposable data. External stages remain unrun.
+Verified clean base c4283c1, owner push and PR access and opened draft #56. Next implement and test with disposable data. No external deployment stages have run.
 
 ## Affected files
 

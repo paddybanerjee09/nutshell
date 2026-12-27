@@ -1,6 +1,6 @@
 ---
 id: run-acceptance-evidence
-date: "2026-12-26"
+date: "2026-12-27"
 status: active
 tags: [verification, acceptance, evidence]
 ---
@@ -185,6 +185,10 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 | Source preflight | GitHub source | GitHub confirmed PR #32 merged at `b38df76`. Child `a79f453` changed only the task to idle revision 164. Remote and local main matched `99cd02d`. Authenticated repository 1467144605 reported push access, active source workflow and no open PRs. Feature push dry run succeeded. |
 | Starting point | Local and controlled | On `99cd02d`, serial Vitest runs for config, GitHub App auth, live access, repo snapshot, vault and source task passed 64 tests. Code inspection found the live workspace read-only, History and screenshots fixture-only, and CLI change creation emitting empty evidence. No external product access tested. |
 | Fixture API isolation | Controlled HTTP handlers | `pnpm exec vitest run --maxWorkers=2 apps/web/src/app/api apps/web/src/app/entry-surfaces.test.tsx packages/server/src/github-live-onboarding.test.ts` passed 175 tests. [Direct requests](../../apps/web/src/app/api/fixture-isolation.test.ts) covered 23 fixture operations in live and invalid configurations. All returned private, non-cacheable denials before fixture service calls. |
+
+### Hosted preparation · [source PR #56](https://github.com/paddybanerjee09/nutshell/pull/56)
+
+Windows CLI evidence tests passed 3/3 including exact origin and loopback-only capture. The sandbox scratch Git preview failed initially and passed with host access. `node scripts/pack-cli.ts` created the offline archive and `pnpm nutshell validate --working-tree` passed. No upload or publication.
 
 ## Consequences
 
