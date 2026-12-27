@@ -3,34 +3,33 @@ id: control-current-task
 date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
-task_id: null
-task_state: idle
-task_revision: 269
-repository_id: null
-branch: null
-base_branch: null
+task_id: private-app-registration
+task_state: in_progress
+task_revision: 270
+repository_id: 1467144605
+branch: feature/private-app-registration
+base_branch: main
 pr_number: null
 pr_url: null
 last_verified_head: null
-lead_agent: null
-integration_checkout: null
+lead_agent: Codex
+integration_checkout: 'C:\Users\paddy\dev\nutshell'
 cleanup_pr_url: null
 ---
 # Current task
 
 ## Context
 
-No feature is currently active. Every agent reads [_INDEX.md](_INDEX.md) first, then this file, before selecting relevant context.
+GitHub rejected the loopback webhook URL in the private GitHub App registration form. Keep manual sync, trusted browser callbacks and the undeployed app.
 
 ## Decision
 
-The lead starts the next feature only after verifying the canonical idle task and confirming the source preflight remains valid.
+Lead owns manifest, focused tests and documentation. Independent review may check the documented registration contract. Do not publish an endpoint, change DNS, register an App or replace credentials.
 
 ## Consequences
 
-See [ACCEPTANCE.md](runs/ACCEPTANCE.md) for observed verification and [GIT_WORKFLOW.md](workflows/GIT_WORKFLOW.md) for the feature and cleanup procedure.
+Source access and branch preflight passed. Open the feature PR, verify registration output for both owner types and refresh only the idle local setup listener. Live registration remains with the owner.
 
 ## Affected files
 
-- [Task template](templates/TASK.md)
-- [Vault index](_INDEX.md)
+- [Private setup](runs/PRIVATE_RELEASE.md), [provider decision](decisions/2026-12-26-private-provider-owners.md), [acceptance](runs/ACCEPTANCE.md)
