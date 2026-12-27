@@ -82,6 +82,10 @@ bash deploy/restore.sh /private/archive/TIMESTAMP-SHA /offline/data.key /offline
 
 Expect migration and image counts plus a proof. Transfer that proof privately via the next prompt, never through chat. Repeat for a new revision or changed configuration, and at least monthly. If the daily job produced a newer pair, use that pair.
 
+The restore tool checks that both encrypted files belong to one backup before restoring or retaining plaintext. Keep the original names. For a private pre-migration recovery, copy both files out of `/var/lib/nutshell-backup` and use the prefix `/private/archive/previous-TIMESTAMP-SHA`. A first-install snapshot may contain an empty database and no media. Local snapshots never issue an off-site launch proof. The updated reader requires the pair metadata from the [archive writer](../../deploy/host/pack.sh). Preserve older archives with their matching tools and make a fresh pair before relying on the new check.
+
+For a provider-free archive check, run `python3 -I scripts/verify-archives.py -v` with Python 3.11+, Bash, coreutils, tar, OpenSSL, age and age-keygen available. This tests encrypted files with disposable keys. The independent Linux restore remains necessary for launch.
+
 ```powershell
 & $op confirm-recovery @vm
 & $op status @vm

@@ -5,13 +5,13 @@ status: active
 tags: [control, task, pull-requests]
 task_id: hosted-deployment
 task_state: ready_for_review
-task_revision: 277
+task_revision: 278
 repository_id: 1467144605
 branch: feature/hosted-deployment
 base_branch: main
 pr_number: 56
 pr_url: https://github.com/paddybanerjee09/nutshell/pull/56
-last_verified_head: 53a5292c9efad498aead735970d3a2324833964f
+last_verified_head: 6ff5e555e0e9ee8c45564b66b30ee7b587396f17
 lead_agent: codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
 cleanup_pr_url: null
@@ -24,11 +24,11 @@ Prepare and test a private deployment kit for Nutshell and close hosted access, 
 
 ## Decision
 
-Release and recovery code is staged through a clean source bundle. Enrollment defaults closed, with restricted HTTPS and public launch requiring distinct owner operations. Preserve private review and credentials.
+Release and recovery code ships in a clean source bundle. Enrollment defaults closed. Restricted HTTPS and public launch require distinct owner operations. Only a matching off-site archive pair may produce a recovery proof.
 
 ## Consequences
 
-Source draft #56 has a passing check on 53a5292. Frozen install, production build, disposable migration, isolated PostgreSQL restore, loopback app and worker restart, local Caddy and scoped integration checks passed. Verify the LF-normalized final archive and final PR status. No operator VM, provider or off-site checks run. Keep active until authorized merge and confirmed cleanup.
+Draft #56 passed the source check on 6ff5e55. The LF archive passed the local production rehearsal and 232 scoped tests passed. The recovery follow-up passed three archive tests, ten deployment tests and an encrypted local PostgreSQL round trip. Confirm the updated archive and PR status. Keep the task active through authorized merge and confirmed cleanup. ARM VM, independent off-site recovery and live provider checks remain unrun.
 
 ## Affected files
 

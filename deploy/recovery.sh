@@ -95,24 +95,14 @@ if [[ $(admin_sql -d nutshell_live -c "select to_regclass('drizzle.__drizzle_mig
 else
   journal=$(admin_sql -d nutshell_live -c "select coalesce(json_agg(created_at || ':' || hash order by id),'[]') from drizzle.__drizzle_migrations")
 fi
-printf '{"sha":"%s","timestamp":"%s","schema":%s}\n' "$sha" "$stamp" "$journal" > "$tmp/data/manifest.json"
 cp -a /var/lib/nutshell/media "$tmp/data/"
 [[ -d $tmp/data/media && -z $(find "$tmp/data/media" ! -type f ! -type d -print -quit) ]] || die 'Unsafe media entry.'
 cp "$cfg/runtime.env" "$cfg/migration.env" "$tmp/secrets/"
-for kind in data secrets; do
-  (
-    cd "$tmp/$kind"
-    openssl rand -hex 32 > "$kind.challenge"
-    find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
-    index=0
-    if [[ $kind == secrets ]]; then index=1; fi
-    tar -cf - . | age -r "${settings[index]}" -o "$tmp/$id.$kind.age"
-  )
-done
+(cd "$tmp" && bash "$here/host/pack.sh" "$id" "$1" "${settings[0]}" "${settings[1]}" <<< "$journal")
 if [[ $1 == snapshot ]]; then
   # Keep encrypted pre-migration pairs until the owner approves disposal.
   for kind in data secrets; do ln "$tmp/$id.$kind.age" "$state/previous-$id.$kind.age"; done
-  echo "Encrypted pre-migration pair retained: $id"
+  echo "Encrypted pre-migration pair retained: previous-$id"
   exit
 fi
 for kind in data secrets; do

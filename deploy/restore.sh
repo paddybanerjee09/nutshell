@@ -84,6 +84,16 @@ def command(*args):
     return subprocess.run(args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, check=True).stdout.decode("utf8").splitlines()
 
+def validate_pair(prefix, manifest, secrets):
+    name = re.fullmatch(r"(previous-)?([0-9]{8}T[0-9]{6}Z)-([a-f0-9]{40})", prefix.name)
+    require(name and manifest["sha"] == name[3] and manifest["timestamp"] == name[2])
+    require(manifest["kind"] == ("snapshot" if name[1] else "backup"))
+    require(manifest["pair"] == hashlib.sha256(secrets).hexdigest())
+    schema = manifest["schema"]
+    require(isinstance(schema, list) and (schema or name[1]) and
+            all(re.fullmatch("[0-9]+:[0-9a-f]{64}", x) for x in schema))
+    return schema
+
 def restore(work, schema, files):
     cluster = work / "pgdata"
     require(command("postgres", "--version")[0].startswith("postgres (PostgreSQL) 18."))
@@ -105,6 +115,11 @@ def restore(work, schema, files):
             command("pg_restore", *client, "--format=custom", "--single-transaction", "--exit-on-error",
                     "--no-owner", "--no-privileges", "--no-tablespaces", "--no-publications",
                     "--no-subscriptions", work / "data/database.dump")
+            if not schema:
+                # The first deployment snapshots an empty database before any migrations.
+                require(query("select count(*) from pg_tables where schemaname in ('public','drizzle')") == ["0"])
+                require(not any(name.startswith("media/") for name in files))
+                return 0
             require(query("select created_at || ':' || hash from drizzle.__drizzle_migrations order by id") == schema)
             rows = query("select storage_key, byte_length, sha256 from public.screenshot_asset")
             for row in rows:
@@ -126,10 +141,9 @@ def main():
     args = sys.argv[1:-1] if keep else sys.argv[1:]
     require(os.geteuid() != 0 and len(args) in (2, 3))
     prefix, *keys = [Path(arg).absolute() for arg in args]
-    name = re.fullmatch(r"([0-9]{8}T[0-9]{6}Z)-([a-f0-9]{40})", prefix.name)
     for key in keys:
         info = key.lstat()
-        require(name and stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid() and not info.st_mode & 0o077)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid() and not info.st_mode & 0o077)
     phase = "network isolation (install python3-seccomp)"
     isolate()
     work = Path(tempfile.mkdtemp(prefix="nutshell-recovered-", dir=prefix.parent))
@@ -139,9 +153,7 @@ def main():
         data, files = decrypt(prefix, keys[0], "data", work / "data")
         secrets, _ = decrypt(prefix, keys[-1], "secrets", work / "secrets")
         manifest = json.loads((work / "data/manifest.json").read_bytes())
-        schema = manifest["schema"]
-        require(manifest["sha"] == name[2] and manifest["timestamp"] == name[1] and
-                isinstance(schema, list) and schema and all(re.fullmatch("[0-9]+:[0-9a-f]{64}", x) for x in schema))
+        schema = validate_pair(prefix, manifest, secrets)
         phase = "isolated PostgreSQL 18, migration and media checks"
         images = restore(work, schema, files)
         shutil.rmtree(work / "pgdata")
@@ -152,10 +164,14 @@ def main():
     finally:
         if not retain and not (work / "pgdata/postmaster.pid").exists():
             shutil.rmtree(work)
-    print(hashlib.sha256(data + secrets).hexdigest())
+    if manifest["kind"] == "backup":
+        print(hashlib.sha256(data + secrets).hexdigest())
+    else:
+        print("Local snapshot verified. No off-site recovery proof issued.", file=sys.stderr)
 
-try:
-    main()
-except (Exception, KeyboardInterrupt):
-    sys.exit("Restore failed during " + phase + ". Check private recovery directory before retrying.")
+if __name__ == "__main__":
+    try:
+        main()
+    except (Exception, KeyboardInterrupt):
+        sys.exit("Restore failed during " + phase + ". Check private recovery directory before retrying.")
 PY

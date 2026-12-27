@@ -201,6 +201,10 @@ The Windows archive of `53a5292` matched its 311-entry manifest. Frozen pnpm ins
 
 Private Caddy 2.11.9 and a synthetic upstream on ephemeral loopback ports verified TLS using an isolated CA, a 308 preserving the query, private health 404, forwarding header sanitization and byte-preserving webhook forwarding. Both processes stopped. No browser sign-in or public ingress.
 
+On `6ff5e55`, the LF-normalized 311-file archive passed the frozen install, sharp, production build, lint, TypeScript, local app and worker rehearsal. The scoped run passed 232 tests in 18 files. GitHub reported a passing source task check.
+
+Recovery follow-up on Windows with Git Bash, age 1.4.0 and disposable keys passed three [archive tests](../../scripts/verify-archives.py) and ten deployment tests. The first run exposed CRLF in challenge files. After normalization, ordinary backups and pre-migration snapshots including an empty initial journal passed archive validation. Wrong keys, mixed pairs, renamed snapshots and empty daily journals failed as expected. A separate encrypted PostgreSQL 18 round trip restored all 32 migration entries and binary probe bytes into a fresh database. Linux network isolation, ARM systemd and independent off-site transfer and recovery remain unverified.
+
 ## Consequences
 
 A note's active status means the ledger is current, not that any gate passed. Synthetic review is not human review. Do not infer a PR merge or deployment from tests. Do not embed the final SHA of the commit containing this ledger.
