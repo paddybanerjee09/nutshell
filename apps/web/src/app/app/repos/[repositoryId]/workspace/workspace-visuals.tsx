@@ -2,6 +2,7 @@
 
 import type { VisualEntry, VisualState } from "@nutshell/core/visual-history";
 import { useRef, useState } from "react";
+import { ScanEye } from "lucide-react";
 import { EvidencePreview } from "../evidence-preview";
 import { useWorkspaceHistory } from "./workspace-history";
 import { baseline, commitUrl, entityStates, stateLabel, visualLabels } from "./visual-state";
@@ -67,7 +68,7 @@ export function VisualComparison({ source, entry, entries, entityId, truncated, 
   return <section className="visual-history" aria-label="Visual evidence">
     {entry.change.nonvisual_reason ? <p><strong>Nonvisual change</strong> · {entry.change.nonvisual_reason}</p>
       : !after || !before ? <p>No visual evidence for this change{entityId ? " and entity" : ""}.</p> : <>
-        <h3>Visual comparison</h3>
+        <h3><ScanEye aria-hidden="true" />Visual comparison</h3>
         <StatePicker states={states} index={index} onSelect={setIndex} />
         <div className="visual-comparison" key={after.evidence.asset_id}>
           {"state" in before

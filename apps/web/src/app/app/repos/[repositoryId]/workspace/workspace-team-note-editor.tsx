@@ -4,7 +4,7 @@ import type { TeamNoteContent } from "@nutshell/core/team-note-content";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, CodeXml, Heading1, Heading2, Heading3, Link2, List, ListChecks, ListOrdered, Pilcrow, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { normalizePastedTeamNote } from "./workspace-team-note-paste";
 
@@ -35,13 +35,15 @@ function extensions(readOnly: boolean) {
   ];
 }
 
-const blockOptions: { name: string; run: (editor: Editor) => void }[] = [
-  { name: "Paragraph", run: (editor) => editor.chain().focus().setParagraph().run() },
-  ...([1, 2, 3] as const).map((level) => ({ name: "Heading " + level, run: (editor: Editor) => editor.chain().focus().toggleHeading({ level }).run() })),
-  { name: "Bulleted list", run: (editor) => editor.chain().focus().toggleBulletList().run() },
-  { name: "Numbered list", run: (editor) => editor.chain().focus().toggleOrderedList().run() },
-  { name: "Checklist", run: (editor) => editor.chain().focus().toggleTaskList().run() },
-  { name: "Code block", run: (editor) => editor.chain().focus().toggleCodeBlock().run() },
+const headings = { 1: Heading1, 2: Heading2, 3: Heading3 };
+const blockOptions: { name: string; icon: LucideIcon; run: (editor: Editor) => void }[] = [
+  { name: "Paragraph", icon: Pilcrow, run: (editor) => editor.chain().focus().setParagraph().run() },
+  ...([1, 2, 3] as const).map(level => ({ name: "Heading " + level, icon: headings[level],
+    run: (editor: Editor) => editor.chain().focus().toggleHeading({ level }).run() })),
+  { name: "Bulleted list", icon: List, run: (editor) => editor.chain().focus().toggleBulletList().run() },
+  { name: "Numbered list", icon: ListOrdered, run: (editor) => editor.chain().focus().toggleOrderedList().run() },
+  { name: "Checklist", icon: ListChecks, run: (editor) => editor.chain().focus().toggleTaskList().run() },
+  { name: "Code block", icon: CodeXml, run: (editor) => editor.chain().focus().toggleCodeBlock().run() },
 ];
 
 function BlockOptions({ editor, disabled }: { editor: Editor; disabled: boolean }) {
@@ -117,10 +119,12 @@ function BlockOptions({ editor, disabled }: { editor: Editor; disabled: boolean 
       Block options <ChevronDown aria-hidden="true" size={16} strokeWidth={1.5} />
     </button>
     {open && <div id={menuId} ref={menu} className="workspace-note-block-menu" role="menu" aria-label="Note blocks" onKeyDown={menuKeys}>
-      {blockOptions.map(({ name, run }) => (
-        <button key={name} type="button" role="menuitem" tabIndex={-1} onClick={() => { setOpen(false); run(editor); }}>{name}</button>
+      {blockOptions.map(({ name, run, icon: Icon }) => (
+        <button key={name} type="button" role="menuitem" tabIndex={-1} onClick={() => { setOpen(false); run(editor); }}>
+          <Icon aria-hidden="true" />{name}
+        </button>
       ))}
-      <button type="button" role="menuitem" tabIndex={-1} onClick={beginLink}>Link</button>
+      <button type="button" role="menuitem" tabIndex={-1} onClick={beginLink}><Link2 aria-hidden="true" />Link</button>
     </div>}
     {linkInput && <div className="workspace-note-link" role="group" aria-label="Note link" onKeyDown={(event) => {
       if (event.key === "Escape") { event.stopPropagation(); endLink(true); }

@@ -2,7 +2,7 @@
   position: relative;
   z-index: 1;
   border-block-end: var(--ns-border-width) solid var(--ns-border);
-  background: rgba(24, 24, 24, 0.88);
+  background: rgba(255, 255, 255, 0.96);
 }
 
 .marketing-nav {

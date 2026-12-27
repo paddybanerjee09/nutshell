@@ -63,6 +63,7 @@ export function MessageDialog({ state, board, busy, error, change, run, creation
     </li>;
   };
   return <dialog ref={ref} className="message-dialog" aria-labelledby="message-dialog-title"
+    data-destructive={state.kind === "leave" || state.kind === "remove" || state.kind === "delete"}
     onCancel={event => { event.preventDefault(); if (!busy) change(null); }}>
     <header>
       <h2 id="message-dialog-title">{titles[state.kind]}</h2>
@@ -72,7 +73,7 @@ export function MessageDialog({ state, board, busy, error, change, run, creation
     </header>
     <fieldset disabled={busy}>
       {state.kind === "direct" && canInWorkspace(board.role, "contact") && <>
-        <p>Only you and your teammate can read this conversation. If either of you leaves the workspace, is removed or becomes a Viewer, it closes for both of you.</p>
+        <p>Only you and your teammate can read this conversation. It closes for both of you if either person leaves the workspace, is removed or becomes a Viewer.</p>
         <ChoosePerson people={others} invite={false} choose={userId => run({ action: "direct", userId })} />
       </>}
       {state.kind === "create" && canInWorkspace(board.role, "create-group") && <>
@@ -97,7 +98,7 @@ export function MessageDialog({ state, board, busy, error, change, run, creation
             <button className="quiet-button" disabled={!name.trim() || name.trim() === board.room.name}>Rename group</button>
           </form>
         </>}
-        <button className="quiet-button" onClick={() => change({ kind: "leave" })}>Leave group</button>
+        <button className="quiet-button messages-leave" onClick={() => change({ kind: "leave" })}>Leave group</button>
       </>}
       {state.kind === "leave" && inGroup && <>
         <p>Leave {board.room.name}? You will lose this history. Rejoining requires a new invitation.</p>

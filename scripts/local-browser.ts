@@ -1124,15 +1124,15 @@ async function verifyMarketingLayout(page: Page, origin: string, output: string)
   });
   assert.ok(title.size >= 48 && title.size <= 64);
   assert.ok(Math.abs(title.spacing / title.size + 0.03) < 0.001);
-  assert.equal(title.color, "rgb(255, 255, 255)");
+  assert.equal(title.color, "rgb(30, 30, 39)");
   const subtitle = page.getByText("Shared project memory, connected features, and clear change history for teams building with AI.", { exact: true });
-  assert.equal(await subtitle.evaluate((element) => getComputedStyle(element).color), "rgb(153, 153, 153)");
+  assert.equal(await subtitle.evaluate((element) => getComputedStyle(element).color), "rgb(88, 88, 107)");
   const cta = page.getByRole("link", { name: "Open local alpha", exact: true });
   const button = await cta.evaluate((element) => {
     const style = getComputedStyle(element);
     return [style.backgroundColor, style.color, style.borderRadius];
   });
-  assert.deepEqual(button, ["rgb(127, 109, 242)", "rgb(22, 22, 22)", "4px"]);
+  assert.deepEqual(button, ["rgb(98, 66, 206)", "rgb(255, 255, 255)", "4px"]);
   assert.equal(await page.locator("a.primary-cta").count(), 1);
   assert.equal(await cta.getAttribute("href"), "/login");
   const header = page.getByRole("banner");
@@ -1153,12 +1153,17 @@ async function verifyMarketingLayout(page: Page, origin: string, output: string)
   assert.equal(artwork.status(), 200);
   const original = await readFile("assets/brand/nutshell-logo.png");
   assert.equal(createHash("sha256").update(original).digest("hex"), "e5bf6e6c8ab5b8c732df625df393265bd6aafeed633dc38d8e70b5c884963fbd");
-  assert.deepEqual(await artwork.body(), original);
+  assert.deepEqual(await artwork.body(), await readFile("assets/brand/nutshell-transparent.png"));
+  const icon = await page.locator('link[rel="icon"][type="image/png"]').first().getAttribute("href");
+  assert.ok(icon);
+  const favicon = new URL(icon, origin);
+  assert.equal(favicon.origin, origin);
+  assert.deepEqual(await (await page.request.get(favicon.href)).body(), await readFile("apps/web/src/app/icon.png"));
   assert.deepEqual(await logo.evaluate(async (element) => {
     const image = element as HTMLImageElement;
     await image.decode();
     return [image.naturalWidth, image.naturalHeight];
-  }), [567, 523]);
+  }), [192, 192]);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: output + "/entry-desktop.png" });
   await page.setViewportSize({ width: 1280, height: 800 });

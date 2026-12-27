@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
+import { Box, FileText, Image as ImageIcon, List, Network, Search } from "lucide-react";
 import type { WorkspaceData } from "./workspace-data";
 import { WorkspaceGraph } from "./workspace-graph";
 import { buildWorkspaceGraph, selectWorkspaceGraph, workspaceGraphLimits } from "./workspace-graph-model";
@@ -25,7 +26,9 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen, onOpenHistory 
   onOpenHistory?: (entityId: string, changeId?: string) => void;
 }) {
   const titleId = useId();
+  const RecordIcon = mode === "memory" ? FileText : Box;
   const list = useRef<HTMLUListElement>(null);
+  const details = useRef<HTMLElement>(null);
   const listButton = useRef<HTMLButtonElement>(null);
   const [display, setDisplay] = useState<"graph" | "list">("graph");
   const [query, setQuery] = useState("");
@@ -61,6 +64,14 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen, onOpenHistory 
     return byNode;
   }, [historyData]);
 
+  function inspectNode(id: string) {
+    if (details.current) {
+      details.current.scrollTop = 0;
+      if (details.current.contains(document.activeElement)) details.current.focus({ preventScroll: true });
+    }
+    setSelectedId(id);
+  }
+
   function moveListFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const count = visible.nodes.length;
     const next = event.key === "Home" ? 0 : event.key === "End" ? count - 1
@@ -81,16 +92,21 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen, onOpenHistory 
   return (
     <section className="workspace-graph-panel" aria-labelledby={titleId}>
       <header className="workspace-graph-header">
-        <h1 id={titleId}>{graphTitles[mode]}</h1>
-        <p>{mode === "memory" ? "Resolved links between vault notes." : "Typed relationships declared in product records."}</p>
+        <div>
+          <h1 id={titleId}>{graphTitles[mode]}</h1>
+          <p>{mode === "memory" ? "Resolved links between vault notes." : "Typed relationships declared in product records."}</p>
+        </div>
         <p className="workspace-graph-provenance">
           {data.repositoryName} · {data.status === "current" ? "Indexed revision" : "Last valid revision"}{" "}
-          <code>{graph.revision ?? data.revision}</code>
+          <code title={graph.revision ?? data.revision}>{graph.revision ?? data.revision}</code>
         </p>
       </header>
       <div className="workspace-graph-controls" role="group" aria-label="Graph controls">
-        <input type="search" aria-label="Search graph" placeholder={"Search " + subject} value={query} maxLength={256}
-          onChange={(event) => setQuery(event.currentTarget.value)} />
+        <label className="workspace-graph-query">
+          <Search aria-hidden="true" />
+          <input type="search" aria-label="Search graph" placeholder={"Search " + subject} value={query} maxLength={256}
+            onChange={(event) => setQuery(event.currentTarget.value)} />
+        </label>
         {mode === "product" && kinds.length > 0 && <select aria-label="Graph kind" value={kind} onChange={(event) => setKind(event.currentTarget.value)}>
           <option value="">All kinds</option>
           {kinds.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
@@ -104,12 +120,20 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen, onOpenHistory 
           <option value="">All lifecycle states</option>
           {lifecycles.map((value) => <option value={value} key={value}>{displayName(value)}</option>)}
         </select>}
-        <button type="button" aria-pressed={display === "graph"} onClick={() => setDisplay("graph")}>Graph view</button>
-        <button type="button" aria-pressed={display === "list"} onClick={() => setDisplay("list")} ref={listButton}>List view</button>
+        <div className="workspace-graph-switch">
+          <button type="button" aria-pressed={display === "graph"} onClick={() => setDisplay("graph")}>
+            <Network aria-hidden="true" />Graph view
+          </button>
+          <button type="button" aria-pressed={display === "list"} onClick={() => setDisplay("list")} ref={listButton}>
+            <List aria-hidden="true" />List view
+          </button>
+        </div>
       </div>
       <div className="workspace-graph-scope" role="group" aria-label="Visible graph scope">
-        <span>{visible.nodes.length} of {visible.totalNodes} {subject} · {visible.edges.length} of {visible.totalEdges} {relationship}</span>
-        {historyData && <span>Image icons mark visual states{historyData.truncated ? " in the loaded history" : ""}. Select a record to inspect it.</span>}
+        <span role="status">{visible.nodes.length} of {visible.totalNodes} {subject} · {visible.edges.length} of {visible.totalEdges} {relationship}</span>
+        {historyData && <span className="workspace-graph-legend">
+          <ImageIcon aria-hidden="true" />Recorded visual states{historyData.truncated ? " in the loaded history" : ""}
+        </span>}
         {focusId && <>
           <span>Neighborhood of {graph.nodes.find((node) => node.id === focusId)?.title ?? "selected item"}</span>
           <select aria-label="Neighborhood depth" value={depth} onChange={(event) => setDepth(Number(event.currentTarget.value))}>
@@ -133,7 +157,7 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen, onOpenHistory 
           listButton.current?.focus();
         }}>
           <WorkspaceGraph nodes={visible.nodes} edges={visible.edges} visualCounts={counts} selectedId={selected?.id ?? null}
-            onSelect={setSelectedId} active={active && display === "graph"} />
+            onSelect={inspectNode} active={active && display === "graph"} />
         </div>
         {display === "list" && <ul className="workspace-graph-nodes" aria-label="Graph nodes" ref={list}>
           {visible.nodes.map((node, index) => (
@@ -141,7 +165,8 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen, onOpenHistory 
               <button type="button" aria-label={mode === "memory" ? node.path ?? node.title : node.title}
                 aria-pressed={selected?.id === node.id} tabIndex={listEntrance === node.id ? 0 : -1}
                 aria-description={counts?.has(node.id) ? visualCountText(counts.get(node.id)!) : undefined}
-                onClick={() => setSelectedId(node.id)} onKeyDown={(event) => moveListFocus(event, index)}>
+                onClick={() => inspectNode(node.id)} onKeyDown={(event) => moveListFocus(event, index)}>
+                {counts?.get(node.id) ? <ImageIcon aria-hidden="true" /> : <RecordIcon aria-hidden="true" />}
                 <span>{node.title}</span>
                 <small>{mode === "memory" ? node.path : node.kindLabel ?? displayName(node.kind)}
                   {counts?.has(node.id) && " · " + visualCountText(counts.get(node.id)!)}
@@ -150,9 +175,9 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen, onOpenHistory 
             </li>
           ))}
         </ul>}
-        <aside className="workspace-graph-details" aria-label="Selected graph item">
+        <aside ref={details} tabIndex={0} className="workspace-graph-details" aria-label="Selected graph item">
           {selected ? <>
-            <h2>{selected.title}</h2>
+            <h2><RecordIcon aria-hidden="true" />{selected.title}</h2>
             {selected.summary && <p>{selected.summary}</p>}
             {mode === "product" && data.provider === "github" && onOpenHistory && <MapVisual key={selected.id} repositoryId={data.repositoryId}
               entityId={selected.id.slice("entity:".length)} fetchEntity={Boolean(historyData?.truncated && !counts?.has(selected.id))}
@@ -176,11 +201,15 @@ export function WorkspaceGraphPanel({ data, mode, active, onOpen, onOpenHistory 
                 if (!other) return null;
                 return <li key={edge.id}>
                   <code>{edge.label}</code> {outgoing ? "to" : "from"}{" "}
-                  <button type="button" onClick={() => setSelectedId(other.id)}>{other.title}</button>
+                  <button type="button" onClick={() => inspectNode(other.id)}>{other.title}</button>
                 </li>;
               })}
             </ul> : <p>{mode === "memory" ? "No note links in this view." : "No declared relationships in this view."}</p>}
-          </> : <p>{mode === "memory" ? "Select a vault note to inspect its links." : "Select a product record to inspect its relationships."}</p>}
+          </> : <div className="workspace-graph-guide">
+            <RecordIcon aria-hidden="true" />
+            <h2>{mode === "memory" ? "Note details" : "Record details"}</h2>
+            <p>{mode === "memory" ? "Select a vault note to inspect its links." : "Select a product record to inspect its relationships."}</p>
+          </div>}
         </aside>
       </div> : <p className="workspace-graph-empty">{filtered
         ? "No " + subject + " match these filters."

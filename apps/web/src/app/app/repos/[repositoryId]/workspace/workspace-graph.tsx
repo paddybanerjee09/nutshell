@@ -1,8 +1,8 @@
 "use client";
 
-import { Handle, Position, ReactFlow, getStraightPath, getViewportForBounds, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
-import { Crosshair, Image as ImageIcon, Maximize, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Background, Handle, Position, ReactFlow, getStraightPath, getViewportForBounds, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
+import { Box, Crosshair, FileText, Image as ImageIcon, Maximize, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { IconButton } from "./pane-controls";
 import { createGraphLayout, graphNeighborhood, graphTicks, type GraphPosition } from "./workspace-graph-layout";
 import type { GraphEdge, GraphNode } from "./workspace-graph-model";
@@ -47,6 +47,7 @@ function reducedMotion() { return window.matchMedia(motionQuery).matches; }
 function serverMotion() { return false; }
 
 function CircleNode({ id, data }: NodeProps<FlowNode>) {
+  const Icon = data.visualCount ? ImageIcon : id.startsWith("document:") ? FileText : Box;
   return <div className="workspace-graph-dot">
     <Handle type="source" position={Position.Right} isConnectable={false} />
     <Handle type="target" position={Position.Left} isConnectable={false} />
@@ -60,7 +61,7 @@ function CircleNode({ id, data }: NodeProps<FlowNode>) {
         event.stopPropagation();
         data.onSelect();
       }}>
-      {Boolean(data.visualCount) && <ImageIcon size={16} strokeWidth={1.5} aria-hidden="true" />}
+      <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
       <span className="workspace-graph-node-label">{data.title}</span>
     </button>
   </div>;
@@ -79,6 +80,7 @@ const nodeTypes = { circle: CircleNode };
 const edgeTypes = { connection: GraphConnection };
 
 export function WorkspaceGraph({ nodes, edges, visualCounts, selectedId, onSelect, active = true }: WorkspaceGraphProps) {
+  const backgroundId = useId();
   const root = useRef<HTMLDivElement>(null);
   const canvasSize = useRef<{ width: number; height: number } | null>(null);
   const pins = useRef(new Map<string, GraphPosition>());
@@ -217,7 +219,9 @@ export function WorkspaceGraph({ nodes, edges, visualCounts, selectedId, onSelec
       onNodeClick={(_event, node) => { if (!dragged.current) onSelect(node.id); }}
       onNodeDrag={(_event, node) => { dragged.current = true; updatePin(node.id, node.position); }}
       onNodeDragStop={(_event, node) => { if (dragged.current) updatePin(node.id, node.position); }}
-    />
+    >
+      <Background id={backgroundId} color="var(--ns-border-alt)" gap={22} size={1} />
+    </ReactFlow>
     <div className="workspace-graph-actions" aria-label="Graph controls" role="group">
       <IconButton icon={Plus} label="Zoom in" disabled={!flow} onClick={() => zoom("in")} />
       <IconButton icon={Minus} label="Zoom out" disabled={!flow} onClick={() => zoom("out")} />

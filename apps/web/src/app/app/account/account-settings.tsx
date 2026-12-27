@@ -1,6 +1,7 @@
 "use client";
 
 import type { AccountCommand, AccountControls } from "@nutshell/core/account-controls";
+import { GitBranch, KeyRound, Mail, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { accountError, requestAccount as requestPasswordLink, requestGoogleSignIn } from "../../login/email-sign-in-request";
@@ -103,7 +104,7 @@ function PasswordAccess({ email, passwordSet, externalMail }: { email: string; p
       text: "Open the password link in " + (externalMail ? "your inbox" : "the local mail viewer") + " to continue." });
   }
   return <div className="account-method">
-    <h3>Password</h3>
+    <h3><KeyRound size={17} strokeWidth={1.5} aria-hidden />Password</h3>
     <p>{passwordSet ? "Request a link to change your password." : "Request a link to set up password sign-in."}
       {" "}Saving a password signs you out on every device.</p>
     <button type="button" className="setup-button" onClick={() => void send()} disabled={pending}>
@@ -131,7 +132,7 @@ function GoogleAccess({ account, sessionRef, result }: {
     }
   }
   return <div className="account-method">
-    <h3>Google</h3>
+    <h3><UserRound size={17} strokeWidth={1.5} aria-hidden />Google</h3>
     {account.googleLinked ? <p role="status">Google is linked. You can sign in with Google.</p>
       : account.email ? <>
         <p>Continue with the Google account for <strong><bdi>{account.email}</bdi></strong> to add it as a sign-in method.</p>
@@ -252,7 +253,7 @@ export function AccountSettings({ initial, github, google, googleResult, externa
       <section aria-labelledby="account-email">
         <h2 id="account-email" tabIndex={-1}>Sign-in methods</h2>
         <div className="account-method">
-          <h3>Email</h3>
+          <h3><Mail size={17} strokeWidth={1.5} aria-hidden />Email</h3>
           {account.email ? <>
             <p><strong><bdi>{account.email}</bdi></strong> · Verified</p>
             <p className="account-hint">{externalMail ? "Nutshell sends password links and task emails to this address."
@@ -265,7 +266,7 @@ export function AccountSettings({ initial, github, google, googleResult, externa
         {account.email && <PasswordAccess email={account.email} passwordSet={account.passwordSet} externalMail={externalMail} />}
         {google && <GoogleAccess account={account} sessionRef={sessionRef} result={googleResult} />}
         <div className="account-method">
-          <h3>GitHub connection</h3>
+          <h3><GitBranch size={17} strokeWidth={1.5} aria-hidden />GitHub connection</h3>
           <GitHubAccount account={account} enabled={github} review={review} />
           {feedback("github")}
         </div>

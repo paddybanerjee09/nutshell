@@ -6,8 +6,6 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 const unavailable = { status: "unavailable" } as const;
 type Proposal = Extract<GitHubSetupReadResult, { status: "ready" }>;
-const summaryStyle = { minHeight: "var(--ns-control-hit-size)", cursor: "pointer", overflowWrap: "anywhere" } as const;
-const previewStyle = { maxHeight: "min(52vh, 30rem)", overflow: "auto", whiteSpace: "pre-wrap", margin: "0 0 12px" } as const;
 const actions = { create: "Create", append: "Append to", upgrade: "Update Nutshell section in" };
 
 export function GitHubSetupProposal({ result, canConfigure, opening, onOpen }: {
@@ -21,10 +19,10 @@ export function GitHubSetupProposal({ result, canConfigure, opening, onOpen }: {
       : "Review the proposed files before opening a pull request. The default branch changes only after merge."}</p>
     <dl className="setup-revision"><dt>Setup source revision</dt><dd><code>{result.sourceRevision}</code></dd></dl>
     <details className="setup-revision">
-      <summary style={summaryStyle}>{upgrade ? "Preview updated instructions" : `Preview proposed files (${result.files.length})`}</summary>
-      {result.files.map(file => <details key={file.path} style={{ marginInlineStart: 16 }}>
-        <summary style={summaryStyle}>{actions[file.action]} <bdi>{file.path}</bdi></summary>
-        <pre style={previewStyle} tabIndex={0} role="region" aria-label={`Proposed text for ${file.path}`}><code>{file.content}</code></pre>
+      <summary>{upgrade ? "Preview updated instructions" : `Preview proposed files (${result.files.length})`}</summary>
+      {result.files.map(file => <details key={file.path}>
+        <summary>{actions[file.action]} <bdi>{file.path}</bdi></summary>
+        <pre tabIndex={0} role="region" aria-label={`Proposed text for ${file.path}`}><code>{file.content}</code></pre>
       </details>)}
     </details>
     {canConfigure && result.canConfigure ? <button type="button" className="setup-button" onClick={onOpen} aria-disabled={opening}>
@@ -57,12 +55,9 @@ export function GitHubMappingRequest({ repositoryId, sourceRevision }: { reposit
     }
   }
   return <details className="setup-revision">
-    <summary style={summaryStyle}>Map this repository with your coding agent</summary>
+    <summary>Map this repository with your coding agent</summary>
     <p>Open this checkout in an authorized coding session with the Nutshell CLI installed. Paste this request to review the Product Map and record approved baselines.</p>
-    <textarea ref={field} aria-label="First mapping pass request" readOnly rows={10} value={request}
-      style={{ width: "100%", resize: "vertical", background: "var(--ns-code-surface)", color: "var(--ns-text)",
-        font: "var(--ns-font-size-ui)/1.6 var(--ns-font-mono)", border: "1px solid var(--ns-border-alt)",
-        borderRadius: "var(--ns-radius-input)", padding: 12, marginBlockEnd: 8 }} />
+    <textarea ref={field} aria-label="First mapping pass request" readOnly rows={10} value={request} />
     <button className="setup-button" type="button" disabled={copying} onClick={() => void copy()}>Copy mapping request</button>
     <p role="status">{message}</p>
     <p>Copying starts no agent and grants no access. Keep credentials out of chat. Verify mappings before uploading private images.</p>
@@ -131,7 +126,7 @@ function RepositorySetup({ repositoryId, canConfigure, sessionRef }: SetupProps)
     void observe();
   }
 
-  return <section className="repository-setup" aria-labelledby={heading} aria-busy={!result || opening}>
+  return <section className="repository-setup" id="repository-setup" tabIndex={-1} aria-labelledby={heading} aria-busy={!result || opening}>
     <h2 id={heading} ref={headingRef} tabIndex={-1}>Repository setup</h2>
     {!result && <p role="status">Checking GitHub setup…</p>}
     {result?.status === "ready" && <GitHubSetupProposal result={result} canConfigure={canConfigure} opening={opening} onOpen={() => void open()} />}

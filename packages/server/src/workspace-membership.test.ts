@@ -154,6 +154,8 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("workspace access in Postgr
     const { userId, githubId } = recipient;
     const invite = { action: "invite", role: "member", githubId } as const;
     await db.update(user).set({ emailVerified: true }).where(eq(user.id, userId));
+    await db.insert(account).values({ id: randomUUID(), providerId: "credential", userId,
+      accountId: userId, password: "test-hash" });
     const [invited, unlinked] = await Promise.all([
       command(owner, invite, recipient),
       changeControls(db, recipient, randomBytes(32).toString("base64url"), { action: "unlink", githubId, leaveCount: 0 }),

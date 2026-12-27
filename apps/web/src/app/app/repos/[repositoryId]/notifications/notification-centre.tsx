@@ -1,6 +1,10 @@
 "use client";
 
 import { taskLabels, taskPath, type NotificationCommand, type TaskInbox } from "@nutshell/core/task-notifications";
+import {
+  ArrowLeft, Bell, CalendarClock, CalendarDays, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight,
+  CircleAlert, CircleCheck, CircleDot, Clock, Mail, RefreshCw, SlidersHorizontal, Trash2, UserMinus, UserPlus,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useHydrated } from "../../../../use-hydrated";
 import { refreshInbox } from "./notification-request";
@@ -9,6 +13,11 @@ import "./notifications.css";
 
 type Entry = TaskInbox["entries"][number];
 type Submit = (command: NotificationCommand) => void;
+const icon = { "aria-hidden": true, size: 16, strokeWidth: 1.5 } as const;
+const eventIcons = {
+  assigned: UserPlus, unassigned: UserMinus, deadline: CalendarDays, "due-soon": Clock,
+  overdue: CalendarClock, blocked: CircleAlert, status: CircleDot, completed: CircleCheck, deleted: Trash2,
+};
 const delivery = {
   queued: "Email queued", captured: "Captured in the local mail viewer", accepted: "Accepted by email provider",
   failed: "Email delivery failed",
@@ -22,20 +31,20 @@ const messages = {
 function Preferences({ inbox, accounts, submit }: { inbox: TaskInbox; accounts: boolean; submit: Submit }) {
   const { email, reminders } = inbox.preferences;
   return <details className="notification-preferences">
-    <summary>Notification preferences</summary>
+    <summary><SlidersHorizontal {...icon} />Notification preferences<ChevronDown {...icon} /></summary>
     <form key={JSON.stringify([email, reminders])} method="post" onSubmit={event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       submit({ action: "preferences", email: accounts ? fields.has("email") : email, reminders: fields.has("reminders") });
     }}>
-      <p>These choices apply to this repository. Task changes stay in your inbox when email is off.</p>
+      <p>These settings apply to this repository. Turning off email keeps task updates in your inbox.</p>
       {accounts && <>
         <label><input type="checkbox" name="email" defaultChecked={email} />Email me about task updates</label>
         {!inbox.emailVerified && <p>Verify an address in <a href="/app/account">Account settings</a> to receive email.</p>}
       </>}
       <label><input type="checkbox" name="reminders" defaultChecked={reminders} />Due soon and overdue reminders</label>
-      <p>Reminders appear here and, if enabled, by email. You’ll get one at 09:00 the day before the deadline
-        and one at 09:00 the day after if the task is still overdue.</p>
+      <p>Get a reminder at 09:00 the day before a deadline and the day after if the task is overdue.
+        Reminders appear here and, if enabled, by email.</p>
       <p>Time zone · <bdi>{inbox.timeZone}</bdi>{accounts && <> · <a href="/app/account">Change time zone</a></>}</p>
       <button type="submit" className="setup-button">Save preferences</button>
     </form>
@@ -44,7 +53,11 @@ function Preferences({ inbox, accounts, submit }: { inbox: TaskInbox; accounts: 
 
 function NotificationList({ repositoryId, inbox, submit }: { repositoryId: string; inbox: TaskInbox; submit: Submit }) {
   const { entries, timeZone, preferences, emailVerified } = inbox;
-  if (!entries.length) return <p className="notification-empty">No task notifications here.</p>;
+  if (!entries.length) return <div className="notification-empty">
+    <Bell {...icon} size={18} />
+    <strong>No task notifications here.</strong>
+    <p>Assignments and updates to your tasks will appear here.</p>
+  </div>;
   const dates = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone });
   return <ul className="notification-list" aria-label="Task notifications">
     {entries.map(entry => {
@@ -53,20 +66,21 @@ function NotificationList({ repositoryId, inbox, submit }: { repositoryId: strin
         (!reminder || preferences.reminders);
       const heading = "notification-" + entry.id;
       const description = heading + "-kind " + heading + "-title";
+      const Icon = eventIcons[entry.kind];
       return <li key={entry.id} data-unread={!entry.read} tabIndex={-1} id={heading}>
         <div className="notification-line">
-          <h2 id={heading + "-kind"}><span>{entry.read ? "Read" : "Unread"}</span>{taskLabels[entry.kind]}</h2>
+          <h2 id={heading + "-kind"}><Icon {...icon} />{taskLabels[entry.kind]}<span>{entry.read ? "Read" : "Unread"}</span></h2>
           <time dateTime={entry.createdAt} title={timeZone}>{dates.format(new Date(entry.createdAt))}</time>
         </div>
         {entry.title === null ? <p id={heading + "-title"}>This task is no longer available.</p>
           : <a id={heading + "-title"} className="notification-task" href={taskPath(repositoryId, entry.taskId)}><bdi>{entry.title}</bdi></a>}
         <div className="notification-line">
-          <small>{entry.mail === "unverified" && emailVerified ? "Address verified. Email awaiting retry." : delivery[entry.mail]}</small>
+          <small><Mail {...icon} />{entry.mail === "unverified" && emailVerified ? "Address verified. Email awaiting retry." : delivery[entry.mail]}</small>
           <div className="notification-actions">
             {retry && <button type="button" className="setup-button" aria-describedby={description}
               onClick={() => submit({ action: "retry", id: entry.id })}>Retry email</button>}
             {!entry.read && <button type="button" className="quiet-button" aria-describedby={description}
-              onClick={() => submit({ action: "read", id: entry.id })}>Mark as read</button>}
+              onClick={() => submit({ action: "read", id: entry.id })}><Check {...icon} />Mark as read</button>}
           </div>
         </div>
       </li>;
@@ -136,32 +150,38 @@ export function NotificationCentre({ repositoryId, initial, accounts, externalMa
   </>;
 
   return <>
-    <a className="back-link" href={`/app/repos/${repositoryId}`}><bdi>{inbox.repositoryName}</bdi></a>
+    <a className="back-link" href={`/app/repos/${repositoryId}`}><ArrowLeft {...icon} /><bdi>{inbox.repositoryName}</bdi></a>
     <h1 ref={title} tabIndex={-1}>Task notifications</h1>
-    <p className="notification-hint">{externalMail
-      ? "The email provider can accept a message before it reaches your inbox. Nutshell can’t confirm receipt."
-      : accounts ? "During private review, email goes only to the local mail viewer. No email leaves this machine."
-        : "Email delivery is unavailable on this installation."}</p>
     <fieldset disabled={!hydrated || pending}>
       <legend className="sr-only">Repository notifications</legend>
-      <Preferences inbox={inbox} accounts={accounts} submit={submit} />
-      <div className="notification-line notification-heading">
-        <strong role="status">{inbox.unread} unread</strong>
-        <div className="notification-actions">
-          <button type="button" className="quiet-button" onClick={() => void update()}>Refresh</button>
-          <button type="button" className="setup-button" disabled={inbox.unread === 0}
-            onClick={() => submit({ action: "read-all" })}>Mark all as read</button>
+      <div className="notification-layout">
+        <aside aria-label="Delivery settings">
+          <Preferences inbox={inbox} accounts={accounts} submit={submit} />
+          <p className="notification-hint"><Mail {...icon} />{externalMail
+            ? "The email provider can accept a message before it reaches your inbox. Nutshell can’t confirm receipt."
+            : accounts ? "During private review, email goes only to the local mail viewer. No email leaves this machine."
+              : "Email delivery is unavailable on this installation."}</p>
+        </aside>
+        <div className="notification-feed">
+          <div className="notification-line notification-heading">
+            <strong role="status">{inbox.unread} unread</strong>
+            <div className="notification-actions">
+              <button type="button" className="quiet-button" onClick={() => void update()}><RefreshCw {...icon} />Refresh</button>
+              <button type="button" className="setup-button" disabled={inbox.unread === 0}
+                onClick={() => submit({ action: "read-all" })}><CheckCheck {...icon} />Mark all as read</button>
+            </div>
+          </div>
+          {(pending || message) && <p role={message?.error ? "alert" : "status"}>{pending ? "Updating notifications…" : message?.text}</p>}
+          <NotificationList repositoryId={repositoryId} inbox={inbox} submit={submit} />
+          {(previous.length > 0 || inbox.next) && <nav aria-label="Notification pages" className="notification-line notification-paging">
+            <button type="button" className="setup-button" disabled={!previous.length}
+              onClick={() => void update({ page: previous.slice(0, -1) })}><ChevronLeft {...icon} />Newer notifications</button>
+            <span>Page {previous.length + 1}</span>
+            <button type="button" className="setup-button" disabled={!inbox.next}
+              onClick={() => inbox.next && void update({ page: [...previous, inbox.next] })}>Older notifications<ChevronRight {...icon} /></button>
+          </nav>}
         </div>
       </div>
-      {(pending || message) && <p role={message?.error ? "alert" : "status"}>{pending ? "Updating notifications…" : message?.text}</p>}
-      <NotificationList repositoryId={repositoryId} inbox={inbox} submit={submit} />
-      {(previous.length > 0 || inbox.next) && <nav aria-label="Notification pages" className="notification-line notification-paging">
-        <button type="button" className="setup-button" disabled={!previous.length}
-          onClick={() => void update({ page: previous.slice(0, -1) })}>Newer notifications</button>
-        <span>Page {previous.length + 1}</span>
-        <button type="button" className="setup-button" disabled={!inbox.next}
-          onClick={() => inbox.next && void update({ page: [...previous, inbox.next] })}>Older notifications</button>
-      </nav>}
     </fieldset>
   </>;
 }

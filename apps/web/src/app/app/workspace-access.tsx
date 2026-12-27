@@ -42,7 +42,7 @@ function failure(code: number, action: WorkspaceCommand["action"]) {
   return "Couldn’t confirm the change. Refresh the page and check access before trying again.";
 }
 
-function AccessPanel({ title, children }: { title: string; children: (review: Review) => ReactNode }) {
+function AccessPanel({ id, title, children }: { id?: string; title: string; children: (review: Review) => ReactNode }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const [change, review] = useState<Change | null>(null);
@@ -84,7 +84,7 @@ function AccessPanel({ title, children }: { title: string; children: (review: Re
 
   const content = children(review);
   if (!content && !message) return null;
-  return <section className="repository-setup workspace-access" aria-label={title}>
+  return <section className="repository-setup workspace-access" id={id} tabIndex={-1} aria-label={title}>
     <h2>{title}</h2>
     {pending ? <p role="status">Checking workspace access…</p> :
       message && <p ref={result} tabIndex={-1} role={message.error ? "alert" : "status"}>{message.text}</p>}
@@ -95,7 +95,8 @@ function AccessPanel({ title, children }: { title: string; children: (review: Re
       {change.role && <p><strong>{roles[change.role]}</strong> · {permissions[change.role]}</p>}
       <p>{actions[change.command.action][1]}</p>
       <div className="access-actions">
-        <button className="setup-button" disabled={pending} onClick={() => confirm(change)}>{actions[change.command.action][0]}</button>
+        <button className={["remove", "revoke", "decline"].includes(change.command.action) ? "setup-button destructive" : "setup-button"}
+          disabled={pending} onClick={() => confirm(change)}>{actions[change.command.action][0]}</button>
         <button className="quiet-button" onClick={() => dialog.current?.close()}>{change.command.action === "invite" ? "Edit invitation" : "Go back"}</button>
       </div>
     </dialog>}
@@ -176,7 +177,7 @@ function Member({ githubId, role, prepare, canTransfer }: { githubId: string; ro
       <button className="setup-button" disabled={role === selected}
         onClick={() => prepare({ action: "role", githubId, role: selected }, githubId, selected)}>Change role</button>
       {canTransfer && <button className="quiet-button" onClick={() => prepare({ action: "transfer", githubId }, githubId)}>Transfer ownership</button>}
-      <button className="quiet-button" onClick={() => prepare({ action: "remove", githubId }, githubId)}>Remove member</button>
+      <button className="quiet-button destructive" onClick={() => prepare({ action: "remove", githubId }, githubId)}>Remove member</button>
     </div>
   </div>;
 }
@@ -184,7 +185,7 @@ function Member({ githubId, role, prepare, canTransfer }: { githubId: string; ro
 export function WorkspacePeople({ access, admin, ...repository }: Repository & { access: WorkspaceAccess & Grant; admin: boolean }) {
   const { role, members, invites, transfer, githubId, sessionRef } = access;
   const owner = role === "owner";
-  return <AccessPanel key={[githubId, role, sessionRef].join(":")} title="Workspace access">{review => {
+  return <AccessPanel key={[githubId, role, sessionRef].join(":")} id="workspace-access" title="Workspace access">{review => {
     const prepare: Prepare = (command, githubId, role) => review({ ...repository, sessionRef, command, githubId, role });
     return <>
       <p>Your Nutshell role · <strong>{roles[role]}</strong> · GitHub user ID {githubId}</p>
@@ -204,7 +205,7 @@ export function WorkspacePeople({ access, admin, ...repository }: Repository & {
         {invites.length > 0 && <h3>Pending invitations</h3>}
         {invites.map(invite => <div key={invite.id} className="access-row">
           <div><strong>GitHub ID {invite.githubId} · {roles[invite.role]}</strong><Expiry at={invite.expiresAt} /></div>
-          <button className="quiet-button" onClick={() => prepare({ action: "revoke", id: invite.id }, invite.githubId, invite.role)}>
+          <button className="quiet-button destructive" onClick={() => prepare({ action: "revoke", id: invite.id }, invite.githubId, invite.role)}>
             Revoke invitation<span className="sr-only"> for GitHub user {invite.githubId}</span>
           </button>
         </div>)}

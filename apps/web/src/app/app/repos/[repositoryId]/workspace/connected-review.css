@@ -1,5 +1,5 @@
 .connected-proposal .workspace-proposal-summary > a {
-  color: var(--ns-text);
+  color: var(--ns-accent);
   text-underline-offset: 3px;
 }
 .connected-proposal .workspace-draft-actions { margin-inline-start: auto; }
@@ -29,7 +29,7 @@
   padding: 12px 18px;
 }
 .editor-review header { border-block-end: var(--ns-border-width) solid var(--ns-border-alt); }
-.editor-review h2 { margin: 0; font-size: 16px; }
+.editor-review h2 { margin: 0; font-size: 19px; color: var(--ns-headline); letter-spacing: -0.02em; }
 .editor-review h3 { margin: 10px 0 6px; font-size: var(--ns-font-size-ui); }
 .editor-review h4 { margin: 0 0 6px; font-size: var(--ns-font-size-ui-dense); color: var(--ns-muted); }
 .editor-review-content { overflow: auto; padding: 8px 18px 18px; min-block-size: 120px; }
@@ -62,10 +62,14 @@
   border-block-start: var(--ns-border-width) solid var(--ns-border-alt);
 }
 .editor-review label { display: flex; align-items: center; gap: 6px; min-block-size: 36px; cursor: pointer; }
-.editor-review input { inline-size: 16px; block-size: 16px; }
+.editor-review input { flex: none; inline-size: 16px; block-size: 16px; accent-color: var(--ns-accent); }
 .editor-review .workspace-draft-actions { margin-inline-start: auto; }
 .editor-review button:disabled, .connected-proposal button:disabled { color: var(--ns-muted); cursor: default; }
-.editor-review::backdrop { background: rgb(22 22 22 / 74%); }
+.editor-review::backdrop { background: rgb(32 32 43 / 46%); }
+@media (max-height: 480px) {
+  .editor-review[open] { display: block; }
+  .editor-review-content { overflow: visible; }
+}
 @media (pointer: coarse) {
   .editor-review label, .connected-proposal :is(a,summary) { display: flex; align-items: center; min-height: 44px; }
 }

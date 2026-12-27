@@ -1,6 +1,6 @@
 ---
 id: run-acceptance-evidence
-date: "2026-12-25"
+date: "2026-12-26"
 status: active
 tags: [verification, acceptance, evidence]
 ---
@@ -52,6 +52,10 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 
 | Area | Evidence class | Result |
 | --- | --- | --- |
+| Final interface | Local browser and build | Focused checks passed for repositories (22), workspace (45) and collaboration (30). ESLint, TypeScript, optimized build and controlled `verify-work` passed, including keyboard return from the compact explorer at 390 × 520. Ordinary Edge checked trusted HTTPS, both PNGs, guide and CLI links, heading focus and width at 320, 360, 600, 601, 900, 901 and 1440px. Locked inbox and setup pages passed at 360px. Impeccable found no failing patterns on landing and signup at 390px after spacing changes. Three advisories concerned CLI flags, a short last line and the graph illustration. Live consent and SMTP remain unverified. |
+| Unlink during invitation | Isolated PostgreSQL and full suite | The first run correctly refused an unlink for a GitHub-only test user. Added a credential to this fixture so the race exercises an eligible unlink. Kept every assertion. Rerunning the full suite under the verification lease passed 959 tests in 119 files. The two live-only view-reference checks skip their local-alpha parameter. |
+| Landing, accounts and branding | Component, PNG and browser checks | 71 entry, account, login and local mail checks passed. The optimized local build passed signup, protected mail, verification links, mobile return, password recovery and isolated backup restoration. The original PNG is unchanged. Both 192px and 64px exports have transparent and opaque pixels. |
+| Connected interface | Controlled GitHub, Firefox and installed CLI | `node scripts/review.ts verify-visual` passed membership and roles, agent proof, signed queue replay, private comparisons, Markdown review, assignment, 202 tasks, 51 notes, private conversations, rejoining, revocation and restored image hashes. Inspected desktop and 320px repository layouts, Product Map and History. No live provider authorization or deployment. |
 | Password workflows | Optimized local build, Firefox and PostgreSQL | 72 focused tests passed after the request policy correction. Firefox passed password signup, link verification, explicit login, password recovery, return on mobile and sign-out. Backup restoration required a password credential, no provider tokens and zero active sessions. A separate controlled GitHub run passed profile enrollment by link, password setup, fresh GitHub confirmation, invitations, removal, revoking a session and protecting the last sign-in method. Google consent and delivery to a real mailbox remain unverified. |
 | Password and provider integration | Isolated PostgreSQL and controlled providers | 131 tests in 16 suites passed against the verification database with migration 0030. Checked signup, password reset, explicit Google linking, GitHub proof isolation, signed-in email enrollment, mail templates and account settings. The Google callback used controlled provider responses. No real credentials or delivery. |
 | Account identity policy | Source review | Updated the account decision and checked the vault working tree. Migration 0030 adds independent Google and credential identity and user uniqueness constraints. Runtime verification follows separately. |

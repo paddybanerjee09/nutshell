@@ -2,9 +2,9 @@
   position: relative;
   inline-size: 100%;
   min-inline-size: 0;
-  block-size: clamp(260px, 54dvh, 520px);
+  block-size: 100%;
+  min-block-size: 300px;
   overflow: hidden;
-  border: var(--ns-border-width) solid var(--ns-border);
   background: var(--ns-canvas);
 }
 
@@ -18,6 +18,7 @@
 .workspace-graph-view .react-flow__edge .workspace-graph-edge {
   stroke: var(--ns-graph-edge);
   stroke-width: var(--ns-graph-edge-width);
+  stroke-opacity: 0.64;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
@@ -41,17 +42,23 @@
   inline-size: 100%;
   block-size: 100%;
   padding: 0;
-  border: var(--ns-border-width) solid var(--ns-border-alt);
+  border: var(--ns-border-width) solid var(--ns-field-border);
   border-radius: 50%;
-  background: var(--ns-selection);
+  background: var(--ns-canvas);
   color: var(--ns-text);
   transition: opacity 120ms ease, background-color 120ms ease;
   cursor: grab;
 }
 
 .workspace-graph-node:active { cursor: grabbing; }
-.workspace-graph-node svg { display: block; margin: auto; color: var(--ns-icon); }
-.workspace-graph-node[data-highlighted="true"] svg { color: var(--ns-icon-hover-active); }
+.workspace-graph-node svg { display: block; margin: auto; }
+.workspace-graph-node .lucide-image { color: var(--ns-accent); }
+.workspace-graph-node:is([data-highlighted="true"], :focus-visible) {
+  --ns-icon-hover-active: var(--ns-primary-cta-label);
+  --ns-icon: var(--ns-primary-cta-label);
+}
+.workspace-graph-node:is([data-highlighted="true"], :focus-visible) .lucide-image { color: var(--ns-primary-cta-label); }
+.workspace-graph-node[aria-pressed="true"] { outline: 2px solid var(--ns-accent); outline-offset: 3px; }
 
 .workspace-graph-node[data-highlighted="true"],
 .workspace-graph-node:focus-visible {
@@ -71,6 +78,8 @@
   overflow: hidden;
   translate: -50% 0;
   color: var(--ns-text);
+  padding-inline: 3px;
+  background: var(--ns-canvas);
   font: var(--ns-font-size-ui-dense)/1.35 var(--ns-font-ui);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -91,7 +100,18 @@
   padding: 2px;
   border: var(--ns-border-width) solid var(--ns-border-alt);
   border-radius: var(--ns-radius-dropdown);
-  background: var(--ns-chrome-alt);
+  background: var(--ns-canvas);
+}
+
+.workspace-graph-actions button:disabled { --ns-icon: var(--ns-field-border); }
+.workspace-graph-actions button:nth-child(2) { margin-inline-end: 6px; }
+
+@container (max-width: 600px) {
+  .workspace-graph-view { block-size: clamp(320px, 51dvh, 470px); }
+}
+
+@media (pointer: coarse) {
+  .workspace-graph-actions .workspace-icon-button { min-block-size: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

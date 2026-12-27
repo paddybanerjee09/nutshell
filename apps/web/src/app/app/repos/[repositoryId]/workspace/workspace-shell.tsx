@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, DragEvent, KeyboardEvent, ReactNode } from "react";
-import { ArrowLeft, Box, Boxes, ChevronRight, FilePlus, FileText, FolderClosed, FolderTree, History, ListTodo, Network, NotebookText, PanelRight, Search, X } from "lucide-react";
+import { ArrowLeft, Box, Boxes, ChevronRight, FilePlus, FileText, FolderClosed, FolderTree, GitBranch, History, ListTodo, Network, NotebookText, PanelLeft, PanelRight, Search, X } from "lucide-react";
+import { BrandArtwork } from "../../../../brand";
 import {
   canSplitPane,
   createWorkspaceLayout,
@@ -19,7 +20,7 @@ import {
   workspaceLayoutReducer,
 } from "./layout-state";
 import type { DockModule, DockSide, LayoutNode, PaneNode, SplitDirection, WorkspaceLayoutAction, WorkspaceSize } from "./layout-state";
-import { CommandPalette, IconButton, PaneMenu, ResizeHandle } from "./pane-controls";
+import { CommandPalette, FindButton, IconButton, PaneMenu, ResizeHandle } from "./pane-controls";
 import type { WorkspaceCommand } from "./pane-controls";
 import { documentModeLabels, WorkspaceContent, WorkspaceDetails, WorkspaceStatus } from "./workspace-content";
 import type { DocumentMode } from "./workspace-content";
@@ -289,12 +290,15 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
   }
 
   function focusPane(paneId?: string, panel = false) {
+    // A palette command can start in the compact explorer, where the center is inert.
+    setDrawer(null);
     requestAnimationFrame(() => {
       const pane = paneId ? document.getElementById(viewId("pane", paneId))
         : center.current?.querySelector<HTMLElement>('[data-focused="true"]');
       const target = (!panel && pane?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')) ||
         pane?.querySelector<HTMLElement>('[role="tabpanel"]');
       target?.focus({ preventScroll: true });
+      if (target?.role === "tab") target.parentElement?.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
   }
 
@@ -305,7 +309,6 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
       return;
     }
     dispatch({ type: "open-tab", tabId: id, paneId });
-    setDrawer(null);
     focusPane(paneId);
   }
 
@@ -543,10 +546,11 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
               onOpenHistory={(entityId, changeId) => openEntityHistory(node.id, entityId, changeId)}
               active={node.id === activePane.id} onOpen={(id) => openItem(id, node.id)} /> : <WorkspaceContent
             item={item}
+            onFind={openPalette}
             items={data.items}
             mode={view && view.itemId === item?.id ? view.mode : undefined}
             indexedRevision={data.revision}
-              currentSnapshot={data.status === "current"}
+            currentSnapshot={data.status === "current"}
             onModeChange={(mode) => { if (item) setDocumentMode(node.id, item.id, mode); }}
             onOpen={(id) => openItem(id, node.id)}
             onOpenHistory={hasHistory ? (entityId, changeId) => openEntityHistory(node.id, entityId, changeId) : undefined}
@@ -607,7 +611,7 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
         style={{ "--workspace-sidebar-size": dock.width + "px" } as CSSProperties}
       >
         <div className="workspace-sidebar-header">
-          <span>{data.repositoryName}</span>
+          <span title={data.repositoryName}><GitBranch aria-hidden="true" />{data.repositoryName}</span>
           <IconButton icon={X} id={viewId("close-dock", side)} label={"Close " + side + " sidebar"} onClick={() => closeDock(side)} />
         </div>
         {dock.modules.map((module) => (
@@ -615,7 +619,7 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
             <header className="workspace-dock-header">
               <h2 id={viewId("dock-module", module)} tabIndex={-1}>{moduleLabels[module]}</h2>
               <IconButton
-                icon={opposite === "left" ? ArrowLeft : PanelRight}
+                icon={opposite === "left" ? PanelLeft : PanelRight}
                 label={"Move " + moduleLabels[module] + " to " + opposite + " sidebar"}
                 onClick={() => moveModule(module, opposite)}
               />
@@ -623,6 +627,7 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
             <div className="workspace-dock-content">
               {module === "details" ? <WorkspaceDetails data={data} item={activeItem} items={data.items} onOpen={openItem} /> : (
                 <nav className="workspace-tree" aria-label="Repository explorer">
+                  <FindButton onFind={openPalette} />
                   {drafts?.editor && drafts.listUnavailable && <p role="alert">Private draft list unavailable. Reopen this workspace to retry.</p>}
                   {canCreateNote && <button type="button" className="workspace-tree-item" onClick={() => openItem(newNoteTab.id)}>
                     <FilePlus size={16} strokeWidth={1.5} aria-hidden="true" /><span>{newNoteTab.title}</span>
@@ -686,10 +691,9 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
         }
       }}>
         <nav className="workspace-ribbon" aria-label="Workspace controls">
-          <span className="workspace-ribbon-item" data-tooltip="Repository settings">
-            <a className="workspace-icon-button" href={data.repositoryHref} aria-label="Repository settings">
-              <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
-            </a>
+          <BrandArtwork className="workspace-mark" />
+          <span className="workspace-ribbon-item" data-tooltip="Command palette">
+            <IconButton icon={Search} id={viewId("ribbon", "palette")} label="Command palette" aria-keyshortcuts="Control+P Meta+P" onClick={openPalette} />
           </span>
           {(["explorer", "details"] as const).map((module) => (
             <span className="workspace-ribbon-item" data-tooltip={moduleLabels[module]} key={module}>
@@ -700,14 +704,17 @@ function WorkspaceShellLayout({ data, initialHistory, initialTask }: WorkspaceSh
               />
             </span>
           ))}
+          <span className="workspace-ribbon-divider" aria-hidden="true" />
           {availableTabs.filter((tab) => tab.kind !== "new-note").map((tab) => (
             <span className="workspace-ribbon-item" data-tooltip={tab.title} key={tab.id}>
               <IconButton icon={tab.icon} label={tab.title} aria-pressed={activePane.activeTabId === tab.id}
                 onClick={() => openItem(tab.id)} />
             </span>
           ))}
-          <span className="workspace-ribbon-item" data-tooltip="Command palette">
-            <IconButton icon={Search} id={viewId("ribbon", "palette")} label="Command palette" aria-keyshortcuts="Control+P Meta+P" onClick={openPalette} />
+          <span className="workspace-ribbon-item workspace-ribbon-return" data-tooltip="Repository settings">
+            <a className="workspace-icon-button" href={data.repositoryHref} aria-label="Repository settings">
+              <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+            </a>
           </span>
         </nav>
         {renderDock("left")}
