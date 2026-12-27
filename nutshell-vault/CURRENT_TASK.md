@@ -4,13 +4,13 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: provider-onboarding
-task_state: in_progress
-task_revision: 266
+task_state: ready_for_review
+task_revision: 268
 repository_id: 1467144605
 branch: feature/provider-onboarding
 base_branch: main
-pr_number: null
-pr_url: null
+pr_number: 54
+pr_url: https://github.com/paddybanerjee09/nutshell/pull/54
 last_verified_head: null
 lead_agent: Codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
@@ -28,7 +28,7 @@ Lead owns setup handling, activation, integration and documentation. Delegates m
 
 ## Consequences
 
-Source access and branch preflight passed. Open the feature PR, verify changes locally and record the tested head. Keep the app undeployed.
+PR #54 adds protected Google client setup alongside GitHub and SMTP. All 70 focused tests passed. Trusted Edge HTTPS and synthetic Edge and Firefox journeys passed. Provider selection, live authorization and real inbox delivery await owner action. Verify the final PR head and trusted checks before merging. After confirmation perform the guarded cleanup. No deployment.
 
 ## Affected files
 
