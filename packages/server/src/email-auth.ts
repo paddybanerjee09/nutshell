@@ -4,6 +4,7 @@ import { z } from "zod";
 import { matchesAccountSession } from "./account-controls.ts";
 import { isConfiguredSecret } from "./github-app-settings.ts";
 import { clearIdentityCookie } from "./github-identity-flow.ts";
+import type { Enrollment } from "./hosted-policy.ts";
 
 const basePath = "/api/auth";
 const verified = "/login?verified=1";
@@ -27,7 +28,17 @@ type Settings = {
   authSecret: string;
   google?: { clientId: string; clientSecret: string };
   smtp?: { recipients: readonly string[] };
+  enrollment?: Enrollment;
 };
+
+function allowNewEmailAccount(config: Settings, value: string | undefined) {
+  if (!value || !email.safeParse(value).success) return false;
+  const listed = config.smtp?.recipients.includes(value.toLowerCase());
+  if (!config.enrollment) return !config.smtp || listed;
+  return !!config.smtp && (config.enrollment.mode === "public" || (config.enrollment.mode === "invited" && listed));
+}
+
+const verificationKey = (token: string) => "nutshell:verify-email:" + token;
 
 function denied(status: number, code = "UNAVAILABLE") {
   return { response: Response.json({ code }, { status, headers: privateHeaders }) };
@@ -67,13 +78,18 @@ function emailBoundary(config: Settings, github: boolean): BetterAuthPlugin {
     ["/reset-password", z.strictObject({ token, newPassword: password })],
     ["/sign-out", z.strictObject({})],
   ]);
+  const mailDisabled = config.enrollment && !config.smtp;
+  if (mailDisabled) {
+    inputs.clear();
+    inputs.set("/sign-out", z.strictObject({}));
+  }
   if (config.google) {
     inputs.set("/sign-in/social", google);
     inputs.set("/link-social", google);
   }
   return {
     id: "nutshell-email-boundary",
-    async onRequest(request) {
+    async onRequest(request, ctx) {
       const url = new URL(request.url);
       if (url.origin !== origin) return denied(403);
       if (!url.pathname.startsWith(basePath + "/")) return denied(404);
@@ -81,10 +97,15 @@ function emailBoundary(config: Settings, github: boolean): BetterAuthPlugin {
       const source = request.headers.get("origin");
       if (request.method === "GET") {
         if (path === "/get-session" && !url.search) return source && source !== origin ? denied(403) : undefined;
+        if (mailDisabled) return denied(404);
         if (path === "/callback/google" && config.google) return;
         const params = url.searchParams;
-        if (path === "/verify-email" && params.size === 2 && params.get("callbackURL") === origin + verified &&
-          params.get("token")) return;
+        const signed = params.get("token");
+        if (path === "/verify-email" && params.size === 2 && params.get("callbackURL") === origin + verified && signed) {
+          if (config.enrollment && (signed.length > 2048 ||
+            !await ctx.internalAdapter.consumeVerificationValue(verificationKey(signed)))) return redirect(origin, invalidLink);
+          return;
+        }
         if (/^\/reset-password\/[a-zA-Z0-9_-]{16,512}$/u.test(path) && params.size === 1 &&
           params.get("callbackURL") === origin + reset) return;
         if (path === "/verify-email" || path.startsWith("/reset-password/")) return redirect(origin, invalidLink);
@@ -106,8 +127,8 @@ function emailBoundary(config: Settings, github: boolean): BetterAuthPlugin {
       const data = parsed.data as Record<string, unknown>;
       // In private SMTP review an out-of-scope address can never receive its
       // verification link. Avoid creating a stranded account or echoing the list.
-      if (path === "/sign-up/email" && config.smtp && (typeof data.email !== "string" ||
-          !config.smtp.recipients.includes(data.email.toLowerCase()))) return denied(403);
+      if (path === "/sign-up/email" && (config.enrollment?.mode === "closed" ||
+          (!config.enrollment && config.smtp && !allowNewEmailAccount(config, String(data.email))))) return denied(403);
       if (path === "/sign-up/email" || path === "/send-verification-email") data.callbackURL = origin + verified;
       if (path === "/request-password-reset") data.redirectTo = origin + reset;
       if (schema === google) {
@@ -135,6 +156,7 @@ function emailBoundary(config: Settings, github: boolean): BetterAuthPlugin {
       for (const cookie of result.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
       if (result.status === 302 || result.status === 303) return finishRedirect(origin, result.headers.get("location"), headers);
       const body = await result.json().catch(() => null);
+      if (!result.ok && body?.code === "INELIGIBLE_VERIFICATION") return redirect(origin, invalidLink);
       if (!result.ok) return denied(result.status, publicErrors.has(body?.code) ? body.code : "UNAVAILABLE");
       if (github && result.headers.get("x-nutshell-identity") === "1") {
         const status = z.enum(["ready", "conflict", "cancelled", "unavailable"]).catch("unavailable").parse(body?.status);
@@ -175,6 +197,17 @@ export function createEmailAuthOptions(config: Settings, options: {
   if (!url || url.protocol !== "https:" || url.origin !== config.origin) throw new Error("Account sign-in requires an HTTPS origin.");
   if (!isConfiguredSecret(config.authSecret, 32)) throw new Error("Set a valid BETTER_AUTH_SECRET.");
   const { origin } = url;
+  // A signed verification JWT alone can be replayed until it expires. Bind it to
+  // a one-use hashed DB entry, separate from Better Auth's reset and OAuth keys.
+  const boundary = emailBoundary(config, !!options.identity);
+  let adapter: Parameters<NonNullable<BetterAuthPlugin["init"]>>[0]["internalAdapter"];
+  boundary.init = ctx => { adapter = ctx.internalAdapter; };
+  async function deliver(address: string, purpose: "verify" | "reset", link: string) {
+    if (!config.enrollment) return options.sendLink(address, purpose, link);
+    // A mailbox, transport error or exhausted quota must not change the public
+    // response or expose SMTP latency. A user can request another link.
+    void options.sendLink(address, purpose, link).catch(() => console.error("Hosted account mail unavailable."));
+  }
   return {
     database: options.database, baseURL: origin, basePath, secret: config.authSecret, trustedOrigins: [origin],
     logger: { disabled: true }, onAPIError: { errorURL: origin + googleError },
@@ -183,15 +216,26 @@ export function createEmailAuthOptions(config: Settings, options: {
       ipAddress: { ipAddressHeaders: [] },
     },
     emailAndPassword: {
-      enabled: true, requireEmailVerification: true, autoSignIn: false, minPasswordLength, maxPasswordLength,
+      enabled: !config.enrollment || !!config.smtp, requireEmailVerification: true, autoSignIn: false, minPasswordLength, maxPasswordLength,
       resetPasswordTokenExpiresIn: 1800, revokeSessionsOnPasswordReset: true,
       async sendResetPassword({ user, url }) {
-        if (user.emailVerified && email.safeParse(user.email).success) await options.sendLink(user.email, "reset", url);
+        if (user.emailVerified && email.safeParse(user.email).success) await deliver(user.email, "reset", url);
       },
     },
     emailVerification: {
       sendOnSignUp: true, sendOnSignIn: false, expiresIn: 3600, autoSignInAfterVerification: false,
-      async sendVerificationEmail({ user, url }) { await options.sendLink(user.email, "verify", url); },
+      async sendVerificationEmail({ user, url, token }) {
+        if (!allowNewEmailAccount(config, user.email)) return;
+        if (config.enrollment) await adapter.createVerificationValue({
+          identifier: verificationKey(token), value: user.id, expiresAt: new Date(Date.now() + 3600_000),
+        });
+        await deliver(user.email, "verify", url);
+      },
+      async beforeEmailVerification(user) {
+        if (!allowNewEmailAccount(config, user.email)) {
+          throw new APIError("FORBIDDEN", { code: "INELIGIBLE_VERIFICATION", message: "Verification unavailable." });
+        }
+      },
     },
     socialProviders: config.google ? { google: {
       clientId: config.google.clientId, clientSecret: config.google.clientSecret, prompt: "select_account",
@@ -199,6 +243,9 @@ export function createEmailAuthOptions(config: Settings, options: {
     } } : {},
     user: {
       validateUserInfo({ user, source }) {
+        // Called immediately before both password and OAuth user creation.
+        // Existing verified identities may still sign in or explicitly link.
+        if (source.action === "create-user" && !allowNewEmailAccount(config, user.email)) return { error: "invalid_identity" };
         if (source.method === "oauth" && (source.oauth?.providerId !== "google" ||
           !user.emailVerified || !email.safeParse(user.email).success)) return { error: "invalid_identity" };
       },
@@ -216,6 +263,6 @@ export function createEmailAuthOptions(config: Settings, options: {
       "/request-password-reset": { window: 60, max: 4 }, "/send-verification-email": { window: 60, max: 4 },
       "/reset-password": { window: 60, max: 8 }, "/link-social": { window: 60, max: 6 },
     } },
-    plugins: [emailBoundary(config, !!options.identity), ...(options.identity ? [options.identity] : [])],
+    plugins: [boundary, ...(options.identity ? [options.identity] : [])],
   };
 }

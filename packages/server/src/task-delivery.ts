@@ -1,5 +1,6 @@
 import { and, asc, eq, isNotNull, lte, ne, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { MailDeferred } from "./mail-budget.ts";
 import { getTaskDeliveryRuntime, type RepositoryTransaction } from "./runtime.ts";
 import { account, accountPreferences, githubRepositoryAssociation, installation, membership, repository,
   taskNotification as alert, taskNotificationPreferences as preference, teamTask, user } from "./schema.ts";
@@ -88,9 +89,9 @@ export async function deliverNext(db: NodePgDatabase, verify: Verify, send?: Sen
         .where(eq(alert.id, locked.id));
       return true;
     };
-    const retry = () => {
+    const retry = (wait = 0) => {
       const delay = delays[locked.attempts];
-      return delay === undefined ? finish("failed", delays.length + 1) : finish("queued", locked.attempts + 1, delay);
+      return delay === undefined ? finish("failed", delays.length + 1) : finish("queued", locked.attempts + 1, Math.max(delay, wait));
     };
     if (!local || access.status === "denied") return finish("cancelled");
     const [prefs] = await tx.select().from(preference).where(and(eq(preference.repositoryId, job.repositoryId),
@@ -107,7 +108,7 @@ export async function deliverNext(db: NodePgDatabase, verify: Verify, send?: Sen
     try {
       const outcome = await send({ id: job.id, kind: job.kind, email: person.email, taskId: job.taskId, repositoryId: String(job.repositoryId) });
       return finish(outcome === "accepted" ? "accepted" : "captured", locked.attempts + 1);
-    } catch { return retry(); }
+    } catch (error) { return retry(error instanceof MailDeferred ? error.seconds : 0); }
   });
 }
 
@@ -120,6 +121,6 @@ export function createTaskProcessor() {
       scanAt = Date.now() + 60_000;
       if (await enqueueDue(db) === 100) scanAt = 0;
     }
-    return deliverNext(db, verify, mail && (input => sendTaskMail(mail, input)), signal);
+    return deliverNext(db, verify, mail && (input => sendTaskMail(mail, input, db)), signal);
   };
 }

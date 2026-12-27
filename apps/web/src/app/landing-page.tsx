@@ -86,7 +86,8 @@ function FeatureLinks() {
   </nav>;
 }
 
-export function LandingPage({ email, github }: { email: boolean; github: boolean }) {
+export function LandingPage({ email, github, enrollment }: { email: boolean; github: boolean; enrollment?: "closed" | "invited" | "public" }) {
+  const canSignUp = email && enrollment !== "closed";
   return (
     <main className="landing" id="content" tabIndex={-1}>
       <div className="landing-hero">
@@ -94,7 +95,7 @@ export function LandingPage({ email, github }: { email: boolean; github: boolean
           <h1><span>Your codebase.</span>{" "}<span>In a Nutshell.</span></h1>
           <p>See how your GitHub project fits together. Follow a feature from the notes behind it to the code and screenshots that show what changed.</p>
           <div className="hero-actions">
-            <a className="primary-cta" href={email ? "/login?intent=signup" : "/login"}>Get started<ArrowRight aria-hidden size={18} strokeWidth={1.5} /></a>
+            <a className="primary-cta" href={canSignUp ? "/login?intent=signup" : "/login"}>Get started<ArrowRight aria-hidden size={18} strokeWidth={1.5} /></a>
             <a href="#workspace">How it works</a>
           </div>
         </div>
@@ -118,7 +119,7 @@ export function LandingPage({ email, github }: { email: boolean; github: boolean
           <p>Nutshell gives developers, designers and project leads a shared record of how their software works. Your team and its coding agents keep that record in Git, where you can review updates alongside the code.</p>
           <p>When you inherit a feature, start with its name. Read the decisions your teammates made, compare earlier versions and ask a question in the same workspace.</p>
           {email && !github && <p>This installation supports email accounts. GitHub connections are currently off.</p>}
-          {email && <a href="/login?intent=signup">Sign up with email<ArrowRight aria-hidden size={16} strokeWidth={1.5} /></a>}
+          {canSignUp && <a href="/login?intent=signup">Sign up with email<ArrowRight aria-hidden size={16} strokeWidth={1.5} /></a>}
         </div>
       </section>
       <footer className="landing-footer">

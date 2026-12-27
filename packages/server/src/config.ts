@@ -1,6 +1,7 @@
 import { X509Certificate } from "node:crypto";
 import { z } from "zod";
 import { isConfiguredSecret, readGitHubAppSettings, type GitHubAppSettings } from "./github-app-settings.ts";
+import { readEnrollment, type Enrollment } from "./hosted-policy.ts";
 import { readSmtpSettings, type SmtpSettings } from "./smtp.ts";
 
 const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -35,6 +36,7 @@ export type ReviewMail = { origin: string; captureKey: string; ca: string };
 export type LiveConfig = CommonConfig & {
   mode: "live";
   deployment: Deployment;
+  enrollment?: Enrollment;
   google?: { clientId: string; clientSecret: string };
 } & ({ githubApp: GitHubAppSettings; smtp?: SmtpSettings; reviewMail?: never }
   | { githubApp?: GitHubAppSettings; reviewMail: ReviewMail; smtp?: never });
@@ -220,11 +222,12 @@ export function loadConfig(env: Env = process.env): RuntimeConfig {
   const deployment = readDeployment(env);
   if (mode === "local-alpha") return localConfig(env, deployment);
   const config = liveConfig(env, deployment);
+  if (deployment === "hosted") config.enrollment = readEnrollment(env);
   if (env.NUTSHELL_HOSTED_MAIL !== undefined) {
     if (deployment !== "hosted" || env.NUTSHELL_HOSTED_MAIL !== "1" || !config.githubApp) {
       throw new Error("Hosted mail requires explicit hosted GitHub configuration.");
     }
-    config.smtp = readSmtpSettings(env);
+    config.smtp = readSmtpSettings(env, config.enrollment?.mode);
   }
   if (env.GOOGLE_CLIENT_ID !== undefined || env.GOOGLE_CLIENT_SECRET !== undefined) {
     const google = readGoogleSettings(env);

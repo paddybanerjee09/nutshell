@@ -193,6 +193,8 @@ Windows CLI evidence tests passed 3/3 including exact origin and loopback-only c
 
 Worker health tests passed 8/8, including startup before either queue advances. The first hosted rehearsal migrated an empty disposable PostgreSQL 18 cluster twice and restored a binary probe and migration count into another empty database. No VM or external storage participated.
 
+The scoped `node scripts/verify-hosted.ts` run passed 208 tests in 16 files. Real disposable PostgreSQL and controlled providers covered enrollment, one-use links, 51 hosted addresses, quota deferral, task delivery, webhook signatures, replay, removals, private messages and evidence. No real provider participated.
+
 ## Consequences
 
 A note's active status means the ledger is current, not that any gate passed. Synthetic review is not human review. Do not infer a PR merge or deployment from tests. Do not embed the final SHA of the commit containing this ledger.

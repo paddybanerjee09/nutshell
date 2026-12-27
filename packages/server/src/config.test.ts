@@ -15,7 +15,7 @@ const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const liveEnv = {
   NUTSHELL_MODE: "live",
   NUTSHELL_DEPLOYMENT: "hosted",
-  NUTSHELL_ORIGIN: "https://nutshell.example.test",
+  NUTSHELL_ORIGIN: "https://nutshelldev.com",
   DATABASE_URL: "postgresql://fixture@database.example.test/configured_nutshell?sslmode=verify-full",
   BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET,
   GITHUB_APP_ID: "4785",
@@ -103,7 +103,7 @@ describe("configured GitHub App runtime", () => {
   it("accepts explicit HTTPS and named PostgreSQL settings without alpha-only data", () => {
     expect(loadConfig({ ...liveEnv, TEST_DATABASE_URL: env.TEST_DATABASE_URL, NUTSHELL_WEBHOOK_SECRET: "unused" })).toEqual({
       mode: "live", deployment: "hosted", origin: liveEnv.NUTSHELL_ORIGIN, databaseUrl: liveEnv.DATABASE_URL,
-      authSecret: liveEnv.BETTER_AUTH_SECRET,
+      authSecret: liveEnv.BETTER_AUTH_SECRET, enrollment: { mode: "closed" },
       githubApp: {
         appId: liveEnv.GITHUB_APP_ID, clientId: liveEnv.GITHUB_APP_CLIENT_ID, clientSecret: liveEnv.GITHUB_APP_CLIENT_SECRET,
         privateKey: liveEnv.GITHUB_APP_PRIVATE_KEY.trim(), webhookSecret: liveEnv.GITHUB_APP_WEBHOOK_SECRET,
@@ -111,6 +111,22 @@ describe("configured GitHub App runtime", () => {
     });
     expect(loadConfig({ ...liveEnv, NUTSHELL_DEPLOYMENT: "local", NUTSHELL_VERIFY: "0" })).toMatchObject({ mode: "live", deployment: "local" });
     expect(loadLocalConfig(env).mode).toBe("local-alpha");
+  });
+
+  it("defaults hosted enrollment to closed and rejects malformed policies and noncanonical origins", () => {
+    const operator = { ...liveEnv, NUTSHELL_OWNER_GITHUB_ID: "102" };
+    expect(loadConfig(operator)).toMatchObject({ enrollment: { mode: "closed", ownerGitHubId: "102" } });
+    expect(loadConfig({ ...operator, NUTSHELL_ENROLLMENT: "public" })).toMatchObject({ enrollment: { mode: "public" } });
+    for (const NUTSHELL_OWNER_GITHUB_ID of ["", "0", "102 ", "0102", "owner", "9007199254740992"]) {
+      expect(() => loadConfig({ ...operator, NUTSHELL_OWNER_GITHUB_ID })).toThrow(/NUTSHELL_OWNER_GITHUB_ID/u);
+    }
+    for (const NUTSHELL_ENROLLMENT of ["", "true", "PUBLIC", "invited"]) {
+      expect(() => loadConfig({ ...operator, NUTSHELL_ENROLLMENT })).toThrow(/enrollment/i);
+    }
+    for (const NUTSHELL_ORIGIN of ["https://www.nutshelldev.com", "https://nutshelldev.com/", "https://nutshelldev.com:443",
+      "https://nutshelldev.com.example", "https://127.0.0.1:3443"]) {
+      expect(() => loadConfig({ ...operator, NUTSHELL_ORIGIN })).toThrow(/canonical/u);
+    }
   });
 
   it("requires every App credential independently of fixture or source credentials", () => {

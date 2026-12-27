@@ -13,7 +13,8 @@ import HomePage from "./page";
 type Repository = { id: string; name: string; description: string; role?: string };
 const { loadConfig, listRepositories, readRepository, readGitHubWorkspace, fixtureOnboarding, fixtureSnapshot, session,
   getIdentityPreview, getIdentityStatus, listWorkspaceInvites, getWorkspaceAccess } = vi.hoisted(() => ({
-  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; reviewMail?: object; smtp?: object; githubApp?: object; google?: object }>(),
+  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; reviewMail?: object; smtp?: object; githubApp?: object; google?: object;
+    enrollment?: { mode: "closed" | "invited" | "public"; ownerGitHubId?: string } }>(),
   listRepositories: vi.fn<() => Promise<Repository[] | null>>(),
   readRepository: vi.fn<() => Promise<Repository | null>>(),
   readGitHubWorkspace: vi.fn(),
@@ -128,6 +129,30 @@ describe("mode-specific entry surfaces", () => {
     const unavailable = renderToStaticMarkup(await LoginPage({ searchParams }));
     expect(unavailable).toContain("Sign-in is unavailable.");
     expect(unavailable).not.toMatch(/private configuration error|Local fixture identities|Continue with GitHub/u);
+  });
+
+  it("keeps closed sign-in and recovery available, and only exposes the enrollment mode", async () => {
+    const enrollment = { mode: "closed", ownerGitHubId: "76355431" } as const;
+    loadConfig.mockReturnValue({ ...linkedExternal, enrollment });
+    const signup = { searchParams: Promise.resolve({ intent: "signup" }) };
+    const closed = renderToStaticMarkup(await LoginPage(signup));
+    expect(closed).toContain("New registrations are closed");
+    expect(closed).toContain("Continue with GitHub");
+    expect(closed).toContain("Forgot password?");
+    expect(closed).not.toMatch(/Create account|76355431|private-smtp|allow@example.test/u);
+    expect(JSON.stringify(accountEntry())).not.toMatch(/76355431|private-smtp|allow@example.test/u);
+    expect(renderToStaticMarkup(await HomePage())).not.toContain("intent=signup");
+    loadConfig.mockReturnValue({ ...linkedExternal, enrollment: { mode: "invited" } });
+    const invited = renderToStaticMarkup(await LoginPage(signup));
+    expect(invited).toContain("Use the email address you were invited with");
+    expect(invited).not.toContain("Continue with GitHub");
+    loadConfig.mockReturnValue({ ...linkedExternal, enrollment: { mode: "public" } });
+    const open = renderToStaticMarkup(await LoginPage(signup));
+    expect(open).toContain("Create account");
+    expect(open).toContain("Continue with GitHub");
+    loadConfig.mockReturnValue({ mode: "live", githubApp: {}, enrollment });
+    getIdentityPreview.mockResolvedValueOnce({ email: null, login: "river", githubId: "101", confirmation: "test-proof", linked: false });
+    expect(renderToStaticMarkup(await ConfirmPage())).toContain("Only existing accounts and the designated operator");
   });
 
   it("separates new and returning email entry without exposing personas or disconnected providers", async () => {

@@ -4,6 +4,7 @@ import { and, eq, gt, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { validGitHubAppToken } from "./github-app-auth.ts";
 import type { ConfirmedGitHubIdentity } from "./github-identity-flow.ts";
+import { allowNewGitHubAccount, type Enrollment } from "./hosted-policy.ts";
 import { account, session, user } from "./schema.ts";
 
 type Actor = { userId: string; sessionId: string };
@@ -11,7 +12,7 @@ type Confirmation = { status: "ready"; userId: string; accountRowId: string } | 
 class BindingConflict extends Error {}
 
 export async function confirmGitHubIdentity(db: NodePgDatabase, actor: Actor | null, identity: ConfirmedGitHubIdentity,
-  key: Parameters<typeof symmetricEncrypt>[0]["key"]): Promise<Confirmation> {
+  key: Parameters<typeof symmetricEncrypt>[0]["key"], enrollment?: Enrollment): Promise<Confirmation> {
   try {
     const { githubId, login, tokens } = identity;
     if (actor !== null && (!actor.userId || !actor.sessionId) ||
@@ -59,6 +60,7 @@ export async function confirmGitHubIdentity(db: NodePgDatabase, actor: Actor | n
         }
         if (known || !actor || !owner.verified) return { status: "unavailable" };
       } else {
+        if (!allowNewGitHubAccount(enrollment, githubId)) return { status: "unavailable" };
         // A GitHub handle and email are never account lookup keys, even on first sign-in.
         const [created] = await tx.insert(user).values({
           id: userId, email: "github-" + githubId + "@github.nutshell.invalid", emailVerified: false, name: login,

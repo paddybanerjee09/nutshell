@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { z } from "zod";
 import { sendSmtp, type SmtpSettings } from "./smtp.ts";
 import { endpoint, keyPattern, maxBytes, postReviewCapture, taskCapture, timeout, type MailEndpoint } from "./task-mail.ts";
@@ -21,10 +22,14 @@ const captureMessage = z.union([message.refine(value => new URL(value.url).origi
 
 export async function sendAccountLink(
   config: (MailEndpoint & { ca: string }) | SmtpSettings, email: string, purpose: Message["purpose"], url: string, origin: string,
+  db?: NodePgDatabase,
 ): Promise<void> {
   const payload = message.safeParse({ email, purpose, url });
   if (!payload.success || new URL(url).origin !== origin) throw new Error("Invalid account link.");
-  if ("recipients" in config) return sendSmtp(config, { email, ...renderLink(payload.data) });
+  if ("recipients" in config) {
+    if (config.hosted && config.hosted.origin !== origin) throw new Error("Invalid account link.");
+    return sendSmtp(config, { email, ...renderLink(payload.data) }, purpose, db);
+  }
   await postReviewCapture(config, JSON.stringify(payload.data));
 }
 

@@ -17,6 +17,7 @@ export function accountEntry() {
     const config = loadConfig();
     const email = emailEnabled(config);
     return {
+      ...(config.mode === "live" && config.enrollment && { enrollment: config.enrollment.mode }),
       email,
       google: config.mode === "live" && Boolean(config.google),
       externalMail: config.mode === "live" && Boolean(config.smtp),
