@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { compatible, schemaFor, transition } from "./release.mjs";
+import { changeEnrollment, compatible, schemaFor, transition } from "./release.mjs";
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 
@@ -43,6 +43,24 @@ it("blocks mismatched journals, downgrades and rollback across schemas before st
   await expect(transition({ ...op, installed: () => ["one","two","three"] })).rejects.toThrow("schema");
   expect(events).toEqual([]);
   expect(schemaFor(".").at(-1)).toMatch(/^\d+:[a-f0-9]{64}$/u);
+});
+
+it("refuses enrollment changes from a stale kit or after a committed migration leaves old code inactive", async () => {
+  const { op, events } = scenario();
+  const host = (...args) => events.push(args.join(" "));
+  await expect(changeEnrollment("public", { ...op, host })).rejects.toThrow("active revision");
+  const active = { ...op, host, target: op.old };
+  op.migrate();
+  await expect(changeEnrollment("invited", active)).rejects.toThrow("Schema mismatch");
+  expect(events).toEqual(["migrate"]);
+});
+
+it("applies a valid enrollment policy only to a matching release and checks it before restarting", async () => {
+  const { op, events } = scenario();
+  const active = { ...op, target: op.old, host: (...args) => events.push(args.join(" ")) };
+  await expect(changeEnrollment("invalid", active)).rejects.toThrow("Invalid enrollment");
+  await changeEnrollment("closed", active);
+  expect(events).toEqual(["stop", "enrollment closed", "check old", "start old"]);
 });
 
 it("can return to a same-schema release after a failed health check", async () => {

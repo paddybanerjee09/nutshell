@@ -205,6 +205,8 @@ On `6ff5e55`, the LF-normalized 311-file archive passed the frozen install, shar
 
 Recovery follow-up on Windows with Git Bash, age 1.4.0 and disposable keys passed three [archive tests](../../scripts/verify-archives.py) and ten deployment tests. The first run exposed CRLF in challenge files. After normalization, ordinary backups and pre-migration snapshots including an empty initial journal passed archive validation. Wrong keys, mixed pairs, renamed snapshots and empty daily journals failed as expected. A separate encrypted PostgreSQL 18 round trip restored all 32 migration entries and binary probe bytes into a fresh database. Linux network isolation, ARM systemd and independent off-site transfer and recovery remain unverified.
 
+The 312-file archive on `897f108` matched its manifest and checksum. Pre-merge review found that an enrollment change could restart the previous release after a migration committed. The [release tests](../../deploy/release.test.mjs) now verify refusal before any changes for a stale kit or a mismatched journal, and a private restart after validation for a matching release. All 12 deployment and 11 source task tests passed locally, along with lint and both TypeScript checks. The [runbook](HOSTED_RELEASE.md) now covers recovery after an IP change or VM reclamation.
+
 ## Consequences
 
 A note's active status means the ledger is current, not that any gate passed. Synthetic review is not human review. Do not infer a PR merge or deployment from tests. Do not embed the final SHA of the commit containing this ledger.

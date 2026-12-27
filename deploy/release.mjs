@@ -143,6 +143,16 @@ export async function transition(op) {
   }
 }
 function stop() { host("maintenance"); service("disable", "--now", ...units); }
+export async function changeEnrollment(value, op) {
+  requireState(["closed", "invited", "public"].includes(value), "Invalid enrollment policy.");
+  requireState(op.old && op.old === op.target, "Operate from the kit for the active revision.");
+  // A failed deployment can leave the old pointer in place after committing a migration.
+  requireState(compatible(op.installed(), op.schema(op.old)), "Schema mismatch. Repair forward.");
+  op.stop();
+  op.host("enrollment", value);
+  op.host("check", op.old);
+  await op.activate(op.old);
+}
 function monitoring() {
   const metrics = sql(read(kit + "/deploy/metrics.sql"));
   process.stdout.write("queue delay seconds | failed jobs | 24h mail | 31d mail | recent failed mail\n" + metrics + "\n");
@@ -168,12 +178,7 @@ async function main([action, value]) {
   }
   requireState(old, "Deploy privately first.");
   if (action === "enrollment") {
-    requireState(["closed", "invited", "public"].includes(value), "Invalid enrollment policy.");
-    stop();
-    host("enrollment", value);
-    host("check", old);
-    await activate(old);
-    return;
+    return changeEnrollment(value, { old, target: candidate, installed, schema: schemaFor, stop, host, activate });
   }
   host("check", old);
   requireState(compatible(installed(), schemaFor(old)), "Schema mismatch.");

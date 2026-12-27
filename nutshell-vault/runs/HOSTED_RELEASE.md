@@ -106,7 +106,13 @@ Verify HTTPS from the allowed address and HTTP 403 from another network. Check w
 
 After all restricted checks, legal review and confirmed backup recovery, the separate PowerShell command `& $op launch @vm` opens HTTPS to everyone. It requires the tested restricted revision and current restore evidence. Enrollment stays closed by default. Existing verified users can return and recover access. The closed exception is the configured numeric GitHub identity after explicit confirmation. No workspace authority follows from enrollment.
 
-For a later cohort use `& $op enrollment @vm -Value invited`. Password and Google signups require a listed verified address before GitHub linking. For unrestricted registration choose `public` explicitly. Use `closed` to stop new registrations. Each change restarts privately. Repeat backup, restore confirmation, restricted checks and separate launch. Never use enrollment as a substitute for closing network access.
+For a later cohort use `& $op enrollment @vm -Value invited`. Password and Google signups require a listed verified address before GitHub linking. For unrestricted registration choose `public` explicitly. Use `closed` to stop new registrations. Use the active release's kit. A schema mismatch blocks the change until the release has been repaired. Each change restarts privately. Repeat backup, restore confirmation, restricted checks and separate launch. Never use enrollment as a substitute for closing network access.
+
+### 7. Recover from VM reclamation or an IP change
+
+1. If the old server is reachable, put it in maintenance. Pause webhook delivery. If the old IP is no longer yours, withdraw stale web A and AAAA records immediately, including any direct www addresses. Preserve the zone export, Lark mail, domain verification and Resend records. Keep the www alias only if it still targets the controlled apex.
+2. Verify the replacement IP, instance identity and SSH host key in the OCI console. Update the dedicated known-hosts file and `$vm.Target`. For an address change on the same server, investigate any unexpected key change before connecting. For a lost VM, repeat the private setup on an eligible fresh server and follow the disaster recovery procedure below before starting services. Prevent two workers from processing the same restored queue.
+3. With web ingress closed, verify the private app and worker, provider settings, backup destination and fresh recovery proof. Restore only verified web records as in step 5. Check apex and www resolution after the old TTL expires, repeat restricted TLS and login checks, and confirm signed delivery before resuming webhooks. Reopening public access still requires step 6.
 
 ## Consequences
 

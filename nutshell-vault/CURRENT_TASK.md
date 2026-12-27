@@ -5,13 +5,13 @@ status: active
 tags: [control, task, pull-requests]
 task_id: hosted-deployment
 task_state: ready_for_review
-task_revision: 278
+task_revision: 279
 repository_id: 1467144605
 branch: feature/hosted-deployment
 base_branch: main
 pr_number: 56
 pr_url: https://github.com/paddybanerjee09/nutshell/pull/56
-last_verified_head: 6ff5e555e0e9ee8c45564b66b30ee7b587396f17
+last_verified_head: 897f10863cba78e7a73df9f66688365c1e6d5a75
 lead_agent: codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
 cleanup_pr_url: null
@@ -24,11 +24,11 @@ Prepare and test a private deployment kit for Nutshell and close hosted access, 
 
 ## Decision
 
-Release and recovery code ships in a clean source bundle. Enrollment defaults closed. Restricted HTTPS and public launch require distinct owner operations. Only a matching off-site archive pair may produce a recovery proof.
+Keep enrollment closed by default. Require a matching release and database before enrollment changes. Require a verified off-site archive pair, restricted HTTPS and a separate operator decision before public launch.
 
 ## Consequences
 
-Draft #56 passed the source check on 6ff5e55. The LF archive passed the local production rehearsal and 232 scoped tests passed. The recovery follow-up passed three archive tests, ten deployment tests and an encrypted local PostgreSQL round trip. Confirm the updated archive and PR status. Keep the task active through authorized merge and confirmed cleanup. ARM VM, independent off-site recovery and live provider checks remain unrun.
+Draft #56 passed on 897f108, including source checks after the archive follow-up. The new enrollment guard passed 12 deployment tests. Eleven source task tests, lint and TypeScript passed. Verify the final bundle and PR checks, merge the authorized head, then confirm the matching one-file cleanup. ARM systemd, off-site recovery and live providers still need owner setup.
 
 ## Affected files
 
