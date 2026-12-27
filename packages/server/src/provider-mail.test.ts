@@ -75,7 +75,7 @@ test("keeps the provider database separate from capture, hosted and fixture mode
 
   const capture = { ...env, NUTSHELL_PROVIDER_REVIEW: undefined, NUTSHELL_REVIEW_CAPTURE_KEY: secret() };
   expect(() => loadConfig(capture)).toThrow();
-  const githubOnly = { ...env, NUTSHELL_DEPLOYMENT: "hosted", NUTSHELL_PROVIDER_REVIEW: undefined,
+  const githubOnly = { ...env, NUTSHELL_DEPLOYMENT: "hosted", NUTSHELL_ORIGIN: "https://nutshelldev.com", NUTSHELL_PROVIDER_REVIEW: undefined,
     NUTSHELL_ACCOUNT_REVIEW: undefined, NUTSHELL_LINKED_REVIEW: undefined };
   expect(() => loadConfig(githubOnly)).toThrow(/review database/u);
   // Ambient SMTP credentials cannot silently switch a capture or GitHub-only installation to outbound mail.
@@ -88,7 +88,7 @@ test("keeps the provider database separate from capture, hosted and fixture mode
 test("Google needs a complete credential pair and hosted SMTP requires explicit activation", () => {
   const google = { GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: secret() };
   const hosted = { ...env, DATABASE_URL: "postgresql://isolated@db.example.test/hosted",
-    NUTSHELL_ORIGIN: "https://app.example.test", NUTSHELL_DEPLOYMENT: "hosted",
+    NUTSHELL_ORIGIN: "https://nutshelldev.com", NUTSHELL_DEPLOYMENT: "hosted",
     NUTSHELL_ACCOUNT_REVIEW: undefined, NUTSHELL_LINKED_REVIEW: undefined, NUTSHELL_PROVIDER_REVIEW: undefined,
     NUTSHELL_REVIEW_CERT: undefined };
   expect(() => loadConfig({ ...env, GOOGLE_CLIENT_ID: google.GOOGLE_CLIENT_ID })).toThrow(/Google/u);
@@ -97,8 +97,12 @@ test("Google needs a complete credential pair and hosted SMTP requires explicit 
   expect(() => loadConfig({ ...hosted, ...google })).toThrow(/Google/u);
   expect(loadConfig({ ...hosted, ...google, NUTSHELL_HOSTED_MAIL: "1" })).toMatchObject({
     google: { clientId: google.GOOGLE_CLIENT_ID, clientSecret: google.GOOGLE_CLIENT_SECRET },
+    enrollment: { mode: "closed" },
     smtp: { host: env.SMTP_HOST, recipients: [email] },
   });
+  const invited = { ...hosted, NUTSHELL_HOSTED_MAIL: "1", NUTSHELL_ENROLLMENT: "invited" };
+  expect(loadConfig(invited)).toMatchObject({ enrollment: { mode: "invited" }, smtp: { recipients: [email] } });
+  expect(() => loadConfig({ ...invited, SMTP_RECIPIENTS: undefined })).toThrow(/SMTP/u);
   expect(loadConfig({ ...env, ...google })).toHaveProperty("google.clientId", google.GOOGLE_CLIENT_ID);
 });
 

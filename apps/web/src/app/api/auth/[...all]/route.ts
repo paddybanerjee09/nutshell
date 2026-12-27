@@ -1,11 +1,13 @@
 import { loadConfig } from "@nutshell/server/config";
 import { getAuth } from "@nutshell/server/runtime";
+import { setTimeout as delay } from "node:timers/promises";
 import { emailEnabled } from "../../../entry-mode";
 import { readBoundedBody } from "../../request-body";
 
 export const dynamic = "force-dynamic";
 
 const privateHeaders = { "Cache-Control": "private, no-store" };
+const accountMail = new Set(["/api/auth/sign-up/email", "/api/auth/send-verification-email", "/api/auth/request-password-reset"]);
 
 async function handle(request: Request): Promise<Response> {
   try {
@@ -27,13 +29,21 @@ async function handle(request: Request): Promise<Response> {
     }
     url.pathname = routedUrl.pathname;
     url.search = routedUrl.search;
-    if (emailEnabled(config) && request.method === "POST") {
+    if ((config.deployment === "hosted" || emailEnabled(config)) && request.method === "POST") {
       const body = await readBoundedBody(request, 8192);
       if (!body) return Response.json({ status: "too_large" }, { status: 413, headers: privateHeaders });
       const headers = new Headers(request.headers);
       headers.delete("transfer-encoding");
       headers.set("content-length", String(body.byteLength));
-      return await getAuth().handler(new Request(url, { method: "POST", headers, body: new Uint8Array(body) }));
+      const start = performance.now();
+      const response = await getAuth().handler(new Request(url, { method: "POST", headers, body: new Uint8Array(body) }));
+      // SMTP runs independently. Smooth the remaining timing difference between
+      // unknown addresses, duplicates, unlisted invitees and real DB writes.
+      if (response.ok && config.deployment === "hosted" && accountMail.has(path)) {
+        const remaining = 500 - (performance.now() - start);
+        if (remaining > 0) await delay(remaining);
+      }
+      return response;
     }
     return await getAuth().handler(new Request(url, request));
   } catch {

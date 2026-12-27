@@ -1,0 +1,9 @@
+[Unit]
+Description=Nutshell monitor schedule
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

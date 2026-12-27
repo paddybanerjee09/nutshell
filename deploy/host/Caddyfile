@@ -1,0 +1,53 @@
+# Shared by the private and ACME listeners. No trusted upstream proxies.
+(nutshell) {
+	header {
+		-Server
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+	}
+	@diagnostics path /api/health* /metrics* /debug*
+	@delivery {
+		method POST
+		path /api/github/webhook
+	}
+	@upload path /api/repos/*/evidence
+	route {
+		respond @diagnostics 404
+		handle @delivery {
+			request_body {
+				max_size 1048576
+			}
+			# Preserve raw bytes for the application's HMAC and replay checks.
+			rewrite * /api/github/webhook
+			import upstream
+		}
+		handle @operator {
+			request_body @upload {
+				max_size 12582912
+			}
+			@other not path /api/repos/*/evidence
+			request_body @other {
+				max_size 2097152
+			}
+			import upstream
+		}
+		respond 403
+	}
+}
+
+(upstream) {
+	reverse_proxy 127.0.0.1:3000 {
+		header_up Host nutshelldev.com
+		header_up -Forwarded
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host nutshelldev.com
+		header_up X-Forwarded-Port 443
+		header_up X-Real-IP {remote_host}
+		header_up -X-Middleware-*
+		header_up -X-Invoke-*
+		header_up -X-Matched-Path
+		header_up -X-Now-Route-Matches
+	}
+}

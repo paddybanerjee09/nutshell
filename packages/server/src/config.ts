@@ -1,6 +1,7 @@
 import { X509Certificate } from "node:crypto";
 import { z } from "zod";
 import { isConfiguredSecret, readGitHubAppSettings, type GitHubAppSettings } from "./github-app-settings.ts";
+import { hostedOrigin, readEnrollment, type Enrollment } from "./hosted-policy.ts";
 import { readSmtpSettings, type SmtpSettings } from "./smtp.ts";
 
 const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -35,6 +36,7 @@ export type ReviewMail = { origin: string; captureKey: string; ca: string };
 export type LiveConfig = CommonConfig & {
   mode: "live";
   deployment: Deployment;
+  enrollment?: Enrollment;
   google?: { clientId: string; clientSecret: string };
 } & ({ githubApp: GitHubAppSettings; smtp?: SmtpSettings; reviewMail?: never }
   | { githubApp?: GitHubAppSettings; reviewMail: ReviewMail; smtp?: never });
@@ -218,13 +220,20 @@ export function loadConfig(env: Env = process.env): RuntimeConfig {
   const webTarget = process.env.NUTSHELL_WEB_TARGET;
   if (webTarget && webTarget !== mode) throw new Error("Rebuild the web app for the selected NUTSHELL_MODE.");
   const deployment = readDeployment(env);
+  const builtFor = process.env.NUTSHELL_WEB_DEPLOYMENT;
+  if (builtFor && builtFor !== deployment) throw new Error("Rebuild for the selected NUTSHELL_DEPLOYMENT.");
+  if (deployment === "local" && (env.NUTSHELL_ENROLLMENT !== undefined || env.NUTSHELL_OWNER_GITHUB_ID !== undefined ||
+      URL.parse(env.NUTSHELL_ORIGIN ?? "")?.origin === hostedOrigin)) {
+    throw new Error("Hosted enrollment and origin require hosted deployment.");
+  }
   if (mode === "local-alpha") return localConfig(env, deployment);
   const config = liveConfig(env, deployment);
+  if (deployment === "hosted") config.enrollment = readEnrollment(env);
   if (env.NUTSHELL_HOSTED_MAIL !== undefined) {
     if (deployment !== "hosted" || env.NUTSHELL_HOSTED_MAIL !== "1" || !config.githubApp) {
       throw new Error("Hosted mail requires explicit hosted GitHub configuration.");
     }
-    config.smtp = readSmtpSettings(env);
+    config.smtp = readSmtpSettings(env, config.enrollment?.mode);
   }
   if (env.GOOGLE_CLIENT_ID !== undefined || env.GOOGLE_CLIENT_SECRET !== undefined) {
     const google = readGoogleSettings(env);

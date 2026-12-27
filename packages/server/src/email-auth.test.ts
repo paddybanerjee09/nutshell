@@ -4,6 +4,7 @@ import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionReference } from "./account-controls.ts";
 import { createEmailAuthOptions } from "./email-auth.ts";
+import type { Enrollment } from "./hosted-policy.ts";
 
 const origin = "https://127.0.0.1:3443";
 const authSecret = randomBytes(32).toString("base64url");
@@ -32,14 +33,14 @@ function controlledGoogle(address: string, verified: boolean): BetterAuthPlugin 
   };
 }
 
-function harness(address?: string, verified = true, recipients?: string[]) {
+function harness(address?: string, verified = true, recipients?: string[], enrollment?: Enrollment) {
   const database = {
     user: [] as { id: string; email: string; emailVerified: boolean; name: string }[],
     session: [] as { id: string; token: string }[], verification: [] as { identifier: string; value: string }[],
     account: [] as { providerId: string; accountId: string; password?: string }[],
   };
   const sendLink = vi.fn<(address: string, purpose: "verify" | "reset", url: string) => Promise<void>>().mockResolvedValue(undefined);
-  const config = { origin, authSecret, smtp: recipients && { recipients },
+  const config = { origin, authSecret, enrollment, smtp: recipients && { recipients },
     google: address ? { clientId: "test.apps.googleusercontent.com", clientSecret: "private" } : undefined };
   const options = createEmailAuthOptions(config, { database: memoryAdapter(database), sendLink });
   if (address) options.plugins = [...(options.plugins ?? []), controlledGoogle(address, verified)];
@@ -280,5 +281,96 @@ describe("Google identity with controlled provider responses", () => {
       expect((await request(link.url, undefined, link.headers)).headers.get("location")).toBe(origin + "/app/account?google=error");
       expect(database.account).toHaveLength(1);
     }
+  });
+});
+
+describe("hosted account boundaries", () => {
+  it("rejects direct password and Google signup while closed, even for listed recipients", async () => {
+    const { request, database, authorize, sendLink } = harness(email, true, [email], { mode: "closed", ownerGitHubId: "104" });
+    const signup = await request("/sign-up/email", registration, { origin, "x-forwarded-host": "trusted.test" });
+    expect(signup.status).toBe(403);
+    expect((await request("/sign-in/social", { provider: "google", requestSignUp: true })).status).toBe(400);
+    const challenge = await authorize();
+    const result = await request(challenge.url, undefined, challenge.headers);
+    expect(result.headers.get("location")).toBe(origin + "/login?error=google");
+    expect(database.user).toHaveLength(0);
+    expect(database.account).toHaveLength(0);
+    expect(database.session).toHaveLength(0);
+    expect(sendLink).not.toHaveBeenCalled();
+  });
+
+  it("never enables password calls when hosted SMTP is off", async () => {
+    const { request, database } = harness(undefined, true, undefined, { mode: "public" });
+    expect((await request("/sign-up/email", registration)).status).toBe(404);
+    expect((await request("/request-password-reset", { email })).status).toBe(404);
+    expect(database.user).toHaveLength(0);
+  });
+
+  it("denies Google and password signup outside the invitation list without leaking a user's existence", async () => {
+    const { request, database, authorize, sendLink } = harness(email, true, ["owner+alias@example.test"], { mode: "invited" });
+    expect(await (await request("/sign-up/email", registration)).json()).toEqual({ success: true });
+    const attempt = await authorize();
+    expect((await request(attempt.url, undefined, attempt.headers)).headers.get("location")).toBe(origin + "/login?error=google");
+    expect(database.user).toHaveLength(0);
+    expect(database.session).toHaveLength(0);
+    expect(sendLink).not.toHaveBeenCalled();
+  });
+
+  it("allows a verified invited Google identity to return after closure", async () => {
+    const enrollment: Enrollment = { mode: "invited" };
+    const { request, database, authorize } = harness(email, true, [email], enrollment);
+    for (const mode of ["invited", "closed"] as const) {
+      enrollment.mode = mode;
+      const attempt = await authorize();
+      expect((await request(attempt.url, undefined, attempt.headers)).headers.get("location")).toBe(origin + "/app");
+      expect(database.user).toHaveLength(1);
+    }
+  });
+
+  it("admits public email, uses each scoped verification once and preserves recovery after closure", async () => {
+    const enrollment: Enrollment = { mode: "public" };
+    const { request, database, signUp, reset } = harness(undefined, true, [], enrollment);
+    const link = await signUp();
+    const token = new URL(link).searchParams.get("token")!;
+    expect(JSON.stringify(database)).not.toContain(token);
+    const altered = new URL(link);
+    altered.searchParams.set("callbackURL", "https://elsewhere.invalid");
+    expect((await request(altered.href)).headers.get("location")).toBe(origin + "/login?error=invalid-link");
+    expect((await request(link)).headers.get("location")).toBe(origin + "/login?verified=1");
+    expect((await request(link)).headers.get("location")).toBe(origin + "/login?error=invalid-link");
+    enrollment.mode = "closed";
+    expect((await request("/sign-in/email", { email, password })).status).toBe(200);
+    const recovered = await reset();
+    const body = { token: recovered.token, newPassword: "a new strong password" };
+    expect((await request("/reset-password", body)).status).toBe(200);
+    expect((await request("/reset-password", body)).status).toBe(400);
+    expect(database.session).toHaveLength(0);
+  });
+
+  it("never waits for an external SMTP response to acknowledge a password reset", async () => {
+    const { request, sendLink, signIn } = harness(undefined, true, [email], { mode: "invited" });
+    await signIn();
+    const pending = Promise.withResolvers<void>();
+    sendLink.mockReturnValueOnce(pending.promise);
+    try {
+      for (const candidate of [email, "unknown@example.test"]) {
+        expect(await (await request("/request-password-reset", { email: candidate })).json()).toEqual({ success: true });
+      }
+      expect(sendLink).toHaveBeenCalledTimes(2);
+    } finally {
+      pending.resolve();
+    }
+  });
+
+  it("rejects a pending verification when its invitation was withdrawn", async () => {
+    const recipients = [email];
+    const { request, database, signUp } = harness(undefined, true, recipients, { mode: "invited" });
+    const link = await signUp();
+    recipients.pop();
+    expect((await request(link)).headers.get("location")).toBe(origin + "/login?error=invalid-link");
+    expect(database.user[0]?.emailVerified).toBe(false);
+    recipients.push(email);
+    expect((await request(link)).headers.get("location")).toBe(origin + "/login?error=invalid-link");
+    expect(database.user[0]?.emailVerified).toBe(false);
   });
 });

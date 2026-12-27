@@ -1,7 +1,8 @@
 ---
 id: run-acceptance-evidence
-date: "2026-12-26"
+date: "2026-12-27"
 status: active
+length_exception_reason: "Retain the original acceptance matrix and revision-bound verification alongside hosted checks."
 tags: [verification, acceptance, evidence]
 ---
 
@@ -185,6 +186,26 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 | Source preflight | GitHub source | GitHub confirmed PR #32 merged at `b38df76`. Child `a79f453` changed only the task to idle revision 164. Remote and local main matched `99cd02d`. Authenticated repository 1467144605 reported push access, active source workflow and no open PRs. Feature push dry run succeeded. |
 | Starting point | Local and controlled | On `99cd02d`, serial Vitest runs for config, GitHub App auth, live access, repo snapshot, vault and source task passed 64 tests. Code inspection found the live workspace read-only, History and screenshots fixture-only, and CLI change creation emitting empty evidence. No external product access tested. |
 | Fixture API isolation | Controlled HTTP handlers | `pnpm exec vitest run --maxWorkers=2 apps/web/src/app/api apps/web/src/app/entry-surfaces.test.tsx packages/server/src/github-live-onboarding.test.ts` passed 175 tests. [Direct requests](../../apps/web/src/app/api/fixture-isolation.test.ts) covered 23 fixture operations in live and invalid configurations. All returned private, non-cacheable denials before fixture service calls. |
+
+### Hosted preparation · [source PR #56](https://github.com/paddybanerjee09/nutshell/pull/56)
+
+Windows CLI evidence tests passed 3/3 including exact origin and loopback-only capture. The sandbox scratch Git preview failed initially and passed with host access. `node scripts/pack-cli.ts` created the offline archive and `pnpm nutshell validate --working-tree` passed. No upload or publication.
+
+Worker health tests passed 8/8, including startup before either queue advances. The first hosted rehearsal migrated an empty disposable PostgreSQL 18 cluster twice and restored a binary probe and migration count into another empty database. No VM or external storage participated.
+
+The scoped `node scripts/verify-hosted.ts` run passed 208 tests in 16 files. Real disposable PostgreSQL and controlled providers covered enrollment, one-use links, 51 hosted addresses, quota deferral, task delivery, webhook signatures, replay, removals, private messages and evidence. No real provider participated.
+
+The four generated Caddy modes passed Windows Caddy 2.11.9 validation. Git Bash parsed the Linux scripts, all 18 PowerShell dry runs and the absent-storage dry run passed, and 10 Vitest deployment cases passed including service definitions, repeated activation and failures before and after migration commit. Receiver parser and scratch file checks used simulated input. ARM64 installation, systemd execution, encrypted Linux restoration and off-site storage remain unrun.
+
+The Windows archive of `53a5292` matched its 311-entry manifest. Frozen pnpm install, sharp WebP encoding, hosted Next production build, lint and both TypeScript projects passed. Initial Next start hit occupied 3000. A free loopback port passed home, login, signed-out app redirect, health and forged-host refusal. The worker with a private state directory progressed after both starts and stopped gracefully. The overlapping follow-up run passed 119 tests in 10 files. The Windows archive exposed CRLF in the Node pin, prompting explicit LF packaging.
+
+Private Caddy 2.11.9 and a synthetic upstream on ephemeral loopback ports verified TLS using an isolated CA, a 308 preserving the query, private health 404, forwarding header sanitization and byte-preserving webhook forwarding. Both processes stopped. No browser sign-in or public ingress.
+
+On `6ff5e55`, the LF-normalized 311-file archive passed the frozen install, sharp, production build, lint, TypeScript, local app and worker rehearsal. The scoped run passed 232 tests in 18 files. GitHub reported a passing source task check.
+
+Recovery follow-up on Windows with Git Bash, age 1.4.0 and disposable keys passed three [archive tests](../../scripts/verify-archives.py) and ten deployment tests. The first run exposed CRLF in challenge files. After normalization, ordinary backups and pre-migration snapshots including an empty initial journal passed archive validation. Wrong keys, mixed pairs, renamed snapshots and empty daily journals failed as expected. A separate encrypted PostgreSQL 18 round trip restored all 32 migration entries and binary probe bytes into a fresh database. Linux network isolation, ARM systemd and independent off-site transfer and recovery remain unverified.
+
+The 312-file archive on `897f108` matched its manifest and checksum. Pre-merge review found that an enrollment change could restart the previous release after a migration committed. The [release tests](../../deploy/release.test.mjs) now verify refusal before any changes for a stale kit or a mismatched journal, and a private restart after validation for a matching release. All 12 deployment and 11 source task tests passed locally, along with lint and both TypeScript checks. The [runbook](HOSTED_RELEASE.md) now covers recovery after an IP change or VM reclamation.
 
 ## Consequences
 

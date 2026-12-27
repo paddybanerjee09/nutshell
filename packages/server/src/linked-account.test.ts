@@ -133,6 +133,25 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("confirmed GitHub bindings 
     expect(await db.select().from(session).where(eq(session.id, current.sessionId))).toHaveLength(0);
   });
 
+  it("guards hosted GitHub creation under the identity lock without rejecting existing users or explicit linking", async () => {
+    const closed = { mode: "closed", ownerGitHubId: "800" } as const;
+    const invited = { mode: "invited", ownerGitHubId: "800" } as const;
+    const candidate = identity("801", "800"); // A matching display handle never authorizes enrollment.
+    expect(await confirmGitHubIdentity(db, null, candidate, key, closed)).toEqual({ status: "unavailable" });
+    expect(await confirmGitHubIdentity(db, null, candidate, key, invited)).toEqual({ status: "unavailable" });
+    expect(await db.select().from(user).where(eq(user.email, "github-801@github.nutshell.invalid"))).toHaveLength(0);
+    expect(await db.select().from(account).where(eq(account.accountId, "801"))).toHaveLength(0);
+    const owner = await confirmGitHubIdentity(db, null, identity("800"), key, closed);
+    expect(owner.status).toBe("ready");
+    const newcomer = await confirmGitHubIdentity(db, null, candidate, key, { mode: "public" });
+    expect(newcomer.status).toBe("ready");
+    expect(await confirmGitHubIdentity(db, null, candidate, key, closed)).toEqual(newcomer);
+    const verified = await emailActor();
+    expect(await confirmGitHubIdentity(db, verified, identity("802"), key, invited))
+      .toMatchObject({ status: "ready", userId: verified.userId });
+    expect(await confirmGitHubIdentity(db, null, identity("803"), key, { mode: "closed" })).toEqual({ status: "unavailable" });
+  });
+
   it("uses stable IDs even across handle changes and refuses a reserved alias collision", async () => {
     const first = await confirmGitHubIdentity(db, null, identity("210"), key);
     if (first.status !== "ready") throw new Error("Missing first GitHub account.");

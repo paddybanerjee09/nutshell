@@ -1,0 +1,38 @@
+[Unit]
+Description=Nutshell worker
+After=network-online.target postgresql@18-main.service
+Wants=network-online.target postgresql@18-main.service
+ConditionPathExists=/opt/nutshell/current
+ConditionPathExists=/etc/nutshell/runtime.env
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=nutshell
+Group=nutshell
+StateDirectory=nutshell
+StateDirectoryMode=0700
+WorkingDirectory=/opt/nutshell/current
+Environment=PATH=/usr/local/bin:/usr/bin:/bin NEXT_TELEMETRY_DISABLED=1
+EnvironmentFile=/etc/nutshell/runtime.env
+ExecStart=/usr/local/bin/node apps/worker/src/main.ts
+Restart=always
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=150
+UMask=0077
+ProtectSystem=strict
+ReadWritePaths=/var/lib/nutshell
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+LimitCORE=0
+LogRateLimitIntervalSec=30
+LogRateLimitBurst=100
+
+[Install]
+WantedBy=multi-user.target

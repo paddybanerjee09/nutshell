@@ -5,6 +5,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { z } from "zod";
 import type { createGitHubIdentityFlow } from "./github-identity-flow.ts";
 import { bindGitHubProof } from "./github-session-proof.ts";
+import type { Enrollment } from "./hosted-policy.ts";
 import { confirmGitHubIdentity } from "./linked-account.ts";
 
 type Flow = ReturnType<typeof createGitHubIdentityFlow>;
@@ -14,7 +15,7 @@ export function identityActor(session: Session) {
   return session ? { userId: session.user.id, sessionId: session.session.id } : null;
 }
 
-export function identityConfirmation(db: NodePgDatabase, flow: Flow): BetterAuthPlugin {
+export function identityConfirmation(db: NodePgDatabase, flow: Flow, enrollment?: Enrollment): BetterAuthPlugin {
   return {
     id: "nutshell-identity-confirmation",
     endpoints: {
@@ -33,7 +34,7 @@ export function identityConfirmation(db: NodePgDatabase, flow: Flow): BetterAuth
         }
         const identity = await flow.consume(headers, actor, confirmation);
         if (!identity) return ctx.json({ status: "unavailable" });
-        const result = await confirmGitHubIdentity(db, actor, identity, ctx.context.secretConfig);
+        const result = await confirmGitHubIdentity(db, actor, identity, ctx.context.secretConfig, enrollment);
         if (result.status !== "ready") return ctx.json({ status: result.status });
         const user = await ctx.context.internalAdapter.findUserById(result.userId);
         if (!user) return ctx.json({ status: "unavailable" });
@@ -54,7 +55,7 @@ export function identityConfirmation(db: NodePgDatabase, flow: Flow): BetterAuth
   };
 }
 
-// These two paths replace automatic provider sign-in only in linked review.
+// These paths replace automatic provider sign-in in linked review and hosted mode.
 // A callback creates a pending preview, never a session or an account.
 export function linkedIdentityHandler(origin: string, flow: Flow,
   getSession: (headers: Headers) => Promise<Session>, delegate: (request: Request) => Promise<Response>) {

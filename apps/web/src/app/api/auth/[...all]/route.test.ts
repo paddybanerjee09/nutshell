@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "./route";
 
 const { loadConfig, handler } = vi.hoisted(() => ({
-  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; origin: string; reviewMail?: object; smtp?: object }>(),
+  loadConfig: vi.fn<() => { mode: "local-alpha" | "live"; origin: string; reviewMail?: object; smtp?: object; deployment?: "hosted" }>(),
   handler: vi.fn<(request: Request) => Promise<Response>>(),
 }));
 vi.mock("@nutshell/server/config", () => ({ loadConfig }));
@@ -17,6 +17,19 @@ beforeEach(() => {
 });
 
 describe("mode-specific auth routing", () => {
+  it("bounds hosted GitHub-only requests and never routes by forwarded host", async () => {
+    loadConfig.mockReturnValue({ mode: "live", deployment: "hosted", origin });
+    const send = (host: string, forwarded: string, body: string) => POST(new Request("http://internal/api/auth/sign-in/social", {
+      method: "POST", headers: { host, origin, "x-forwarded-host": forwarded, "x-forwarded-proto": "http",
+        "content-type": "application/json" }, body,
+    }));
+    expect((await send("untrusted.example", host, "{}")).status).toBe(421);
+    expect((await send(host, "untrusted.example", "a".repeat(8193))).status).toBe(413);
+    expect((await send(host, "untrusted.example", "{}")).status).toBe(200);
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0]?.[0].url).toBe(origin + "/api/auth/sign-in/social");
+  });
+
   it.each(["reviewMail", "smtp"])("bounds %s requests before delegation and keeps the caller origin", async transport => {
     loadConfig.mockReturnValue({ mode: "live", origin, [transport]: {} });
     const send = (body: string) => POST(new Request("http://internal/api/auth/sign-in/email", {

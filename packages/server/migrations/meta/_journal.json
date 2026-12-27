@@ -218,6 +218,13 @@
       "when": 1795651200030,
       "tag": "0030_account_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795651200031,
+      "tag": "0031_hosted_mail",
+      "breakpoints": true
     }
   ]
 }

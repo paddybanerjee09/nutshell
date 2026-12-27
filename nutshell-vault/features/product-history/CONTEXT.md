@@ -47,6 +47,8 @@ The Owner can [compare an open pull request](../../../apps/web/src/app/app/repos
 
 Review is bounded to 20 proposed records, 64 declared images and the latest 100 accepted changes. If the baseline falls outside that window, the comparison states the limit. A proposal cannot add an event, publish a Check or grant a teammate access to pending images. An unavailable or stale image never becomes the proposed screenshot.
 
+Upload permits only the literal `https://nutshelldev.com` or an explicit TLS loopback origin. Browser capture remains local. The client verifies TLS, refuses redirects and bounds each image to 8 MiB. Set the upload environment only for a reviewed capture and revoke the scoped credential afterward.
+
 ## Consequences
 
 Select a Product Map node on the canvas or keyboard list to inspect its latest change. Choose a state and open **View visual timeline** to compare the selected view with an earlier matching capture. The [visuals panel](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-visuals.tsx) distinguishes a first appearance, incomplete history, missing bytes, unverified evidence and stale images. An unavailable latest image leaves a gap. It never promotes an earlier capture. Enlarge either image or inspect the agent, source revision and original notes. The Memory Graph keeps its separate navigation and data.

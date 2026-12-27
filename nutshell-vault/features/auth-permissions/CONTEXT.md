@@ -1,6 +1,6 @@
 ---
 id: feature-auth-permissions
-date: "2026-12-26"
+date: "2026-12-27"
 status: active
 tags: [feature, auth, permissions, isolation]
 ---
@@ -37,7 +37,11 @@ The [fixture read guard](../../../apps/web/src/app/api/fixture-read.ts) rejects 
 
 [Google sign-in](../../runs/PRIVATE_RELEASE.md#configure-google-sign-in) requires a verified Google email. A matching email never automatically links accounts. Sign in to the original account first, then initiate linking with the active session reference. Check the same session and matching verified address at the OAuth callback. Use PKCE and discard Google credentials. [Migration 0030](../../../packages/server/migrations/0030_account_sign_in.sql) enforces unique account bindings.
 
-Private review uses a dedicated database and loopback TLS. By default the app captures mail locally and rejects GitHub credentials. External SMTP review has a separate database, issuer secret and allowed recipients. [Hosted mail](../../workflows/LOCAL_SETUP.md#configure-the-product-runtime-separately) requires explicit configuration and the same recipient restrictions. Google requires a configured mail transport.
+Private review uses a dedicated database and loopback TLS. By default the app captures mail locally and rejects GitHub credentials. External SMTP review has a separate database, issuer secret and 1–50 allowed recipients. Google requires a configured mail transport.
+
+The [hosted policy](../../../packages/server/src/hosted-policy.ts) requires the exact apex HTTPS origin. `NUTSHELL_ENROLLMENT` defaults to `closed`. Only an explicitly configured `NUTSHELL_OWNER_GITHUB_ID` can create a first account then, after GitHub OAuth and confirmation of the same numeric ID. This exception grants no workspace privileges. With `invited`, additional users register with a listed `SMTP_RECIPIENTS` address using verified Google or email and password, then link GitHub. With `public`, new GitHub and email accounts may register without a list. Hosted GitHub confirmation and session proof apply even when mail is off.
+
+Better Auth checks creation separately from sign-in and linking. Existing users retain sign-in and verified recovery after closure. A pending email verification must still qualify under the current policy. Hosted verification links require both the signed user-bound token and a matching hashed, single-use database entry. Password reset uses Better Auth's independent consumable record. Hosted signup and recovery suppress SMTP outcomes and return without waiting for transport. A stopped process can interrupt delivery. Request a fresh link after restart. Anonymous auth throttles are shared per path and process and ignore forwarded IP headers. [Mail quotas](../tasks-notes/CONTEXT.md) persist across restarts.
 
 Explicit linked review also requires full App settings. The [confirmation endpoint](../../../packages/server/src/identity-auth.ts) rotates the session and binds provider proof only after consent. It locks the user and checks the exact account plus the initiating session before granting proof and consuming that prior session together. A stale confirmation must not clear a newer cookie. Every linked review repository request checks this proof before provider operations. Discovery and linking do not create membership. Live provider consent and external mailbox ownership are unverified.
 
@@ -73,7 +77,7 @@ An Owner can invite a linked GitHub ID after a current read check. A recipient s
 
 In the real-account [settings page](../../../apps/web/src/app/app/account/page.tsx), set a display name and IANA time zone, review session creation and expiry in UTC, verify an address, manage sign-in methods or review GitHub unlinking. A new password or Google session requires fresh GitHub sign-in to use a workspace. Confirming a destructive action always shows its impact first.
 
-**Get started** opens signup. **Sign in** opens the returning-user form. After password or Google sign-in, the app immediately prompts the user to connect or confirm GitHub. Personal settings stay available without repository access. The GitHub-only configuration keeps the existing OAuth flow.
+**Get started** opens signup when enabled. **Sign in** opens the returning-user form. After password or Google sign-in, the app immediately prompts the user to connect or confirm GitHub. Personal settings stay available without repository access. The local GitHub-only configuration keeps the existing OAuth flow.
 
 Dedicated PostgreSQL tests covered cookie flags, session persistence, cross-repository denial, access revocation, and setup preservation of revoked grants. The live adapter and authorization on later product surfaces are tracked in [the acceptance ledger](../../runs/ACCEPTANCE.md).
 

@@ -1,0 +1,12 @@
+[Unit]
+Description=Nutshell backup
+After=network-online.target postgresql@18-main.service
+OnFailure=nutshell-alert.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash @KIT@/nutshell backup
+UMask=0077
+PrivateTmp=yes
+LimitCORE=0
+TimeoutStartSec=5h

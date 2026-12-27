@@ -10,9 +10,9 @@ export const dynamic = "force-dynamic";
 
 type Search = { [key in "github" | "intent" | "error" | "verified" | "password"]?: string | string[] };
 
-function accessState(query: Search, email: boolean, google: boolean, github: boolean) {
+function accessState(query: Search, { email, google, github, enrollment }: ReturnType<typeof accountEntry>) {
   const requested = query.intent;
-  const intent = email && (requested === "signup" || requested === "forgot" || requested === "reset" || requested === "resend")
+  const intent = email && ((requested === "signup" && enrollment !== "closed") || requested === "forgot" || requested === "reset" || requested === "resend")
     ? requested : "signin";
   const error = query.error;
   const failure = google && error === "google"
@@ -71,7 +71,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <AccessIllustration />
     <main id="content" className="access-content" tabIndex={-1}>
       {account && (account.email || account.github || account.google)
-        ? <EmailSignIn {...account} {...accessState(query, account.email, account.google, account.github)} />
+        ? <EmailSignIn {...account} {...accessState(query, account)} />
         : <div className="access-form">
             <h1>Sign in</h1>
             <p role="alert">Sign-in is unavailable. Try again later.</p>

@@ -7,6 +7,7 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { requireLocalDatabaseUrl } from "./config.ts";
+import { MailDeferred } from "./mail-budget.ts";
 import {
   account, githubRepositoryAssociation, installation, membership, repository,
   taskNotification as alert, taskNotificationPreferences as preferences, teamTask, user,
@@ -157,6 +158,22 @@ describe.skipIf(process.env.NUTSHELL_VERIFY !== "1")("task delivery in PostgreSQ
     expect(await state()).toMatchObject({ mail: "cancelled", attempts: 0 });
     expect(await deliverNext(db, verify, send)).toBe(false);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("preserves an unread alert while quota is exhausted and rechecks access when the deferral ends", async () => {
+    await queue();
+    send.mockRejectedValueOnce(new MailDeferred(3600));
+    const start = Date.now();
+    await deliverNext(db, verify, send);
+    const deferred = await state();
+    expect(deferred).toMatchObject({ mail: "queued", attempts: 1, readAt: null, hidden: false });
+    expect(deferred.nextAttemptAt.valueOf()).toBeGreaterThanOrEqual(start + 3599_000);
+    expect(await deliverNext(db, verify, send)).toBe(false);
+    await makeDue();
+    verify.mockResolvedValueOnce("denied");
+    await deliverNext(db, verify, send);
+    expect(await state()).toMatchObject({ mail: "cancelled", readAt: null });
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it.each(["membership", "installation", "epoch", "owner", "account", "token"])(

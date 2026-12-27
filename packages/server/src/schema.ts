@@ -38,6 +38,19 @@ export const accountPreferences = pgTable("account_preferences", {
   timeZone: text("time_zone").notNull().default("UTC"),
 });
 
+export const hostedMailAttempt = pgTable("hosted_mail_attempt", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  deliveryKey: text("delivery_key").notNull(),
+  recipientKey: text("recipient_key").notNull(),
+  purpose: text("purpose", { enum: ["verify", "reset", "address", "task"] }).notNull(),
+  reservedAt: time("reserved_at").notNull().default(sql`clock_timestamp()`),
+  outcome: text("outcome", { enum: ["pending", "accepted", "failed"] }).notNull().default("pending"),
+}, (table) => [
+  index("hosted_mail_time").on(table.reservedAt),
+  index("hosted_mail_delivery").on(table.deliveryKey),
+  uniqueIndex("hosted_mail_accepted").on(table.deliveryKey).where(sql`${table.outcome} = 'accepted'`),
+]);
+
 export const accountEmailChallenge = pgTable("account_email_challenge", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
   sessionId: text("session_id").notNull().unique().references(() => session.id, { onDelete: "cascade" }),

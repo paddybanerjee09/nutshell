@@ -75,22 +75,29 @@ function localPersonaPlugin(origin: string) {
 
 function createRuntime() {
   const config = loadConfig();
-  const pool = new pg.Pool({
-    connectionString: config.databaseUrl,
-    connectionTimeoutMillis: 5000,
-    allowExitOnIdle: true,
-    max: 5,
-  });
-  pool.on("error", () => console.error("An idle Nutshell database connection failed."));
+  function connections(max: number) {
+    const pool = new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 5000, allowExitOnIdle: true, max });
+    pool.on("error", () => console.error("An idle Nutshell database connection failed."));
+    return pool;
+  }
+  const pool = connections(5);
   const db = drizzle(pool);
+  // An address challenge holds a transaction across delivery. Budget commits
+  // need independent capacity even when all request connections are occupied.
+  const mailPool = config.deployment === "hosted" && config.smtp ? connections(1) : undefined;
+  const mailDb = mailPool && drizzle(mailPool);
   const database = drizzleAdapter(db, { provider: "pg", schema: { user, session, account, verification } });
   const app = config.mode === "live" ? config.githubApp : undefined;
   const mail = config.mode === "live" ? config.smtp ?? config.reviewMail : undefined;
-  const flow = app && mail ? createGitHubIdentityFlow({ db, app, origin: config.origin, authSecret: config.authSecret }) : undefined;
+  // Turning mail off must never select the legacy GitHub-only enrollment path on a host.
+  const flow = app && (mail || config.deployment === "hosted")
+    ? createGitHubIdentityFlow({ db, app, origin: config.origin, authSecret: config.authSecret }) : undefined;
   const baseAuth = config.mode === "live"
-    ? betterAuth(mail
-      ? createEmailAuthOptions(config, { database, sendLink: (email, purpose, url) => sendAccountLink(mail, email, purpose, url, config.origin),
-        identity: flow ? identityConfirmation(db, flow) : undefined })
+    ? betterAuth(mail || flow
+      ? createEmailAuthOptions(config, { database, sendLink: async (email, purpose, url) => {
+        if (!mail) throw new Error("Email is disabled.");
+        await sendAccountLink(mail, email, purpose, url, config.origin, mailDb);
+      }, identity: flow ? identityConfirmation(db, flow, config.enrollment) : undefined })
       : createGitHubAppAuthOptions({ origin: config.origin, authSecret: config.authSecret, app: config.githubApp! }, { database }))
     : betterAuth({
       database,
@@ -122,7 +129,7 @@ function createRuntime() {
     },
   } : undefined;
   const githubOnboarding = github && createGitHubLiveOnboarding(db, github, { requireProof: !!flow });
-  return { db, auth, config, pool, github, githubOnboarding, flow };
+  return { db, auth, config, pool, mailDb, mailPool, github, githubOnboarding, flow };
 }
 
 let runtime: ReturnType<typeof createRuntime> | undefined;
@@ -184,7 +191,7 @@ export async function getPersonalDownload(headers: Headers, request: DownloadReq
 }
 
 export async function updateAccountControls(headers: Headers, input: unknown): Promise<AccountResult> {
-  const { db, config, flow } = getRuntime();
+  const { db, config, flow, mailDb } = getRuntime();
   const mail = config.mode === "live" ? config.smtp ?? config.reviewMail : undefined;
   if (config.mode !== "live" || !mail || headers.get("origin") !== config.origin) return { status: "denied" };
   const actor = identityActor(await getSession(headers));
@@ -196,7 +203,7 @@ export async function updateAccountControls(headers: Headers, input: unknown): P
   if (!flow && ["unlink", "send-link", "verify-email"].includes(command.action)) return { status: "denied" };
   const status = command.action === "send-link" || command.action === "verify-email"
     ? await accountEmail(db, actor, command, config.authSecret, config.origin,
-      (email, purpose, url) => sendAccountLink(mail, email, purpose, url, config.origin))
+      (email, purpose, url) => sendAccountLink(mail, email, purpose, url, config.origin, mailDb))
     : await changeControls(db, actor, config.authSecret, command, !!config.google);
   if (status !== "ok") return { status };
   const account = await readControls(db, actor, config.authSecret, !!flow, !!config.google);
@@ -233,7 +240,7 @@ export async function healthCheck(): Promise<void> {
 export async function closeRuntime(): Promise<void> {
   const previous = runtime;
   runtime = undefined;
-  await previous?.pool.end();
+  await Promise.all([previous?.pool.end(), previous?.mailPool?.end()]);
 }
 
 export type Repository = { id: string; name: string; description: string; role?: string };
@@ -303,7 +310,8 @@ export async function resolveRepositoryActor(headers: Headers) {
   const { db, config } = getRuntime();
   const actor = identityActor(await getSession(headers));
   if (!actor) return null;
-  if (config.mode === "live" && (config.smtp || config.reviewMail) && (!config.githubApp || !await hasGitHubProof(db, actor))) return null;
+  if (config.mode === "live" && (config.deployment === "hosted" || config.smtp || config.reviewMail) &&
+      (!config.githubApp || !await hasGitHubProof(db, actor))) return null;
   return actor;
 }
 

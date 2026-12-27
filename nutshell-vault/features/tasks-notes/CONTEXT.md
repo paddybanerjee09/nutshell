@@ -1,6 +1,6 @@
 ---
 id: feature-tasks-notes
-date: "2026-12-26"
+date: "2026-12-27"
 status: active
 tags: [feature, tasks, notes, collaboration]
 ---
@@ -49,7 +49,11 @@ The [private inbox](../../../packages/server/src/task-notifications.ts) verifies
 
 The [delivery worker](../../../packages/server/src/task-delivery.ts) checks the current GitHub grant outside the delivery transaction, then locks the exact local account, repository association, membership and task before a bounded send. Changed permissions, deleted tasks and stale schedules cancel pending jobs. Temporary failures retry after 5, 30, 120 and 600 seconds. A fifth failure remains visible. Only a verified address receives mail. Bind a first address in Account settings before retrying unverified mail.
 
-The [transactional adapter](../../../packages/server/src/task-mail.ts) delivers text and HTML over certificate-verified loopback HTTPS. Subjects omit task and repository details. The viewer accepts the expected template and acknowledges matching repeats using the latest 512 event IDs in memory. Reload after viewer restart or eviction can lose this deduplication window. A committed capture is never requeued on restart. Capture means local acknowledgement only. External mode uses [authenticated SMTP](../../../packages/server/src/smtp.ts) with certificate verification and a private recipient list. Both message parts use the same template as capture. The event ID fixes the Message-ID across retries. A disconnect after acceptance can still result in duplicate delivery.
+The [transactional adapter](../../../packages/server/src/task-mail.ts) delivers text and HTML over certificate-verified loopback HTTPS. Subjects omit task and repository details. The viewer accepts the expected template and acknowledges matching repeats using the latest 512 event IDs in memory. Reload after viewer restart or eviction can lose this deduplication window. A committed capture is never requeued on restart. Capture means local acknowledgement only. Private [SMTP review](../../../packages/server/src/smtp.ts) requires 1–50 listed recipients and uses the same loopback template. Hosted SMTP uses the configured canonical HTTPS origin. Closing enrollment preserves tasks and resets for verified accounts. First-address and verification links require an explicitly listed recipient unless enrollment is public.
+
+[Migration 0031](../../../packages/server/migrations/0031_hosted_mail.sql) records a [reservation](../../../packages/server/src/mail-budget.ts) before every hosted SMTP attempt. The web and worker processes share rolling limits of 100 attempts per 24 hours and 3,000 per 31 days, including failed and uncertain attempts. Tasks can use up to 80 and 2,400 respectively. A recipient can receive up to ten task attempts and four account attempts per hour. Rotating the SMTP credential changes recipient fingerprints. The shared ceilings remain. Delayed tasks retain the unread event and recheck permissions at the next eligible time. Auth mail retries a transient SMTP rejection once.
+
+The event ID fixes the task Message-ID across retries. Accepted delivery keys suppress repeats in PostgreSQL. Resend [supports an SMTP idempotency header for 24 hours](https://resend.com/docs/dashboard/emails/idempotency-keys). A disconnect after acceptance with a retry outside that window can still duplicate delivery. The [free plan](https://resend.com/pricing?product=transactional) shares usage across the team. Reserve a dedicated sending team, keep overages off and check the provider dashboard before launch and after restoring a backup.
 
 ## Consequences
 
@@ -71,6 +75,7 @@ Both channels default on. Use the account time zone or UTC. Poll in batches of 1
 
 - [SPEC.md](../../../SPEC.md) and [SYSTEM.md](../../architecture/SYSTEM.md).
 - [Permissions context](../auth-permissions/CONTEXT.md) when relevant to the current task.
+- [Hosted mail tests](../../../packages/server/src/hosted-mail.test.ts) and [worker tests](../../../packages/server/src/task-delivery.test.ts).
 - [Workspace task panel](../../../apps/web/src/app/app/repos/%5BrepositoryId%5D/workspace/workspace-task-panel.tsx) and [browser verification](../../../scripts/local-browser.ts).
 - [Task service](../../../packages/server/src/team-tasks.ts), [migration](../../../packages/server/migrations/0005_team_tasks.sql), and [PostgreSQL tests](../../../packages/server/src/team-tasks.test.ts).
 - [Team note schema](../../../packages/core/src/team-note-content.ts), [service](../../../packages/server/src/team-notes.ts), and [migration](../../../packages/server/migrations/0006_team_notes.sql).

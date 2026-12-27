@@ -17,6 +17,7 @@ type Props = {
   google: boolean;
   email: boolean;
   externalMail: boolean;
+  enrollment?: "closed" | "invited" | "public";
   invalidLink: boolean;
   failure: string | null;
   notice: string | null;
@@ -84,7 +85,7 @@ function inputFor(action: Intent, fields: FormData, token: string): AccountReque
   return { action, email };
 }
 
-export function EmailSignIn({ intent, github, google, email, externalMail, failure, notice, invalidLink }: Props) {
+export function EmailSignIn({ intent, github, google, email, externalMail, enrollment, failure, notice, invalidLink }: Props) {
   const hydrated = useHydrated();
   const running = useRef(false);
   const resetToken = useRef("");
@@ -98,7 +99,8 @@ export function EmailSignIn({ intent, github, google, email, externalMail, failu
   const busy = pending !== null;
   const entry = step === "signin" || step === "signup";
   const sent = step === "verifySent" || step === "resetSent";
-  const providers = (["google", "github"] as const).filter(name => name === "google" ? google : github);
+  const providers = (["google", "github"] as const).filter(name => name === "google" ? google :
+    github && !(step === "signup" && enrollment === "invited"));
 
   useLayoutEffect(() => {
     // Keep reset secrets out of rendered markup, browser history and persistent storage.
@@ -161,6 +163,8 @@ export function EmailSignIn({ intent, github, google, email, externalMail, failu
     {failure && <ClearTaskReturn />}
     {sent && <MailCheck className="access-mail" size={28} strokeWidth={1.5} aria-hidden />}
     <h1 ref={title} tabIndex={-1}>{heading[step]}</h1>
+    {step === "signin" && enrollment === "closed" && <p>New registrations are closed. Sign in with your existing account.</p>}
+    {step === "signup" && enrollment === "invited" && <p>Use the email address you were invited with.</p>}
     {step === "signup" && <p>If you sign up with email{google && " or Google"}, link GitHub next to access your repositories.
       {!github && " GitHub connections are off on this installation."}</p>}
     {step === "forgot" && <p>Enter your account email to request a password reset link.</p>}
@@ -208,7 +212,7 @@ export function EmailSignIn({ intent, github, google, email, externalMail, failu
     </div>}
     {status && <div role="status"><Check size={17} strokeWidth={1.5} aria-hidden /> {status}</div>}
     {pending && <span role="status" className="sr-only">{pendingLabel[pending]}</span>}
-    {email && <div className="access-switch">
+    {email && !(step === "signin" && enrollment === "closed") && <div className="access-switch">
       {step === "signin" ? <>New to Nutshell? <a href="/login?intent=signup">Create account</a></>
         : step === "signup" ? <>Already have an account? <a href="/login">Sign in</a></>
         : <a href="/login">Back to sign in</a>}

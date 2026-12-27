@@ -1,5 +1,6 @@
 import { request } from "node:https";
 import { taskEventKinds, taskLabels, taskPath, type TaskEventKind } from "@nutshell/core/task-notifications";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { z } from "zod";
 import { sendSmtp, type SmtpSettings } from "./smtp.ts";
 
@@ -59,11 +60,11 @@ const descriptions: Record<TaskEventKind, string> = {
   deleted: "A task was deleted and can no longer be opened.",
 };
 
-function compose({ kind, repositoryId, taskId }: z.infer<typeof event>) {
+function compose({ kind, repositoryId, taskId }: z.infer<typeof event>, origin = "https://127.0.0.1:3443") {
   const subject = taskLabels[kind] + " · Nutshell";
   const intro = descriptions[kind];
   if (kind === "deleted") return { subject, text: intro, html: `<p>${intro}</p>` };
-  const href = "https://127.0.0.1:3443" + taskPath(repositoryId, taskId);
+  const href = origin + taskPath(repositoryId, taskId);
   const action = "Open task in Nutshell";
   const access = "Sign in with GitHub to view details. You’ll need current workspace access.";
   const text = [intro, action, href, access].join("\n\n");
@@ -80,12 +81,13 @@ export const taskCapture = event.extend({
   return mail.subject === expected.subject && mail.html === expected.html && mail.text === expected.text;
 }, { when: payload => !payload.issues.length });
 
-export async function sendTaskMail(config: (MailEndpoint & { ca: string }) | SmtpSettings, input: z.input<typeof event>): Promise<void | "accepted"> {
+export async function sendTaskMail(config: (MailEndpoint & { ca: string }) | SmtpSettings,
+  input: z.input<typeof event>, db?: NodePgDatabase): Promise<void | "accepted"> {
   const parsed = event.safeParse(input);
   if (!parsed.success) throw new Error("Invalid local mail request.");
   if ("recipients" in config) {
     const { email, id } = parsed.data;
-    await sendSmtp(config, { email, id, ...compose(parsed.data) });
+    await sendSmtp(config, { email, id, ...compose(parsed.data, config.hosted?.origin) }, "task", db);
     return "accepted";
   }
   await postReviewCapture(config, JSON.stringify({ ...parsed.data, purpose: "task", ...compose(parsed.data) }));
