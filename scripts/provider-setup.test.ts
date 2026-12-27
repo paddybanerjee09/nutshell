@@ -31,6 +31,10 @@ const details = {
   SMTP_HOST: "smtp.example.test", SMTP_PORT: "465", SMTP_USER: "sender", SMTP_PASSWORD: "only-a-test-value",
   SMTP_FROM: "from@example.test", SMTP_RECIPIENTS: "reviewer@example.test",
 };
+const google = {
+  GOOGLE_CLIENT_ID: "nutshell-test-client.apps.googleusercontent.com",
+  GOOGLE_CLIENT_SECRET: randomBytes(24).toString("base64url"),
+};
 
 beforeEach(async () => {
   store.clear();
@@ -46,8 +50,8 @@ afterEach(async () => {
   await once(server, "close");
 });
 
-function send(path: string, form?: Record<string, string>, extra?: Record<string, string>) {
-  return new Promise<{ status: number; body: string; location?: string }>((resolve, reject) => {
+function send(path: string, form?: Record<string, string> | URLSearchParams, extra?: Record<string, string>) {
+  return new Promise<{ status: number; body: string; location?: string; referrerPolicy?: string | string[] }>((resolve, reject) => {
     const req = request({ host: "127.0.0.1", port: (server.address() as AddressInfo).port,
       method: form ? "POST" : "GET", path, agent: false,
       headers: { host: "127.0.0.1:3445", origin: setupOrigin, cookie,
@@ -57,7 +61,8 @@ function send(path: string, form?: Record<string, string>, extra?: Record<string
       if (header) cookie = header.split(";")[0]!;
       let body = "";
       res.on("data", chunk => { body += chunk; });
-      res.once("end", () => resolve({ status: res.statusCode!, body, location: res.headers.location }));
+      res.once("end", () => resolve({ status: res.statusCode!, body, location: res.headers.location,
+        referrerPolicy: res.headers["referrer-policy"] }));
     });
     req.on("error", reject);
     req.end(form && new URLSearchParams(form).toString());
@@ -74,7 +79,9 @@ async function unlock() {
 }
 
 it("requires the private key, exact loopback host, request origin, session and form token", async () => {
-  expect((await send("/")).body).toContain("Unlock setup");
+  const locked = await send("/");
+  expect(locked.body).toContain("Unlock setup");
+  expect(locked.referrerPolicy).toBe("same-origin");
   expect((await send("/", undefined, { host: "other.test" })).status).toBe(400);
   expect((await send("/unlock", { key: secret }, { origin: "https://other.test" })).status).toBe(400);
   expect((await send("/unlock", { key: "invalid" })).status).toBe(403);
@@ -85,6 +92,77 @@ it("requires the private key, exact loopback host, request origin, session and f
   expect((await send("/activate", { csrf })).status).toBe(400);
   expect(activate).not.toHaveBeenCalled();
   expect(verifySmtp).not.toHaveBeenCalled();
+});
+
+it("accepts Google settings only through the unlocked form with one value per field", async () => {
+  expect((await send("/")).body).not.toContain('action="/google"');
+  const csrf = await unlock();
+  const form = { ...google, csrf };
+  expect((await send("/google")).status).toBe(400);
+  expect((await send("/google", form, { cookie: "" })).status).toBe(400);
+  expect((await send("/google", { ...form, csrf: "wrong" })).status).toBe(400);
+  expect((await send("/google", { ...form, SMTP_PASSWORD: "unrelated" })).status).toBe(400);
+  const duplicate = new URLSearchParams(form);
+  duplicate.append("GOOGLE_CLIENT_SECRET", google.GOOGLE_CLIENT_SECRET);
+  expect((await send("/google", duplicate)).status).toBe(400);
+  expect(saveProvider).not.toHaveBeenCalled();
+});
+
+it("rejects malformed Google credentials without displaying them", async () => {
+  const csrf = await unlock();
+  for (const invalid of [
+    { GOOGLE_CLIENT_ID: google.GOOGLE_CLIENT_ID + ".example.test" },
+    { GOOGLE_CLIENT_ID: "bad id.apps.googleusercontent.com" },
+    { GOOGLE_CLIENT_SECRET: "x".repeat(15) },
+    { GOOGLE_CLIENT_SECRET: "x".repeat(257) },
+    { GOOGLE_CLIENT_SECRET: google.GOOGLE_CLIENT_SECRET + "!" },
+  ]) {
+    const form = { ...google, ...invalid, csrf };
+    expect(await send("/google", form)).toMatchObject({ status: 303, location: "/", body: "" });
+    const { body } = await send("/");
+    expect(body).toContain('role="alert"');
+    expect(body).not.toContain(form.GOOGLE_CLIENT_ID);
+    expect(body).not.toContain(form.GOOGLE_CLIENT_SECRET);
+  }
+  expect(saveProvider).not.toHaveBeenCalled();
+});
+
+it("shows the exact Google callback and saves credentials once without exposing or activating them", async () => {
+  const csrf = await unlock();
+  const form = (await send("/")).body;
+  expect(form).toContain('action="/google"');
+  expect(form).toContain("https://127.0.0.1:3443/api/auth/callback/google");
+  expect(form).toContain('name="GOOGLE_CLIENT_ID"');
+  expect(form).toMatch(/<input(?=[^>]*type="password")(?=[^>]*name="GOOGLE_CLIENT_SECRET")/u);
+  expect(await send("/google", { ...google, csrf })).toMatchObject({ status: 303, location: "/", body: "" });
+  expect(saveProvider).toHaveBeenCalledWith("google", google);
+  const saved = (await send("/")).body;
+  expect(saved).toContain("Google sign-in · Saved");
+  expect(saved).not.toContain('action="/google"');
+  expect(saved).not.toContain(google.GOOGLE_CLIENT_ID);
+  expect(saved).not.toContain(google.GOOGLE_CLIENT_SECRET);
+  expect(saved).not.toContain('action="/activate"');
+  expect((await send("/google", { ...google, csrf, GOOGLE_CLIENT_SECRET: "a".repeat(32) })).status).toBe(400);
+  expect(saveProvider).toHaveBeenCalledOnce();
+  expect(activate).not.toHaveBeenCalled();
+  expect(verifySmtp).not.toHaveBeenCalled();
+});
+
+it("offers all three providers when Google is saved alongside GitHub and SMTP", async () => {
+  store.set("github", { GITHUB_APP_ID: "1234" });
+  store.set("smtp", details);
+  const csrf = await unlock();
+  expect((await send("/")).body).toContain("Activate GitHub and email");
+  expect((await send("/google", { ...google, csrf })).status).toBe(303);
+  expect((await send("/")).body).toContain("Activate all three providers");
+  const settings = { ...google, NUTSHELL_LINKED_REVIEW: "1", NUTSHELL_PROVIDER_REVIEW: "1" } as const;
+  vi.mocked(checkedProviders).mockResolvedValueOnce(settings);
+  activate.mockImplementationOnce(async (_, ready) => { ready(); });
+  expect((await send("/activate", { csrf })).status).toBe(303);
+  expect(activate).toHaveBeenCalledWith(settings, expect.any(Function));
+  const active = (await send("/")).body;
+  expect(active).toContain("Continue with Google");
+  expect(active).not.toContain(google.GOOGLE_CLIENT_SECRET);
 });
 
 it("binds the GitHub callback and its single-use state to the same browser", async () => {

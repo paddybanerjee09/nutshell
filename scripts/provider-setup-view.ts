@@ -1,5 +1,6 @@
 type SetupState = {
   csrf: string;
+  google?: boolean;
   github: boolean;
   smtp: boolean;
   error?: string;
@@ -17,9 +18,13 @@ const styles = `
   header div{padding:12px 0;font-size:19px}header form{margin-left:auto}
   img{width:40px;height:auto;object-fit:contain}
   main{padding:clamp(32px,7vw,80px) 0 56px}.compact{max-width:460px}
-  h1,h2,p{margin:0}h1{font-size:32px;line-height:1.25;letter-spacing:-.03em}
+  h1,h2,p{margin:0;text-wrap:pretty}h1{font-size:32px;line-height:1.25;letter-spacing:-.03em}
   h2{font-size:19px;line-height:1.4;letter-spacing:-.015em}p{margin-top:8px;color:#616172}
-  section{margin-top:24px;padding-top:24px;border-top:1px solid #d3d3df}
+  nav{display:flex;gap:0 20px;flex-wrap:wrap;margin-top:12px}
+  nav a{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:600}
+  a{color:#6242ce;text-underline-offset:3px}a:hover{color:#4d31ae}
+  section{margin-top:32px;padding-top:24px;border-top:1px solid #d3d3df}
+  nav+section{margin-top:8px}section:target h2{color:#6242ce}
   code{display:block;margin:10px 0;padding:10px 12px;user-select:all;background:#f5f5f9;
     font:13px/1.6 "JetBrains Mono","Fira Code",monospace;border:1px solid #d3d3df;border-radius:4px}
   main form,.actions,.pair+label{margin-top:16px}
@@ -47,7 +52,7 @@ function escapeHtml(value: string) {
 
 function unlock() {
   return `<h1>Unlock setup</h1>
-    <p>Open this file on the computer running Nutshell and copy the setup key.</p>
+    <p>To configure Google sign-in, GitHub and email, copy the setup key from this file on the computer running Nutshell.</p>
     <code>.local/provider-review/setup-key.txt</code>
     <p>The mail viewer uses a different key. Keep both keys private and out of URLs.</p>
     <form method="post" action="/unlock" autocomplete="off">
@@ -56,19 +61,42 @@ function unlock() {
     </form>`;
 }
 
+function googleSetup(saved: boolean, token: string) {
+  return `<section id="google">
+    <h2>Google sign-in${saved ? " · Saved" : " (optional)"}</h2>
+    ${saved ? "<p>After activation, choose <strong>Continue with Google</strong> to test sign-in. You’ll still need GitHub for repository access.</p>" :
+      `<p>Choose a project in <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noreferrer">Google Auth Platform</a>.
+        Set up the app name, contact email and audience. For external testing, add the Google accounts you’ll use.</p>
+      <p>In <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">Clients</a>,
+        create a <strong>Web application</strong> OAuth client. Add this exact address under <strong>Authorized redirect URIs</strong>.</p>
+      <code tabindex="0">https://127.0.0.1:3443/api/auth/callback/google</code>
+      <form method="post" action="/google" autocomplete="off">${token}
+        <label>Google client ID<input name="GOOGLE_CLIENT_ID" required maxlength="267" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
+        <label>Google client secret<input type="password" name="GOOGLE_CLIENT_SECRET" required maxlength="256" autocomplete="off" aria-describedby="google-storage"></label>
+        <small id="google-storage">Nutshell saves both values on this computer. Keep the secret out of chat and source control.</small>
+        <div class="actions"><button type="submit">Save Google settings</button></div>
+      </form>`}
+  </section>`;
+}
+
 function providers(state: SetupState, token: string) {
   const install = "After signup, install the app on GitHub and select only the private repository you want to connect.";
   if (state.activated) return `<h1>GitHub and email are active</h1>
+    ${state.google ? "<p>Google sign-in is configured. Choose <strong>Continue with Google</strong> to test it, then link GitHub.</p>" : ""}
     <p>Create an account in the separate database, or sign in if you already have one there.
     Check your inbox for verification and password reset links.</p>
     <p>${install}</p>
     <div class="actions"><a class="primary" href="https://127.0.0.1:3443/login?intent=signup">Create an account</a>
       <a href="https://127.0.0.1:3443/login">Sign in</a></div>`;
-  return `<h1>Set up GitHub and email</h1>
-    <p>Verify both connections before switching Nutshell to real email delivery.</p>
+  return `<h1>Set up sign-in and email</h1>
+    <p>Verify GitHub and SMTP to activate external delivery. Save Google settings first if you want Google sign-in.</p>
     ${state.error ? `<p role="alert">${escapeHtml(state.error)}</p>` : ""}
     ${state.notice ? `<p role="status">${escapeHtml(state.notice)}</p>` : ""}
-    <section>
+    <nav aria-label="Setup sections">
+      <a href="#google">Google</a><a href="#github">GitHub</a><a href="#smtp">Email</a><a href="#activate">Activation</a>
+    </nav>
+    ${googleSetup(!!state.google, token)}
+    <section id="github">
       <h2>GitHub App${state.github ? " · Verified" : ""}</h2>
       ${state.github ? "" : `<p>Register a private app under the account that owns your repository. It requests read access to repository metadata
         and write access to contents and pull requests so you can propose changes for review.</p>`}
@@ -81,10 +109,13 @@ function providers(state: SetupState, token: string) {
         <div class="actions"><button type="submit">Register on GitHub</button></div>
       </form>`}
     </section>
-    <section>
+    <section id="smtp">
       <h2>SMTP email${state.smtp ? " · Verified" : ""}</h2>
       ${state.smtp ? "<p>The mail server accepted your credentials. Verification sent no email.</p>" :
-        `<p>Use the SMTP settings from your mail provider. Verification signs in to the server without sending a message.</p>
+        `<p>Use your provider’s SMTP settings with TLS on port 465 or STARTTLS on 587. Verification signs in without sending a message.</p>
+        <p>For Gmail, use <strong>smtp.gmail.com</strong>, your full email address and a dedicated
+          <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">app password</a>
+          if your account supports it. Keep your regular Google password private.</p>
         <form method="post" action="/smtp" autocomplete="off">${token}
           <div class="pair">
             <label>SMTP host<input name="SMTP_HOST" required maxlength="253" autocapitalize="none" spellcheck="false"></label>
@@ -98,24 +129,25 @@ function providers(state: SetupState, token: string) {
           </div>
           <label>Sender email address<input type="email" name="SMTP_FROM" required maxlength="254"></label>
           <label>Allowed recipients<input type="email" name="SMTP_RECIPIENTS" required multiple maxlength="12800" aria-describedby="recipients"></label>
-          <small id="recipients">Only these addresses can receive codes and task emails. Include your own address.
+          <small id="recipients">Only these addresses can receive verification links, password resets and task emails. Include your own address.
             Separate up to 50 addresses with commas.</small>
           <div class="actions"><button type="submit">Verify SMTP</button></div>
         </form>`}
     </section>
-    <section>
+    <section id="activate">
       <h2>Switch to real email delivery</h2>
       <p>Activation briefly stops Nutshell and starts it with a separate database. Your local accounts stay intact.
-        Create a new account after switching. The local viewer stops and no longer captures codes.</p>
+        The local mail viewer stops. Use your inbox to open verification links after switching.</p>
       ${state.github && state.smtp ? `<form method="post" action="/activate">${token}
-        <button class="primary" type="submit">Activate GitHub and email</button></form>` : ""}
+        <button class="primary" type="submit">${state.google ? "Activate all three providers" : "Activate GitHub and email"}</button></form>` :
+        "<p>Complete both GitHub and SMTP verification to enable activation.</p>"}
     </section>`;
 }
 
 function page(content: string, compact: boolean, token = "") {
   return `<!doctype html>
     <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="icon" type="image/png" href="/logo.png"><title>GitHub and email setup · Nutshell</title><style>${styles}</style></head>
+    <link rel="icon" type="image/png" href="/logo.png"><title>Sign-in and email setup · Nutshell</title><style>${styles}</style></head>
     <body><header><div><img src="/logo.png" alt="" width="192" height="192"><strong>Nutshell</strong>
       ${token ? `<form method="post" action="/lock">${token}<button type="submit">Lock setup</button></form>` : ""}
     </div></header>

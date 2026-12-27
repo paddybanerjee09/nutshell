@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
+import { readGoogleSettings } from "@nutshell/server/config";
 import { readSmtpSettings, verifySmtp } from "@nutshell/server/smtp";
 import { exchangeGitHubManifest, githubManifest, validOrganization, verifyGitHubApp } from "./github-registration.ts";
 import { checkedProviders, providerFields, readProvider, saveProvider } from "./provider-settings.ts";
@@ -47,7 +48,7 @@ export function setupHandler(secret: string, activate: Activate): RequestListene
   let error = "", notice = "";
   async function handle(req: IncomingMessage, res: ServerResponse) {
     res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Referrer-Policy", "same-origin");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self' https://github.com; base-uri 'none'; frame-ancestors 'none'");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -63,7 +64,7 @@ export function setupHandler(secret: string, activate: Activate): RequestListene
     const active = session && req.headers.cookie?.split(/;\s*/u).includes(cookie + "=" + session.id) ? session : undefined;
     if (get && req.url === "/") {
       if (starting && active) res.setHeader("Refresh", "5");
-      return res.end(setupPage(active ? { csrf: active.csrf, github: !!readProvider("github"), smtp: !!readProvider("smtp"),
+      return res.end(setupPage(active ? { csrf: active.csrf, google: !!readProvider("google"), github: !!readProvider("github"), smtp: !!readProvider("smtp"),
         error, notice, activated } : null));
     }
     if (busy || starting) { res.writeHead(409); return res.end("Setup is busy. Return to the setup page."); }
@@ -106,6 +107,18 @@ export function setupHandler(secret: string, activate: Activate): RequestListene
       }
       if (activated) throw new Error();
       error = notice = "";
+      if (url.pathname === "/google" && !readProvider("google")) {
+        if (form.size !== 3 || !form.has("GOOGLE_CLIENT_ID") || !form.has("GOOGLE_CLIENT_SECRET")) throw new Error();
+        const google = Object.fromEntries(providerFields.google.map(name => [name, form.get(name) ?? ""]));
+        try {
+          readGoogleSettings(google);
+          saveProvider("google", google);
+          notice = "Google client saved. After activation, use Continue with Google to check sign-in.";
+        } catch {
+          error = "Could not save the Google client. Check both values from the same web application in Google Cloud.";
+        }
+        return redirect(res);
+      }
       if (url.pathname === "/github" && !readProvider("github")) {
         delete active.registration;
         const organization = form.get("organization") || null;
@@ -131,7 +144,7 @@ export function setupHandler(secret: string, activate: Activate): RequestListene
       if (url.pathname !== "/activate") throw new Error();
       let settings: VerifiedProviders;
       try { settings = await checkedProviders(); }
-      catch { error = "Both connections must pass verification. The current app is unchanged."; return redirect(res); }
+      catch { error = "Check the provider settings and verify GitHub and SMTP. The current app is unchanged."; return redirect(res); }
       starting = true;
       notice = "Starting Nutshell with GitHub and SMTP. Keep this page open while the app builds.";
       void activate(settings, () => { starting = false; activated = true; }).catch(() => {

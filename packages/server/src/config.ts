@@ -191,6 +191,17 @@ function accountReviewConfig(env: Env, deployment: Deployment): LiveConfig {
     reviewMail: { origin: "https://127.0.0.1:3444", captureKey, ca } };
 }
 
+// Setup can check the shape offline. Only an OAuth round trip proves the client is usable.
+export function readGoogleSettings(env: Env) {
+  const clientId = env.GOOGLE_CLIENT_ID;
+  const clientSecret = env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !/^[a-zA-Z0-9_.-]{5,240}\.apps\.googleusercontent\.com$/u.test(clientId) ||
+      !clientSecret || !/^[a-zA-Z0-9_-]{16,256}$/u.test(clientSecret)) {
+    throw new Error("Google sign-in requires both Google OAuth settings.");
+  }
+  return { clientId, clientSecret };
+}
+
 export function loadConfig(env: Env = process.env): RuntimeConfig {
   const mode = readMode(env);
   if (env.NUTSHELL_PROVIDER_REVIEW !== undefined &&
@@ -215,14 +226,12 @@ export function loadConfig(env: Env = process.env): RuntimeConfig {
     }
     config.smtp = readSmtpSettings(env);
   }
-  const clientId = env.GOOGLE_CLIENT_ID;
-  const clientSecret = env.GOOGLE_CLIENT_SECRET;
-  if (clientId !== undefined || clientSecret !== undefined) {
-    if (!(config.reviewMail || config.smtp) || !clientId || !/^[a-zA-Z0-9_.-]{5,240}\.apps\.googleusercontent\.com$/u.test(clientId) ||
-        !clientSecret || !/^[a-zA-Z0-9_-]{16,256}$/u.test(clientSecret) || clientSecret === config.authSecret) {
-      throw new Error("Google sign-in requires email delivery and both Google OAuth settings.");
+  if (env.GOOGLE_CLIENT_ID !== undefined || env.GOOGLE_CLIENT_SECRET !== undefined) {
+    const google = readGoogleSettings(env);
+    if (!(config.reviewMail || config.smtp) || google.clientSecret === config.authSecret) {
+      throw new Error("Google sign-in requires email delivery and a separate OAuth client secret.");
     }
-    config.google = { clientId, clientSecret };
+    config.google = google;
   }
   return config;
 }
