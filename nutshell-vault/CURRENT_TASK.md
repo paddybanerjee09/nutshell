@@ -4,8 +4,8 @@ date: "2026-12-26"
 status: active
 tags: [control, task, pull-requests]
 task_id: product-experience
-task_state: pr_open
-task_revision: 263
+task_state: ready_for_review
+task_revision: 264
 repository_id: 1467144605
 branch: feature/product-experience
 base_branch: main
@@ -28,7 +28,7 @@ Lead owns shared system, landing page, account experience, branding, docs and in
 
 ## Consequences
 
-Source access and branch preflight passed. PR #53 is open. Verify changes locally and record the tested head. Keep the app undeployed.
+PR #53 includes transparent PNG exports, lighter navigation and redesigned entry, settings, repository, document, history and collaboration screens. Local checks passed across 119 test files, the controlled connected browser, isolated restore, compact keyboard navigation and the trusted HTTPS app. The two live-only route cases skip their local-alpha parameter. Verify the final PR head and trusted checks before merging. After confirmation perform the guarded cleanup. No deployment.
 
 ## Affected files
 

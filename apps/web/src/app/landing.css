@@ -1,8 +1,11 @@
-.landing-header .marketing-nav, .landing {
+.landing-header .marketing-nav {
   max-inline-size: 1240px;
   margin-inline: auto;
   padding-inline: clamp(20px, 4vw, 40px);
 }
+
+/* Give full-width sections the same inner edges as the navigation. */
+.landing > * { padding-inline: max(clamp(20px, 4vw, 40px), 50% - 580px); }
 
 .landing-header .marketing-nav { min-block-size: 72px; font-size: 14px; font-weight: 500; }
 .landing-header .marketing-brand { font-size: 21px; font-weight: 700; gap: 6px; letter-spacing: -.04em; }
@@ -94,6 +97,15 @@
   border-top: 1px solid var(--ns-border);
   scroll-margin-top: 16px;
 }
+/* Indicate the destination of an in-page jump at its heading, including for long sections. */
+.landing-section:focus-visible, .guide-body > div:focus-visible, #guide dl > div:focus-visible {
+  outline: none;
+}
+.landing-section:focus-visible h2, .guide-body > div:focus-visible h3, #guide dl > div:focus-visible dt {
+  text-decoration: underline 2px var(--ns-accent);
+  text-underline-offset: 6px;
+}
+.landing-section :is(p, li, dd) { text-wrap: pretty; }
 .landing-section h2 {
   margin: 0;
   font-size: clamp(28px, 2.6vw, 36px);
@@ -104,8 +116,6 @@
 #guide {
   display: block;
   background: var(--ns-chrome-alt);
-  box-shadow: 0 0 0 100vmax var(--ns-chrome-alt);
-  clip-path: inset(0 -100vmax);
   border: 0;
 }
 .landing-section dl { margin: 32px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
