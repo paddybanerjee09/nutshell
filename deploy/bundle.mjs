@@ -30,7 +30,11 @@ if (!selected.includes("deploy/nutshell") || !selected.includes("deploy/empty-se
 const directory = "dist/hosted/" + sha;
 mkdirSync(directory, { recursive: true });
 const archive = directory + "/release.tar";
-git("--literal-pathspecs", "archive", "--format=tar", "--output=" + archive, sha, "--", ...selected);
+// Keep pins and Drizzle SQL checksums identical across Windows and Linux operators.
+git("-c", "core.autocrlf=false", "-c", "core.eol=lf", "--literal-pathspecs",
+  "archive", "--format=tar", "--output=" + archive, sha, "--", ...selected);
+const version = execFileSync("tar", ["-xOf", archive, ".node-version"], { encoding: "utf8" });
+if (version !== git("show", sha + ":.node-version") + "\n") throw new Error("Unexpected runtime pin encoding.");
 const hash = createHash("sha256").update(readFileSync(archive)).digest("hex");
 writeFileSync(directory + "/release.sha256", hash + "  release.tar\n");
 writeFileSync(directory + "/manifest.json", JSON.stringify({ sha, sha256: hash, files: selected }, null, 2) + "\n");

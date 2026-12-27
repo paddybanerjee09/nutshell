@@ -48,6 +48,7 @@ This is the sole router. Every active managed Markdown file has exactly one row,
 | [nutshell-vault/features/workspace-editor/CONTEXT.md](features/workspace-editor/CONTEXT.md) | Indexed workspace, pane layout, Markdown editor, private drafts, simulated proposals, and graphs. | active | feature, ui, editor, codemirror, graph |
 | [nutshell-vault/product/OVERVIEW.md](product/OVERVIEW.md) | Product purpose, account landing page and isolated alpha preview. | active | product, purpose, scope, brand |
 | [nutshell-vault/runs/ACCEPTANCE.md](runs/ACCEPTANCE.md) | Local setup, application, provider, and source PR verification evidence. | active | verification, acceptance, evidence |
+| [nutshell-vault/runs/HOSTED_RELEASE.md](runs/HOSTED_RELEASE.md) | PowerShell operator commands, private rehearsal, provider settings, off-site recovery and separate launch. | active | operations, hosting, release, recovery |
 | [nutshell-vault/runs/PRIVATE_RELEASE.md](runs/PRIVATE_RELEASE.md) | Real-account startup, agent walkthrough, health, data protection, recovery and external limits. | active | verification, operations, recovery, release |
 | [nutshell-vault/templates/NOTE.md](templates/NOTE.md) | Required metadata and four-section shape for concise durable notes. | active | template, note, decision |
 | [nutshell-vault/templates/TASK.md](templates/TASK.md) | Current-task fields, lead ownership, overwrite rules, and reset semantics. | active | template, task, control |

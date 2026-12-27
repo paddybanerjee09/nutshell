@@ -1,4 +1,5 @@
 import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { loadConfig } from "@nutshell/server/config";
 import { processNextFixtureDelivery } from "@nutshell/server/fixture-sync";
@@ -110,7 +111,8 @@ export async function runWorker(): Promise<void> {
       progress = reviewProgress(ready => {
         // A fresh timestamp from this process requires both queue loops to have succeeded.
         if (ready && !signal.aborted) {
-          writeFileSync("/var/lib/nutshell/worker.ready", String(process.pid), { mode: 0o600 });
+          writeFileSync(join(process.env.STATE_DIRECTORY ?? "/var/lib/nutshell", "worker.ready"),
+            String(process.pid), { mode: 0o600 });
         }
       });
     }

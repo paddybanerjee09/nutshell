@@ -11,6 +11,8 @@ StartLimitBurst=5
 Type=exec
 User=nutshell
 Group=nutshell
+StateDirectory=nutshell
+StateDirectoryMode=0700
 WorkingDirectory=/opt/nutshell/current
 Environment=PATH=/usr/local/bin:/usr/bin:/bin NEXT_TELEMETRY_DISABLED=1
 EnvironmentFile=/etc/nutshell/runtime.env

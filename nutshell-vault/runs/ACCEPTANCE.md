@@ -197,6 +197,10 @@ The scoped `node scripts/verify-hosted.ts` run passed 208 tests in 16 files. Rea
 
 The four generated Caddy modes passed Windows Caddy 2.11.9 validation. Git Bash parsed the Linux scripts, all 18 PowerShell dry runs and the absent-storage dry run passed, and 10 Vitest deployment cases passed including service definitions, repeated activation and failures before and after migration commit. Receiver parser and scratch file checks used simulated input. ARM64 installation, systemd execution, encrypted Linux restoration and off-site storage remain unrun.
 
+The Windows archive of `53a5292` matched its 311-entry manifest. Frozen pnpm install, sharp WebP encoding, hosted Next production build, lint and both TypeScript projects passed. Initial Next start hit occupied 3000. A free loopback port passed home, login, signed-out app redirect, health and forged-host refusal. The worker with a private state directory progressed after both starts and stopped gracefully. The overlapping follow-up run passed 119 tests in 10 files. The Windows archive exposed CRLF in the Node pin, prompting explicit LF packaging.
+
+Private Caddy 2.11.9 and a synthetic upstream on ephemeral loopback ports verified TLS using an isolated CA, a 308 preserving the query, private health 404, forwarding header sanitization and byte-preserving webhook forwarding. Both processes stopped. No browser sign-in or public ingress.
+
 ## Consequences
 
 A note's active status means the ledger is current, not that any gate passed. Synthetic review is not human review. Do not infer a PR merge or deployment from tests. Do not embed the final SHA of the commit containing this ledger.

@@ -4,14 +4,14 @@ date: "2026-12-27"
 status: active
 tags: [control, task, pull-requests]
 task_id: hosted-deployment
-task_state: pr_open
-task_revision: 276
+task_state: ready_for_review
+task_revision: 277
 repository_id: 1467144605
 branch: feature/hosted-deployment
 base_branch: main
 pr_number: 56
 pr_url: https://github.com/paddybanerjee09/nutshell/pull/56
-last_verified_head: null
+last_verified_head: 53a5292c9efad498aead735970d3a2324833964f
 lead_agent: codex
 integration_checkout: 'C:\Users\paddy\dev\nutshell'
 cleanup_pr_url: null
@@ -24,11 +24,11 @@ Prepare and test a private deployment kit for Nutshell and close hosted access, 
 
 ## Decision
 
-The lead owns integration, CLI, release packaging, recovery, shared notes and verification. Delegates own enrollment, delivery and Linux host management in this checkout. Keep runtime credentials off the build host environment and launch separate from staging.
+Release and recovery code is staged through a clean source bundle. Enrollment defaults closed, with restricted HTTPS and public launch requiring distinct owner operations. Preserve private review and credentials.
 
 ## Consequences
 
-Draft #56 contains upload, worker, enrollment and mail changes. Disposable migration and binary restore, 208 scoped integration tests, Caddy validation and local kit checks passed. Next verify the clean hosted archive, release build, access boundaries and operator handoff. No VM, live accounts or off-site storage used.
+Source draft #56 has a passing check on 53a5292. Frozen install, production build, disposable migration, isolated PostgreSQL restore, loopback app and worker restart, local Caddy and scoped integration checks passed. Verify the LF-normalized final archive and final PR status. No operator VM, provider or off-site checks run. Keep active until authorized merge and confirmed cleanup.
 
 ## Affected files
 

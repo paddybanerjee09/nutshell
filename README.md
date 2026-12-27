@@ -6,6 +6,8 @@ A web app for individuals or teams to visualize, understand, and collaborate on 
 
 Start with a new account in [private local review](nutshell-vault/runs/PRIVATE_RELEASE.md). The separate alpha harness is for automated tests and design review.
 
+For a private server rehearsal, see the [hosted deployment runbook](nutshell-vault/runs/HOSTED_RELEASE.md). Enrollment starts closed. Public launch is a separate operator action.
+
 | Capability | Verification |
 | --- | --- |
 | [Personal data downloads](nutshell-vault/runs/PRIVATE_RELEASE.md#download-your-data) | Account details, tasks and notes you created, and your own visible messages in a selected conversation. Local account and workspace checks use isolated data |
