@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { loadConfig } from "@nutshell/server/config";
 import { processNextFixtureDelivery } from "@nutshell/server/fixture-sync";
@@ -30,7 +31,7 @@ async function pollReceipts(signal: AbortSignal, processNext: (signal: AbortSign
 // A live event loop alone does not prove the queues are moving. One repository
 // iteration can spend 45s indexing and 65s on a Check, plus database locks.
 export function reviewProgress(notify: (ready: boolean) => void) {
-  const progress = { sync: Date.now(), tasks: Date.now() };
+  const progress = { sync: 0, tasks: 0 };
   function pulse() {
     const last = Math.min(progress.sync, progress.tasks);
     notify(last > 0 && last >= Date.now() - 135_000);
@@ -103,6 +104,15 @@ export async function runWorker(): Promise<void> {
           process.send?.({ type: "review-health", ready }, error => { if (error) requestShutdown(); });
         });
       }
+    }
+    if (config.deployment === "hosted") {
+      progress?.close();
+      progress = reviewProgress(ready => {
+        // A fresh timestamp from this process requires both queue loops to have succeeded.
+        if (ready && !signal.aborted) {
+          writeFileSync("/var/lib/nutshell/worker.ready", String(process.pid), { mode: 0o600 });
+        }
+      });
     }
     const receipts = pollReceipts(signal, config.mode === "live" ? async (signal) => {
       const indexed = await processNextLivePush(signal);

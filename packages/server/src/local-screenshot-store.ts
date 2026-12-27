@@ -8,14 +8,15 @@ const storageKeyPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{
 
 async function storagePath(key: string, create: boolean) {
   if (!storageKeyPattern.test(key)) throw new Error("Invalid screenshot storage locator.");
-  let directory = await realpath(".");
-  for (const part of [".local", "media", process.env.NUTSHELL_VERIFY === "1" ? "verify" : "alpha"]) {
+  const hosted = process.env.NUTSHELL_DEPLOYMENT === "hosted";
+  let directory = hosted ? "/var/lib/nutshell" : await realpath(".");
+  for (const part of hosted ? ["media"] : [".local", "media", process.env.NUTSHELL_VERIFY === "1" ? "verify" : "alpha"]) {
     // The private store is runtime state. Keep it out of the build's file trace.
     const child = join(/* turbopackIgnore: true */ directory, part);
     if (create) await mkdir(child, { recursive: true, mode: 0o700 });
     const info = await lstat(child);
     if (!info.isDirectory() || info.isSymbolicLink() || relative(child, await realpath(/* turbopackIgnore: true */ child)) !== "") {
-      throw new Error("Local screenshot storage must use private directories within the checkout.");
+      throw new Error("Screenshot storage requires a private directory without links.");
     }
     directory = child;
   }

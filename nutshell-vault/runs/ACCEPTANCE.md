@@ -2,6 +2,7 @@
 id: run-acceptance-evidence
 date: "2026-12-27"
 status: active
+length_exception_reason: "Retain the original acceptance matrix and revision-bound verification alongside hosted checks."
 tags: [verification, acceptance, evidence]
 ---
 
@@ -189,6 +190,8 @@ Record the exact command or reproducible action, relevant paths/revision, observ
 ### Hosted preparation · [source PR #56](https://github.com/paddybanerjee09/nutshell/pull/56)
 
 Windows CLI evidence tests passed 3/3 including exact origin and loopback-only capture. The sandbox scratch Git preview failed initially and passed with host access. `node scripts/pack-cli.ts` created the offline archive and `pnpm nutshell validate --working-tree` passed. No upload or publication.
+
+Worker health tests passed 8/8, including startup before either queue advances. The first hosted rehearsal migrated an empty disposable PostgreSQL 18 cluster twice and restored a binary probe and migration count into another empty database. No VM or external storage participated.
 
 ## Consequences
 

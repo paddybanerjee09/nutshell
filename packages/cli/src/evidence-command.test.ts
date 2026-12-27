@@ -35,8 +35,8 @@ function scratch() {
 }
 
 const entity = "ent_nutshell_repository";
-test("the exact hosted origin permits upload only and never becomes a capture target", async () => {
-  onTestFinished(() => vi.unstubAllEnvs());
+test("the exact hosted origin permits upload only and never becomes a capture target", () => {
+  onTestFinished(() => { vi.unstubAllEnvs(); });
   const apex = "https://nutshelldev.com";
   for (const value of ["http://nutshelldev.com", "https://www.nutshelldev.com", apex + "/", apex + ":443",
     apex + "@example.org", apex + ".example.org", apex + "?q=1", apex + "#", apex + "\n"]) {

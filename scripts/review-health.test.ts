@@ -179,6 +179,8 @@ it("reports a stalled or failing queue even while the other loop is progressing"
   vi.useFakeTimers();
   const send = vi.fn();
   const progress = reviewProgress(send);
+  vi.advanceTimersByTime(5_000);
+  expect(send).toHaveBeenLastCalledWith(false);
   progress.sync(false);
   progress.tasks(true);
   vi.advanceTimersByTime(5_000);
